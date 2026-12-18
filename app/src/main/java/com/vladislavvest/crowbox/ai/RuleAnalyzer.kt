@@ -54,13 +54,6 @@ object RuleAnalyzer {
         ),
     )
 
-    /** Надписи видеоприложений: YouTube, Shorts, TikTok, Reels, VK Клипы. */
-    private val videoMarkers = listOf(
-        "youtube", "ютуб", "shorts", "подписаться", "подписан", "просмотр", "комментари", "ремикс", "remix",
-        "tiktok", "тикток", "тик ток", "reels", "клипы", "лайк", "дизлайк", "в рекомендациях", "подписчик",
-        "subscribe", "views", "comments", "для вас", "оригинальный звук", "original sound",
-    )
-
     private val urlRe = Regex("""(https?://\S+|www\.\S+|\b[a-z0-9-]+\.(ru|com|org|net|io|me|рф|su|tv|app)(/\S*)?)""", RegexOption.IGNORE_CASE)
     private val cardRe = Regex("""\b(?:\d[ -]?){15,18}\d\b""")
     private val phoneRe = Regex("""(?:\+7|\b8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b""")
@@ -70,7 +63,8 @@ object RuleAnalyzer {
 
     /** [custom] — категории, созданные человеком: ищем слова из их названия. */
     fun analyze(text: String, custom: List<Cat> = emptyList()): Analysis {
-        val lower = text.lowercase()
+        // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
+        val lower = text.lines().filterNot { isAdLine(it) || isUiLine(it) }.joinToString("\n").lowercase()
         val scores = HashMap<String, Int>()
         keywords.forEach { (cat, words) -> scores[cat.name] = words.sumOf { w -> countOf(lower, w) } }
         custom.filter { !it.builtin }.forEach { c ->
@@ -79,15 +73,13 @@ object RuleAnalyzer {
             // своя категория чуть важнее встроенных
             scores[c.key] = stems.sumOf { countOf(lower, it) * 2 }
         }
-        // Скрин из видеоприложения без явной другой темы — скорее всего прикол
-        val video = videoMarkers.count { lower.contains(it) }
-        val strongest = scores.filterKeys { it != Category.FUN.name }.values.maxOrNull() ?: 0
-        if (video >= 2 && strongest < 3) scores[Category.FUN.name] = (scores[Category.FUN.name] ?: 0) + 3
         val best = scores.maxByOrNull { it.value }
         val wordCount = text.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
         val categoryKey = when {
             best == null || best.value == 0 -> Category.OTHER.name
-            wordCount < 3 && video < 2 -> Category.OTHER.name
+            wordCount < 3 -> Category.OTHER.name
+            // «Приколы» только если смешное явно: одного случайного «лол» мало
+            best.key == Category.FUN.name && best.value < 2 -> Category.OTHER.name
             else -> best.key
         }
         val builtin = Category.entries.firstOrNull { it.name == categoryKey }
@@ -141,9 +133,8 @@ object RuleAnalyzer {
     /** Рекламная строка: «Акция», «Скидка 30%», «Смотрите бесплатно», «Подписка» и т.п. */
     private val adWords = listOf(
         "акци", "скидк", "реклам", "промокод", "бесплатн", "подписк", "подпишись", "оформи", "попробуй",
-        "смотрите", "смотреть", "читать без", "слушать без", "купить", "выгод", "кешбэк", "кэшбэк", "бонус",
-        "%", "₽", " руб", "первый месяц", "приложени", "установи", "скачай", "реклама",
-        "в подарок", "только сегодня", "спецпредложен", "предложени", "кликни", "нажми",
+        "смотрите", "читать без", "слушать без", "выгод", "кешбэк", "кэшбэк", "бонус", "первый месяц",
+        "установи", "скачай", "в подарок", "только сегодня", "спецпредложен", "кликни", "нажми",
     )
 
     fun isAdLine(line: String): Boolean {

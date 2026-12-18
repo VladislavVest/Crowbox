@@ -61,7 +61,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             Category.FOOD to "еда, рецепты и места", Category.SHOPPING to "покупки и товары",
             Category.WORK to "работа и вакансии", Category.FINANCE to "реквизиты, переводы, оплата, счета",
             Category.USEFUL to "полезные советы и инструкции", Category.IDEAS to "идеи и вдохновение",
-            Category.FUN to "мемы, приколы, смешные видео из YouTube, TikTok, Reels, VK Клипов", Category.OTHER to "всё остальное",
+            Category.FUN to "только явно смешное: мемы, шутки, анекдоты", Category.OTHER to "всё остальное",
         )
 
         private fun system(cats: List<Cat>): String {
@@ -79,13 +79,24 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
   («Читать без интернета», «Подписаться»). Только само название, без слов «фильм», «смотреть», «сезон», без годов и рейтингов,
 "summary": очень коротко, 5–10 слов, зачем это сохранили; не пересказывай текст,
 Если текста почти нет или это просто фото, ставь категорию OTHER.
-Скрин видео из YouTube, TikTok, Reels или VK Клипов без явной темы (фильм, музыка, рецепт и т.п.) ставь в FUN.
+Главное: пойми СУТЬ скрина, о чём он, а не из какого он приложения. Фильм или мультфильм — MOVIES, даже если это YouTube.
+Такси, доставка, переписка, уведомления, настройки телефона — это не FUN. Если сомневаешься, ставь OTHER, а не FUN.
 "details": только важные данные (номера карт, счета, телефоны, суммы, адреса, даты, промокоды) через перевод строки; пустая строка "", если их нет,
 "link": ссылка, если она есть в тексте, иначе пустая строка.
 """.trimIndent()
         }
 
         private fun userPrompt(text: String) = "Текст со скриншота:\n<<<\n$text\n>>>\nJSON:"
+
+        /** «Катамаа raniatca № плоды о» — кракозябры: русские и латинские обрывки вперемешку. */
+        fun looksBroken(t: String): Boolean {
+            val words = t.split(Regex("\\s+")).filter { it.any(Char::isLetter) }
+            val lat = words.count { w -> w.all { !it.isLetter() || it in 'a'..'z' || it in 'A'..'Z' } }
+            val cyr = words.count { w -> w.any { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' } }
+            val lowerLat = words.count { w -> w.first().isLowerCase() && w.all { !it.isLetter() || it in 'a'..'z' } }
+            val tiny = words.count { w -> w.count(Char::isLetter) <= 1 }
+            return (lat > 0 && cyr > 0 && lowerLat > 0) || (words.size >= 3 && tiny * 2 > words.size)
+        }
 
         fun parse(answer: String, fallback: Analysis, cats: List<Cat>): Analysis? {
             val start = answer.indexOf('{')
@@ -108,7 +119,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
                 ?: Cat.OTHER
             return Analysis(
                 category = cat.key,
-                title = s("title").takeUnless { RuleAnalyzer.isAdLine(it) }.orEmpty().ifBlank { fallback.title }.take(70),
+                title = s("title").takeUnless { RuleAnalyzer.isAdLine(it) || com.vladislavvest.crowbox.scan.Ocr.isGarbage(it) || looksBroken(it) }.orEmpty().ifBlank { fallback.title }.take(70),
                 summary = s("summary").ifBlank { fallback.summary }.take(160),
                 // действие берём из категории: ИИ тут часто путается («Посмотреть» для музыки)
                 action = cat.action.ifBlank { s("action") },

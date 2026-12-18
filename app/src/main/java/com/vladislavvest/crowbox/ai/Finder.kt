@@ -11,28 +11,16 @@ object Finder {
         return label(category) to url(category, q)
     }
 
-    fun label(category: String) = when (category) {
-        "MOVIES" -> "🔍 Найти на Кинопоиске"
-        "BOOKS" -> "🔍 Найти книгу"
-        "MUSIC" -> "🔍 Найти в Яндекс Музыке"
-        "FOOD" -> "🔍 Найти на карте"
-        "SHOPPING" -> "🔍 Найти на Ozon"
-        "WORK" -> "🔍 Найти на hh.ru"
-        else -> "🔍 Найти в интернете"
-    }
+    fun label(category: String) = if (category == "FOOD") "🔍 Найти на карте" else "🔍 Найти в интернете"
 
     fun url(category: String, query: String): String {
         // пробел как %20: некоторые сайты «+» понимают буквально
         val e = URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20")
-        return when (category) {
-            "MOVIES" -> "https://www.kinopoisk.ru/index.php?kp_query=$e"
-            "BOOKS" -> "https://www.litres.ru/search/?q=$e"
-            "MUSIC" -> "https://music.yandex.ru/search?text=$e"
-            "FOOD" -> "geo:0,0?q=$e"
-            "SHOPPING" -> "https://www.ozon.ru/search/?text=$e"
-            "WORK" -> "https://hh.ru/search/vacancy?text=$e"
-            else -> "https://yandex.ru/search/?text=$e"
-        }
+        if (category == "FOOD") return "geo:0,0?q=$e"
+        // Обычный поиск Яндекса с подсказкой, что ищем: так находится почти всё
+        val hint = when (category) { "MOVIES" -> " фильм"; "BOOKS" -> " книга"; "MUSIC" -> " слушать"; else -> "" }
+        val h = URLEncoder.encode(hint, "UTF-8").replace("+", "%20")
+        return "https://yandex.ru/search/?text=$e$h"
     }
 
     /** Убираем эмодзи, кавычки и служебные слова из названия. */
