@@ -10,4 +10,6 @@ data class Analysis(
     val details: String,
     val link: String,
     val source: String,
+    /** Насколько правила уверены в категории (сумма признаков). */
+    val confidence: Int = 0,
 )

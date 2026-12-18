@@ -9,63 +9,15 @@ import com.vladislavvest.crowbox.data.Category
  */
 object RuleAnalyzer {
 
-    private val keywords: Map<Category, List<String>> = mapOf(
-        Category.MOVIES to listOf(
-            "фильм", "сериал", "кино", "сезон", "серия", "режисс", "трейлер", "кинопоиск", "imdb",
-            "netflix", "ivi", "okko", "кинотеатр", "смотреть", "актёр", "актер", "мультфильм", "аниме",
-            "premiere", "movie", "series", "episode", "в ролях", "жанр", "триллер", "комедия", "драма", "ужасы",
-            "боевик", "фантастик", "мелодрам", "детектив", "мультсериал", "хоррор", "озвучк", "смотреть онлайн",
-            "продолжить просмотр", "в кино", "премьер", "рейтинг кинопоиска", "kinopoisk", "кинопоиск hd", "wink",
-            "кион", "premier", "more.tv", "start.ru", "rezka", "lordfilm", "netflix", "hbo", "disney", "marvel",
-            "сиквел", "приквел", "экранизац", "кинокомпан", "фильма", "сериала", "смотрите фильм", "длительность",
-            "в главной роли", "в главных ролях", "dc ", "оскар", "кассов",
-        ),
-        Category.BOOKS to listOf(
-            "книг", "роман", "автор", "читать", "прочитать", "литрес", "litres", "глава", "издательств",
-            "аудиокниг", "book", "bookmate", "бестселлер", "перевод ", "переводчик", "читай-город", "читай город",
-            "букмейт", "страниц", "обложк", "зарубежная классика", "классика", "повесть", "рассказ", "стихи",
-            "по подписке", "электронная книга", "яндекс книги"
-        ),
-        Category.MUSIC to listOf(
-            "песн", "трек", "альбом", "плейлист", "музык", "spotify", "яндекс музык", "подкаст", "podcast",
-            "исполнител", "концерт", "song", "album", "soundcloud", "клип", "кавер", "текст песни", "припев",
-            "feat", "ft.", "remix", "lyrics", "official audio", "official video", "official music", "music video",
-            "youtube music", "topic", "♪", "♫", "🎵", "микс", "mix", "хиты", "хит", "топ треков", "slowed", "speed up", "sped up",
-            "visualizer", "караоке", "acoustic", "acapella", "vk музык", "shazam", "слушать", "сингл", "рэп", "аудиозапис"
-        ),
-        Category.FOOD to listOf(
-            "рецепт", "ресторан", "кафе", "бар ", "кофейн", "ингредиент", "готовить", "блюдо", "доставк",
-            "меню", "столик", "вкусн", "пицц", "суши", "бургер", "адрес:", "2гис", "яндекс карт", "отзывы"
-        ),
-        Category.SHOPPING to listOf(
-            "купить", "цена", "скидк", "в корзину", "заказ", "ozon", "wildberries", "вайлдберриз", "озон",
-            "aliexpress", "маркет", "доставка", "артикул", "размер", "в наличии", "акция", "промокод"
-        ),
-        Category.WORK to listOf(
-            "ваканси", "резюме", "зарплат", "опыт работы", "hh.ru", "headhunter", "собеседован", "работодател",
-            "требования", "обязанности", "удалённ", "удаленн", "откликнуться", "junior", "middle", "senior", "hr"
-        ),
-        Category.FINANCE to listOf(
-            "реквизит", "перевод", "карта", "счёт", "счет", "бик", "инн", "кпп", "получатель", "сбп",
-            "оплат", "сбербанк", "тинькофф", "т-банк", "альфа", "втб", "₽", "руб", "пополн", "баланс",
-            "кошел", "iban", "swift", "usdt", "квитанц", "чек"
-        ),
-        Category.USEFUL to listOf(
-            "совет", "лайфхак", "инструкц", "как сделать", "шаг ", "настройк", "важно", "запомни",
-            "полезн", "гайд", "памятк", "расписани", "телефон", "пароль", "код "
-        ),
-        Category.IDEAS to listOf(
-            "идея", "идеи", "вдохновен", "проект", "попробовать", "дизайн", "подарок", "путешеств", "хочу"
-        ),
-        Category.FUN to listOf(
-            "ахах", "хаха", "лол", "мем", "прикол", "😂", "🤣", "смешн", "шутк", "анекдот", "кринж", "ржу"
-        ),
-    )
-
     /** «16+», «1 ч 52 мин», «2024 · драма» — так обычно выглядит страница фильма. */
     private val ageRe = Regex("""(?<![\d\w])(0|6|12|16|18)\+""")
     private val durationRe = Regex("""\b\d\s?ч\.?\s?\d{1,2}\s?мин""", RegexOption.IGNORE_CASE)
     private val minutesRe = Regex("""\b\d{2,3}\s?мин\b""", RegexOption.IGNORE_CASE)
+
+    private val seasonRe = Regex("""(\d+\s?сезон|сезон\s?\d+|\d+\s?серия|серия\s?\d+|\bs\d{1,2}\s?e\d{1,2}\b)""")
+    private val gramsRe = Regex("""(?<![\p{L}\d])\d+\s?(г|гр|мл|ст\.\s?л|ч\.\s?л|шт)(?![\p{L}])""")
+    private val priceRe = Regex("""\d[\d\s]{1,8}\s?₽""")
+    private val salaryRe = Regex("""(от|до)\s\d[\d\s]{2,8}\s?(₽|руб)""")
 
     private val trackRe = Regex("""^\s*[\p{L}\d][^\n]{0,40}\s[-–—]\s[\p{L}\d][^\n]{1,60}$""")
     private val clipRe = Regex("""(?<!\d)\d{1,2}:\d{2}(?!\d)""")
@@ -103,33 +55,47 @@ object RuleAnalyzer {
         // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
         val lower = text.lines().filterNot { isAdLine(it) || isUiLine(it) }.joinToString("\n").lowercase()
         val scores = HashMap<String, Int>()
-        keywords.forEach { (cat, words) -> scores[cat.name] = words.sumOf { w -> countOf(lower, w) } }
-        // признаки страницы фильма
-        val movieSigns = ageRe.findAll(lower).count().coerceAtMost(2) + durationRe.findAll(lower).count() * 2 +
-            minutesRe.findAll(lower).count().coerceAtMost(1)
-        scores[Category.MOVIES.name] = (scores[Category.MOVIES.name] ?: 0) + movieSigns
+        Markers.byCategory.forEach { (cat, set) -> scores[cat.name] = Markers.score(lower, set) }
+        fun add(c: Category, n: Int) { scores[c.name] = (scores[c.name] ?: 0) + n }
+        // Страница фильма: «16+», «1 ч 38 мин», «2 сезон», «серия 5»
+        add(Category.MOVIES, ageRe.findAll(lower).count().coerceAtMost(2) + durationRe.findAll(lower).count() * 3 +
+            minutesRe.findAll(lower).count().coerceAtMost(1) + seasonRe.findAll(lower).count().coerceAtMost(2) * 2)
         // Список треков: «Исполнитель - Песня» и длительности «3:45»
-        val trackLines = text.lines().count { trackRe.containsMatchIn(it) }
+        val trackLines = text.lines().count { trackRe.containsMatchIn(it) && !isAdLine(it) }
         val clips = clipRe.findAll(text).count()
-        if (trackLines >= 2 || (trackLines >= 1 && clips >= 2)) {
-            scores[Category.MUSIC.name] = (scores[Category.MUSIC.name] ?: 0) + trackLines + clips.coerceAtMost(3)
-        }
+        if (trackLines >= 2 || (trackLines >= 1 && clips >= 1)) add(Category.MUSIC, trackLines * 2 + clips.coerceAtMost(3))
+        // Рецепт: граммы, ложки, минуты
+        add(Category.FOOD, gramsRe.findAll(lower).count().coerceAtMost(4))
+        // Реквизиты: номер карты, счёт, БИК
+        if (cardRe.containsMatchIn(text) || accountRe.containsMatchIn(text)) add(Category.FINANCE, 6)
+        // Цена со старой ценой или «₽» рядом с «купить»: магазин
+        if (priceRe.findAll(text).count() >= 2) add(Category.SHOPPING, 2)
+        // Зарплата «от 80 000 ₽»
+        if (salaryRe.containsMatchIn(lower)) add(Category.WORK, 4)
+        // Переписка и уведомления — не «Приколы»
+        val chat = Markers.chat.sumOf { Markers.count(lower, it) }
+        if (chat >= 2) scores[Category.FUN.name] = ((scores[Category.FUN.name] ?: 0) - 4).coerceAtLeast(0)
         custom.filter { !it.builtin }.forEach { c ->
             val titleWords = c.title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
             val stems = titleWords.map(::stem)
             val extra = c.words.lowercase().split(',', ';', '\n').map { it.trim() }.filter { it.length >= 2 }
             val hints = titleWords.flatMap { w -> customHints.entries.filter { w.startsWith(it.key) }.flatMap { it.value } }
             // своя категория чуть важнее встроенных
-            scores[c.key] = stems.sumOf { countOf(lower, it) * 2 } + extra.sumOf { countOf(lower, it) * 2 } +
-                hints.sumOf { countOf(lower, it) }
+            // признаки без повторов («игр» и «игра» — одно и то же)
+            val markers = (stems + extra + hints).distinct().let { all -> all.filter { m -> all.none { o -> o != m && m.startsWith(o) } } }
+            val hits = markers.sumOf { countOf(lower, it) }
+            // свою категорию человек завёл сам: каждый признак как сильный, плюс бонус
+            scores[c.key] = if (hits == 0) 0 else hits * 3 + 3
         }
-        val best = scores.maxByOrNull { it.value }
+        // при равенстве побеждает своя категория
+        val best = scores.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }
+            .thenBy { e -> if (Category.entries.any { it.name == e.key }) 1 else 0 }).firstOrNull()
         val wordCount = text.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
         val categoryKey = when {
             best == null || best.value == 0 -> Category.OTHER.name
             wordCount < 3 -> Category.OTHER.name
             // «Приколы» только если смешное явно: одного случайного «лол» мало
-            best.key == Category.FUN.name && best.value < 2 -> Category.OTHER.name
+            best.key == Category.FUN.name && best.value < 4 -> Category.OTHER.name
             else -> best.key
         }
         val builtin = Category.entries.firstOrNull { it.name == categoryKey }
@@ -175,6 +141,7 @@ object RuleAnalyzer {
             details = details,
             link = link,
             source = "rules",
+            confidence = if (categoryKey == Category.OTHER.name) 0 else best?.value ?: 0,
         )
     }
 

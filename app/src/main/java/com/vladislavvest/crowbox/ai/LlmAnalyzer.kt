@@ -32,7 +32,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             msg.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
         }
         val res = parse(answer, fallback, cats) ?: return fallback
-        val key = pickCategory(res.category, fallback.category)
+        val key = pickCategory(res.category, fallback.category, fallback.confidence)
         return if (key == res.category) res else res.copy(category = key, action = fallback.action)
     }
 
@@ -100,8 +100,11 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
          * Маленький ИИ любит кидать всё подряд в «Приколы».
          * «Приколы» от ИИ принимаем, только если и правила видят там смешное.
          * ИИ сдался («Другое»), а правила видят категорию — верим правилам.
+         * Правила очень уверены — тоже верим правилам: маленький ИИ ошибается чаще.
          */
-        fun pickCategory(ai: String, rules: String): String = when {
+        fun pickCategory(ai: String, rules: String, rulesConfidence: Int = 0): String = when {
+            // правила видят много явных признаков (приложение, «в ролях», реквизиты) — верим им
+            rulesConfidence >= 9 && ai != rules -> rules
             ai == Category.FUN.name && rules != Category.FUN.name -> rules
             ai == Category.OTHER.name && rules != Category.OTHER.name -> rules
             else -> ai
