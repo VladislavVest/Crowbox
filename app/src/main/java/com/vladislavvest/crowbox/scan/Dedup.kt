@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.scan
 
+import com.vladislavvest.crowbox.CrowApp
+
 /** Поиск повторов: тот же текст на скрине или то же название в той же категории. */
 object Dedup {
     private fun words(s: String): Set<String> =
@@ -21,5 +23,20 @@ object Dedup {
         if (na.length < 4 || nb.length < 4) return false
         if (na.contains("скриншот") || nb.contains("скриншот")) return false
         return na == nb
+    }
+
+    /** Удаляет уже существующие повторы: оставляет самую раннюю карточку. @return сколько удалено. */
+    suspend fun removeExisting(app: CrowApp): Int {
+        val dao = app.db.cards()
+        val all = dao.allOnce().sortedBy { it.createdAt }
+        val keep = ArrayList<com.vladislavvest.crowbox.data.Card>()
+        var removed = 0
+        for (c in all) {
+            val dup = keep.any { k ->
+                sameText(k.ocrText, c.ocrText) || (sameTitle(k.title, c.title) && k.category == c.category)
+            }
+            if (dup && c.source != "manual") { dao.delete(c); removed++ } else keep += c
+        }
+        return removed
     }
 }

@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Находит новые скриншоты и делает из них карточки. */
 class Scanner(private val app: CrowApp) {
@@ -61,8 +63,9 @@ class Scanner(private val app: CrowApp) {
                 app.contentResolver.openInputStream(uri)!!.use { inp -> copy.outputStream().use { inp.copyTo(it) } }
                 known = app.db.cards().allOnce().toMutableList()
                 var made = false
-                withAnalyzers { ocr, llm ->
-                    made = processOne(ocr, llm, mediaId = 0, uri = Uri.fromFile(copy), takenAtMs = System.currentTimeMillis())
+                withAnalyzers { ocr, _ ->
+                    val text = readText(ocr, Uri.fromFile(copy))
+                    made = saveLock.withLock { save(text, mediaId = 0, uri = Uri.fromFile(copy), takenAtMs = System.currentTimeMillis()) }
                 }
                 if (!made) copy.delete()
                 _progress.value = Progress(lastResult = if (made) "Карточка готова" else "Такая карточка уже есть, копию не делаю")
@@ -104,24 +107,43 @@ class Scanner(private val app: CrowApp) {
             }
             var created = 0
             var dupes = 0
+            var done = 0
             known = dao.allOnce().toMutableList()
-            withAnalyzers { ocr, llm ->
-                shots.forEachIndexed { i, shot ->
-                    coroutineContext.ensureActive()
-                    _progress.value = _progress.value.copy(
-                        step = "Разбираю скрин ${i + 1} из ${shots.size}", done = i, total = shots.size, created = created,
-                    )
-                    try {
-                        if (processOne(ocr, llm, shot.id, shot.uri, shot.dateAddedSec * 1000)) created++ else dupes++
-                    } catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
+            // Читаем несколько скринов одновременно: у телефона несколько ядер
+            val workers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
+            val next = java.util.concurrent.atomic.AtomicInteger(0)
+            _progress.value = _progress.value.copy(step = "Разбираю скрины: 0 из ${shots.size}", total = shots.size)
+            coroutineScope {
+                repeat(workers) {
+                    launch(Dispatchers.Default) {
+                        withAnalyzers { ocr, _ ->
+                            while (true) {
+                                ensureActive()
+                                val i = next.getAndIncrement()
+                                if (i >= shots.size) break
+                                val shot = shots[i]
+                                val text = runCatching { readText(ocr, shot.uri) }.getOrNull()
+                                saveLock.withLock {
+                                    if (text != null) {
+                                        if (save(text, shot.id, shot.uri, shot.dateAddedSec * 1000)) created++ else dupes++
+                                    }
+                                    dao.markProcessed(Processed(shot.id))
+                                    done++
+                                    _progress.value = _progress.value.copy(
+                                        step = "Разбираю скрины: $done из ${shots.size}", done = done, created = created,
+                                    )
+                                }
+                            }
+                        }
                     }
-                    dao.markProcessed(Processed(shot.id))
-                    prefs.lastScanSec = minOf(System.currentTimeMillis() / 1000, maxOf(prefs.lastScanSec, shot.dateAddedSec))
                 }
             }
+            shots.maxOfOrNull { it.dateAddedSec }?.let {
+                prefs.lastScanSec = minOf(System.currentTimeMillis() / 1000, maxOf(prefs.lastScanSec, it))
+            }
             _progress.value = Progress(
-                lastResult = "Готово! Новых карточек: $created" + if (dupes > 0) ". Повторы пропущены: $dupes" else ""
+                lastResult = "Готово! Новых карточек: $created" +
+                    if (dupes > 0) ". Ещё $dupes скринов оказались повторами того, что уже есть, их пропустил" else ""
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             _progress.value = Progress(lastResult = "Остановлено")
@@ -149,28 +171,32 @@ class Scanner(private val app: CrowApp) {
     /** Карточки, которые уже есть (для поиска повторов). */
     private var known: MutableList<Card> = mutableListOf()
 
-    /** @return false, если такая карточка уже есть и копию делать не надо. */
-    private suspend fun processOne(ocr: Ocr, llm: LlmAnalyzer?, mediaId: Long, uri: Uri, takenAtMs: Long): Boolean {
+    private val saveLock = Mutex()
+
+    private fun readText(ocr: Ocr, uri: Uri): String {
         val bmp = ScreenshotSource.loadBitmap(app, uri)
-        val text = try { ocr.read(bmp) } finally { bmp.recycle() }
+        return try { ocr.read(bmp) } finally { bmp.recycle() }
+    }
+
+    /** @return false, если такая карточка уже есть и копию делать не надо. */
+    private suspend fun save(text: String, mediaId: Long, uri: Uri, takenAtMs: Long): Boolean {
         val cats = app.categories.value
-        val rules = RuleAnalyzer.analyze(text, cats)
+        val result: Analysis = RuleAnalyzer.analyze(text, cats)
         if (known.any { Dedup.sameText(it.ocrText, text) }) return false
-        val result: Analysis = llm?.let { runCatching { it.analyze(text, rules, cats) }.getOrNull() } ?: rules
         if (known.any { Dedup.sameTitle(it.title, result.title) && it.category == result.category }) return false
         val card = Card(
-                mediaId = mediaId,
-                imageUri = uri.toString(),
-                takenAt = takenAtMs,
-                category = result.category,
-                title = result.title,
-                summary = result.summary,
-                action = result.action,
-                details = result.details,
-                link = result.link,
-                ocrText = text,
-                source = result.source,
-            )
+            mediaId = mediaId,
+            imageUri = uri.toString(),
+            takenAt = takenAtMs,
+            category = result.category,
+            title = result.title,
+            summary = result.summary,
+            action = result.action,
+            details = result.details,
+            link = result.link,
+            ocrText = text,
+            source = result.source,
+        )
         val id = app.db.cards().insert(card)
         known += card.copy(id = id)
         return true

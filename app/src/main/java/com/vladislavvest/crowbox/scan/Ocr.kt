@@ -30,10 +30,25 @@ class Ocr(private val ctx: Context) : AutoCloseable {
 
     fun read(bitmap: Bitmap): String {
         val t = ensure()
+        // Верхняя полоска — часы, значки сети и батареи. Её не читаем: там только мусор.
+        val top = (bitmap.height * 0.045f).toInt()
         t.setImage(bitmap)
-        val text = t.getUTF8Text() ?: ""
+        t.setRectangle(0, top, bitmap.width, bitmap.height - top)
+        t.getUTF8Text() // само распознавание
+        val lines = ArrayList<String>()
+        val it = t.resultIterator
+        if (it != null) {
+            it.begin()
+            do {
+                val line = it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)?.trim().orEmpty()
+                val conf = it.confidence(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)
+                // неуверенно распознанные строки — обычно значки и мусор
+                if (line.isNotEmpty() && conf >= 45f) lines += line
+            } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE))
+            it.delete()
+        }
         t.clear()
-        return clean(text)
+        return clean(lines.joinToString("\n"))
     }
 
     override fun close() {
@@ -44,7 +59,25 @@ class Ocr(private val ctx: Context) : AutoCloseable {
     companion object {
         fun clean(raw: String): String = raw.lines()
             .map { it.trim() }
-            .filter { line -> line.count { it.isLetterOrDigit() } >= 2 }
+            .filter { line -> line.count { it.isLetterOrDigit() } >= 2 && !isGarbage(line) }
             .joinToString("\n")
+
+        private val vowels = "аеёиоуыэюяaeiouy"
+
+        /** «B So (J $ atl atl Ys ZS» — набор обрывков без нормальных слов. */
+        fun isGarbage(line: String): Boolean {
+            val tokens = line.split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (tokens.isEmpty()) return true
+            if (line.count { it.isDigit() } >= 4) return false // номера, телефоны
+            if (line.any { it.isDigit() } && line.none { it.isLetter() }) return false // суммы вроде 0.92
+            val wordLike = tokens.count { tok ->
+                val letters = tok.filter { it.isLetter() }
+                letters.length >= 3 && letters.length >= tok.length * 0.7 &&
+                    letters.any { it.lowercaseChar() in vowels } &&
+                    !(letters.any { it in 'a'..'z' || it in 'A'..'Z' } && letters.any { it in 'а'..'я' || it in 'А'..'Я' })
+            }
+            val shortJunk = tokens.count { tok -> tok.length <= 2 || tok.none { it.isLetterOrDigit() } }
+            return wordLike == 0 || (tokens.size >= 4 && shortJunk * 2 > tokens.size && wordLike * 3 < tokens.size)
+        }
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -122,11 +123,13 @@ private fun Fireflies(count: Int = 14) {
 private operator fun FloatArray.component4() = this[3]
 
 /** Полупрозрачная панель с тёплой обводкой. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Panel(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(18.dp)
@@ -135,7 +138,16 @@ fun Panel(
             .clip(shape)
             .background(Pal.Panel)
             .border(BorderStroke(1.dp, Pal.PanelBorder), shape)
-            .let { if (onClick != null) it.clickable { Sfx.pop(); onClick() } else it }
+            .let {
+                when {
+                    onLongClick != null -> it.combinedClickable(
+                        onClick = { Sfx.pop(); onClick?.invoke() },
+                        onLongClick = { Sfx.pop(); onLongClick() },
+                    )
+                    onClick != null -> it.clickable { Sfx.pop(); onClick() }
+                    else -> it
+                }
+            }
             .padding(padding),
         content = content,
     )
