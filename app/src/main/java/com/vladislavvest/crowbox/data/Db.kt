@@ -1,6 +1,7 @@
 package com.vladislavvest.crowbox.data
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -34,8 +35,9 @@ data class Card(
     /** ai — разобрал ИИ, rules — разобрано по правилам, manual — правил человек */
     val source: String = "rules",
     val createdAt: Long = System.currentTimeMillis(),
-) {
-}
+    /** 2 — новая, категорию ещё не открывали; 1 — категорию открыли, карточку ещё нет; 0 — просмотрена. */
+    @ColumnInfo(defaultValue = "0") val fresh: Int = 0,
+)
 
 /** Категория: встроенная или созданная самим человеком. */
 @Entity(tableName = "categories")
@@ -57,7 +59,7 @@ data class Cat(
 @Entity(tableName = "processed")
 data class Processed(@PrimaryKey val mediaId: Long)
 
-data class CategoryCount(val category: String, val total: Int, val todo: Int)
+data class CategoryCount(val category: String, val total: Int, val todo: Int, val fresh: Int)
 
 @Dao
 interface CardDao {
@@ -86,7 +88,7 @@ interface CardDao {
     )
     fun search(q: String): Flow<List<Card>>
 
-    @Query("SELECT category, COUNT(*) AS total, SUM(CASE WHEN done = 0 THEN 1 ELSE 0 END) AS todo FROM cards GROUP BY category")
+    @Query("SELECT category, COUNT(*) AS total, SUM(CASE WHEN done = 0 THEN 1 ELSE 0 END) AS todo, SUM(CASE WHEN fresh = 2 THEN 1 ELSE 0 END) AS fresh FROM cards GROUP BY category")
     fun counts(): Flow<List<CategoryCount>>
 
     @Query("SELECT * FROM cards WHERE id = :id")
@@ -104,8 +106,23 @@ interface CardDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun restore(card: Card)
 
+    @Query("UPDATE cards SET fresh = 1 WHERE category = :cat AND fresh = 2")
+    suspend fun categoryOpened(cat: String)
+
+    @Query("UPDATE cards SET fresh = 0 WHERE id = :id")
+    suspend fun cardOpened(id: Long)
+
+    @Query("UPDATE cards SET fresh = 1 WHERE fresh = 2 AND category NOT IN (SELECT `key` FROM categories)")
+    suspend fun orphanOpened()
+
     @Query("SELECT * FROM categories ORDER BY sort, title")
     fun categories(): Flow<List<Cat>>
+
+    @Query("SELECT * FROM categories ORDER BY sort, title")
+    suspend fun categoriesOnce(): List<Cat>
+
+    @Query("SELECT category, COUNT(*) AS total, SUM(CASE WHEN done = 0 THEN 1 ELSE 0 END) AS todo, SUM(CASE WHEN fresh = 2 THEN 1 ELSE 0 END) AS fresh FROM cards GROUP BY category")
+    suspend fun countsOnce(): List<CategoryCount>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveCategory(cat: Cat)
@@ -126,7 +143,7 @@ interface CardDao {
     suspend fun isProcessed(id: Long): Boolean
 }
 
-@Database(entities = [Card::class, Processed::class, Cat::class], version = 2, exportSchema = false)
+@Database(entities = [Card::class, Processed::class, Cat::class], version = 3, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun cards(): CardDao
 
@@ -152,9 +169,15 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cards ADD COLUMN fresh INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(ctx: Context): AppDb =
             Room.databaseBuilder(ctx, AppDb::class.java, "crowbox.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
                 })

@@ -39,12 +39,16 @@ class CrowApp : Application() {
     val wallpaperFile: File get() = File(filesDir, "wallpaper.img")
     val wallpaper = MutableStateFlow(0L)
 
+    /** Автопроверку скринов при открытии делаем один раз за запуск. */
+    var autoScanDone = false
+
     override fun onCreate() {
         super.onCreate()
         instance = this
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)
         cleanOldGarbage()
+        com.vladislavvest.crowbox.notify.Reminder.schedule(this)
         // Прошлый запуск ИИ уронил приложение (не хватило памяти) — выключаем ИИ, будут правила
         if (prefs.aiLoading) {
             prefs.aiLoading = false
@@ -90,5 +94,7 @@ class CrowApp : Application() {
         /** Ссылка на «Поддержать автора». Пусто — кнопка покажет «скоро». */
         const val SUPPORT_URL = "https://boosty.to/vestimo/donate"
         const val TELEGRAM_URL = "https://t.me/vestimo13"
+        /** Чат для отзывов. Меняется здесь, в одном месте. */
+        const val FEEDBACK_URL = "https://t.me/vestimo_studio"
     }
 }

@@ -13,6 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -112,5 +115,29 @@ fun DeleteCategoryDialog(cat: Cat, cardsCount: Int, onDismiss: () -> Unit, onDel
             }) { Text("Убрать", color = Pal.Red) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+    )
+}
+
+/** Быстрая смена категории карточки: одно касание по нужной. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ChangeCategoryDialog(current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val cats by CrowApp.instance.categories.collectAsState()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("Куда положить?", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                cats.forEach { cat ->
+                    Chip("${cat.emoji} ${cat.title}", if (cat.key == current) Pal.Orange else Pal.Muted) { onPick(cat.key) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
     )
 }

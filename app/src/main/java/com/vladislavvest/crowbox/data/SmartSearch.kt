@@ -1,0 +1,41 @@
+package com.vladislavvest.crowbox.data
+
+/**
+ * Поиск по карточкам. Понимает и обычные слова со скрина,
+ * и «служебные» запросы: «в планах», «готово», «фильм», «реквизиты».
+ */
+object SmartSearch {
+    private val synonyms = mapOf(
+        "фильм" to "MOVIES", "кино" to "MOVIES", "сериал" to "MOVIES",
+        "книг" to "BOOKS", "читат" to "BOOKS",
+        "музык" to "MUSIC", "песн" to "MUSIC", "трек" to "MUSIC",
+        "еда" to "FOOD", "рецепт" to "FOOD", "кафе" to "FOOD", "ресторан" to "FOOD",
+        "покупк" to "SHOPPING", "товар" to "SHOPPING", "купить" to "SHOPPING",
+        "работ" to "WORK", "ваканс" to "WORK",
+        "реквизит" to "FINANCE", "деньг" to "FINANCE", "карт" to "FINANCE", "счет" to "FINANCE", "счёт" to "FINANCE",
+        "идея" to "IDEAS", "идеи" to "IDEAS",
+        "прикол" to "FUN", "мем" to "FUN", "смешн" to "FUN",
+    )
+
+    fun filter(cards: List<Card>, query: String, cats: List<Cat>): List<Card> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        if (q == "в планах" || q == "планы" || q == "в план") return cards.filter { !it.done }
+        if (q == "готово" || q == "сделано" || q == "готовые") return cards.filter { it.done }
+
+        val catKeys = mutableSetOf<String>()
+        synonyms.forEach { (stem, key) -> if (q.startsWith(stem)) catKeys += key }
+        if (q.length >= 3) {
+            val stem = q.take(maxOf(3, q.length - 2))
+            cats.forEach { c ->
+                if (c.title.lowercase().split(' ', ',').any { it.startsWith(stem) }) catKeys += c.key
+            }
+        }
+        val words = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+        return cards.filter { card ->
+            if (card.category in catKeys) return@filter true
+            val text = (card.title + "\n" + card.summary + "\n" + card.details + "\n" + card.link + "\n" + card.ocrText).lowercase()
+            text.contains(q) || words.all { text.contains(it) }
+        }
+    }
+}

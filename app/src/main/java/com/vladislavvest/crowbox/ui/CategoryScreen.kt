@@ -68,6 +68,11 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val list = cards.filter { it.done == showDone }
+    // категорию открыли: зелёный «+N» на плитке пропадает
+    androidx.compose.runtime.LaunchedEffect(cat.key) {
+        dao.categoryOpened(cat.key)
+        if (cat.key == Category.OTHER.name) dao.orphanOpened()
+    }
 
     fun deleteCard(card: Card) {
         Sfx.pop()
@@ -144,14 +149,18 @@ private fun Tab(text: String, selected: Boolean, onClick: () -> Unit) {
 fun CardRow(card: Card, onClick: () -> Unit, onToggle: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
     Panel(Modifier.fillMaxWidth(), onClick = onClick, padding = PaddingValues(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            AsyncImage(
-                model = card.imageUri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Pal.Dusk),
-            )
+            Thumb(card, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Pal.Dusk))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
+                if (card.fresh > 0) {
+                    Text(
+                        "новое",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Pal.Night,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Pal.Green).padding(horizontal = 7.dp, vertical = 1.dp),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
                 Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(card.summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -178,3 +187,15 @@ fun CardRow(card: Card, onClick: () -> Unit, onToggle: (() -> Unit)? = null, onD
     }
 }
 
+
+/** Картинка карточки, а если её нет (карточка из текста) — значок категории. */
+@Composable
+fun Thumb(card: Card, modifier: Modifier) {
+    if (card.imageUri.isBlank()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Text(CrowApp.instance.catOf(card.category).emoji, fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp))
+        }
+    } else {
+        AsyncImage(model = card.imageUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+    }
+}

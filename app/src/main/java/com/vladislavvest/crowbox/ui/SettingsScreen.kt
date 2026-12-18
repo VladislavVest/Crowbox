@@ -60,6 +60,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     var useAi by remember { mutableStateOf(app.prefs.useAi) }
     var supportSoon by remember { mutableStateOf(false) }
     var sound by remember { mutableStateOf(app.prefs.sound) }
+    var volume by remember { mutableStateOf(app.prefs.soundVolume) }
+    var autoScan by remember { mutableStateOf(app.prefs.autoScan) }
+    var weekly by remember { mutableStateOf(app.prefs.weeklyReminder) }
     val wallpaper by app.wallpaper.collectAsState()
     val wallPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) app.scope.launch(Dispatchers.IO) {
@@ -188,6 +191,19 @@ fun SettingsScreen(onBack: () -> Unit) {
                             colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
                         )
                     }
+                    if (sound) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Громкость: ${(volume * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                        androidx.compose.material3.Slider(
+                            value = volume,
+                            onValueChange = { volume = it; app.prefs.soundVolume = it },
+                            onValueChangeFinished = { Sfx.pop() },
+                            valueRange = 0.02f..0.6f,
+                            colors = androidx.compose.material3.SliderDefaults.colors(
+                                thumbColor = Pal.Orange, activeTrackColor = Pal.Orange, inactiveTrackColor = Pal.Dusk,
+                            ),
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text("Обои: ${if (wallpaper > 0) "твоя картинка" else "ночной лес"}", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
@@ -202,6 +218,39 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 app.wallpaper.value = 0L
                             }
                         }
+                    }
+                }
+
+                // Удобства
+                Panel(Modifier.fillMaxWidth()) {
+                    Text("✨ Удобства", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Проверять скрины при открытии", style = MaterialTheme.typography.bodyMedium)
+                            Text("Не надо жать кнопку: ворон сам посмотрит, что нового", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = autoScan,
+                            onCheckedChange = { autoScan = it; app.prefs.autoScan = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Напоминать раз в неделю", style = MaterialTheme.typography.bodyMedium)
+                            Text("Например: «Фильмы: в планах 3»", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = weekly,
+                            onCheckedChange = {
+                                weekly = it
+                                app.prefs.weeklyReminder = it
+                                com.vladislavvest.crowbox.notify.Reminder.schedule(app)
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
                     }
                 }
 
@@ -243,6 +292,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                     GlowButton("Поддержать") {
                         if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true
                     }
+                    Spacer(Modifier.height(10.dp))
+                    GhostButton("💬  Написать отзыв", Modifier.fillMaxWidth()) { open(CrowApp.FEEDBACK_URL) }
                 }
 
                 // О приложении

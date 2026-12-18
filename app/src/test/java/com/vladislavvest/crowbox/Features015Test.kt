@@ -1,0 +1,56 @@
+package com.vladislavvest.crowbox
+
+import com.vladislavvest.crowbox.ai.Finder
+import com.vladislavvest.crowbox.ai.RuleAnalyzer
+import com.vladislavvest.crowbox.data.Card
+import com.vladislavvest.crowbox.data.Cat
+import com.vladislavvest.crowbox.data.Category
+import com.vladislavvest.crowbox.data.SmartSearch
+import com.vladislavvest.crowbox.notify.Reminder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class Features015Test {
+    private val cats = Category.entries.map(Cat::from)
+    private fun card(id: Long, cat: String, title: String, done: Boolean = false, ocr: String = "") =
+        Card(id = id, category = cat, title = title, summary = "", ocrText = ocr, done = done, takenAt = id)
+
+    @Test fun finder() {
+        val (label, url) = Finder.of("MOVIES", "🎬 Дюна: Часть вторая")!!
+        assertTrue(label.contains("Кинопоиск"))
+        assertTrue(url.startsWith("https://www.kinopoisk.ru/") && url.contains("%D0%94%D1%8E%D0%BD%D0%B0"))
+        assertNull(Finder.of("FINANCE", "Реквизиты"))
+        assertNull(Finder.of("OTHER", "🖼 Картинка"))
+        assertTrue(Finder.of("BOOKS", "Мастер и Маргарита")!!.second.contains("litres"))
+    }
+
+    @Test fun smartSearch() {
+        val all = listOf(
+            card(1, "MOVIES", "Дюна"),
+            card(2, "BOOKS", "Мастер и Маргарита", done = true),
+            card(3, "FINANCE", "Перевод Ивану", ocr = "Карта 2202 2020 1234 5678"),
+            card(4, "OTHER", "Заметка", ocr = "купить молоко"),
+        )
+        assertEquals(listOf(1L), SmartSearch.filter(all, "фильм", cats).map { it.id })
+        assertEquals(listOf(2L), SmartSearch.filter(all, "книга", cats).map { it.id })
+        assertEquals(listOf(3L), SmartSearch.filter(all, "реквизиты", cats).map { it.id })
+        assertEquals(listOf(1L, 3L, 4L), SmartSearch.filter(all, "в планах", cats).map { it.id })
+        assertEquals(listOf(2L), SmartSearch.filter(all, "МАРГАРИТА", cats).map { it.id })
+        assertEquals(listOf(4L), SmartSearch.filter(all, "молоко", cats).map { it.id })
+    }
+
+    @Test fun reminderText() {
+        assertNull(Reminder.text(listOf(Triple("🎬", "Фильмы", 0))))
+        assertEquals(
+            "🎬 Фильмы: в планах 3. Загляни в Crowbox 🐦‍⬛",
+            Reminder.text(listOf(Triple("📚", "Книги", 1), Triple("🎬", "Фильмы", 3))),
+        )
+    }
+
+    @Test fun bookWithAdLine() {
+        val text = "Скидка 30% на подписку\nЛев Толстой\nВойна и мир\nЧитать бесплатно 14 дней\nроман классика"
+        assertEquals("BOOKS", RuleAnalyzer.analyze(text, cats).category)
+    }
+}
