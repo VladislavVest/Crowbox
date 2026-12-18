@@ -70,6 +70,8 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     var newCategory by remember { mutableStateOf(false) }
     val progress by app.scanner.progress.collectAsState()
     val model by app.models.state.collectAsState()
+    val ai by app.refiner.state.collectAsState()
+    val pendingAi by dao.pendingAiCount().collectAsState(initial = 0)
     var query by rememberSaveable { mutableStateOf("") }
     val found by remember(query) {
         if (query.isBlank()) flowOf(emptyList()) else dao.search(query.trim())
@@ -148,6 +150,36 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                         android.net.Uri.parse("package:${ctx.packageName}"),
                                     )
                                 )
+                            }
+                        }
+                    }
+                    if (model is ModelManager.State.Ready && app.prefs.useAi && !progress.running) {
+                        Spacer(Modifier.height(12.dp))
+                        if (ai.running) {
+                            Text("🧠 " + ai.step, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(8.dp))
+                            if (ai.total > 0) {
+                                LinearProgressIndicator(
+                                    progress = { ai.done.toFloat() / ai.total },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = Pal.Gold, trackColor = Pal.Dusk,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text("Карточками уже можно пользоваться, ИИ делает их точнее.", style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton("Остановить ИИ", color = Pal.Muted) { app.refiner.stop() }
+                        } else {
+                            ai.lastResult?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = Pal.Gold)
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (pendingAi > 0) {
+                                GhostButton("🧠  Уточнить с ИИ: $pendingAi карт.", Modifier.fillMaxWidth()) { app.refiner.start() }
+                                if (app.refiner.weakPhone) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("На этом телефоне ИИ медленный (минута-две на карточку). Можно оставить его работать и пользоваться приложением.", style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }

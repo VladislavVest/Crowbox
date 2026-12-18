@@ -36,7 +36,11 @@ class Scanner(private val app: CrowApp) {
 
     fun start() {
         if (job?.isActive == true) return
-        job = app.scope.launch(Dispatchers.IO) { runScan() }
+        app.refiner.pause()
+        job = app.scope.launch(Dispatchers.IO) {
+            runScan()
+            app.refiner.startIfAuto()
+        }
     }
 
     fun cancel() {
@@ -47,6 +51,7 @@ class Scanner(private val app: CrowApp) {
     /** Разобрать одну картинку, выбранную вручную. */
     fun addManual(uri: Uri) {
         if (job?.isActive == true) return
+        app.refiner.pause()
         job = app.scope.launch(Dispatchers.IO) {
             _progress.value = Progress(running = true, step = "Читаю картинку…", total = 1)
             try {
@@ -61,6 +66,7 @@ class Scanner(private val app: CrowApp) {
                 }
                 if (!made) copy.delete()
                 _progress.value = Progress(lastResult = if (made) "Карточка готова" else "Такая карточка уже есть, копию не делаю")
+                app.refiner.startIfAuto()
             } catch (e: Exception) {
                 _progress.value = Progress(lastResult = "Не получилось: ${e.message}")
             }
@@ -127,22 +133,16 @@ class Scanner(private val app: CrowApp) {
         }
     }
 
+    /**
+     * Сначала быстро: распознаём текст и делаем карточки по правилам.
+     * ИИ потом спокойно уточняет их в фоне (см. AiRefiner), не задерживая сканирование.
+     */
     private suspend fun withAnalyzers(block: suspend (Ocr, LlmAnalyzer?) -> Unit) {
         val ocr = Ocr(app)
-        var llm: LlmAnalyzer? = null
         try {
-            if (app.prefs.useAi && app.models.isReady) {
-                _progress.value = _progress.value.copy(step = "Просыпается ИИ (до полминуты)…")
-                app.prefs.aiLoading = true
-                llm = runCatching { LlmAnalyzer.open(app, app.models.modelFile) }.getOrNull()
-            }
-            block(ocr, llm)
+            block(ocr, null)
         } finally {
-            app.prefs.aiLoading = false
-            withContext(Dispatchers.IO) {
-                runCatching { llm?.close() }
-                runCatching { ocr.close() }
-            }
+            withContext(Dispatchers.IO) { runCatching { ocr.close() } }
         }
     }
 
