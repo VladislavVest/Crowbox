@@ -65,7 +65,7 @@ class CrowApp : Application() {
      */
     private fun fixFunCards() {
         val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
-        if (sp.getBoolean("fix6", false)) return
+        if (sp.getBoolean("fix7", false)) return
         scope.launch {
             runCatching {
                 val dao = db.cards()
@@ -78,11 +78,20 @@ class CrowApp : Application() {
                         c.category == Category.OTHER.name -> r.category != Category.OTHER.name
                         else -> r.confidence >= 9
                     }
-                    if (better) {
-                        dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
+                    // плохое название («© Заблокировано», «= ЕИНОПОИСК войти») меняем на новое
+                    val badTitle = !com.vladislavvest.crowbox.ai.RuleAnalyzer.isGoodTitle(c.title) || r.title.startsWith("💬")
+                    if (better || badTitle) {
+                        dao.update(
+                            c.copy(
+                                category = if (better) r.category else c.category,
+                                action = if (better) r.action.ifBlank { c.action } else c.action,
+                                title = if (badTitle) r.title else c.title,
+                                summary = if (badTitle) r.summary else c.summary,
+                            )
+                        )
                     }
                 }
-                sp.edit().putBoolean("fix6", true).apply()
+                sp.edit().putBoolean("fix7", true).apply()
             }
         }
     }

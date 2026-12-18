@@ -80,6 +80,43 @@ class CorpusTest {
         "!FUN" to "Заблокировано\nРазблокируйте этого отправителя, чтобы получать сообщения",
     )
 
+    /** Случаи с телефона vlad (18.12): переписки, баннеры, кнопки, статьи. Ожидаемая категория и название. */
+    private val real = listOf(
+        Triple("OTHER", "💬 Переписка", "Заблокировано\nРазблокируйте этого отправителя, чтобы получать от него сообщения\nЯ на казанцева 18:21\nДа 18:21\nЕсли не приедет я пешком побегу быстро 18:22\nНу столько там сидеть будешь?"),
+        Triple("OTHER", "💬 Переписка", "Сегодня\nПошли поедим в кафе после работы? 13:02\nДавай, я голодная 13:05\nТолько я до 7 работаю 13:06\nЗаблокировано\nРазблокируйте этого отправителя, чтобы"),
+        Triple("OTHER", "💬 Переписка", "Ники Ники\nбыла в сети недавно\nПривет, как дела? 21:01\nНормально, песню новую пишу 21:02\nКруто, скинь потом 21:03\nНапишите сообщение"),
+        Triple("OTHER", "💬 Переписка", "4 участника\nИспользуется сквозное шифрование\nкто завтра идёт? 10:15\nя 10:16\nи я 10:20"),
+        Triple("MOVIES", "Посмотри фильм Остров проклятых, очень крутой", "Рома\nв сети\nПривет 20:01\nПосмотри фильм Остров проклятых, очень крутой 20:02\nОк, гляну 20:05"),
+        Triple("USEFUL", "📞 Номера телефонов", "Мама\nв сети\nВот номера больниц 12:01\nГорбольница +7 (3452) 50-12-34 12:01\nДетская +7 (3452) 39-11-22 12:02\nСкорая платная 8 800 555-35-35 12:02\nСпасибо 12:05"),
+        Triple("SHOPPING", "CeraVe Гель для умывания против акне", "520%\nОткрыть в приложении\nCeraVe Гель для умывания против акне\n1 299 ₽ 1 899 ₽\nВ корзину\nБлаготворительность на Ozon"),
+        Triple("BOOKS", "Гамлет", "В приложении можно читать без интернета\nГамлет\nУильям Шекспир\nКлассика\nЧитать"),
+    )
+
+    @Test fun realScreens() {
+        val wrong = real.mapNotNull { (cat, title, text) ->
+            val a = RuleAnalyzer.analyze(text, cats)
+            if (a.category == cat && a.title == title) null else "ждал $cat «$title», получил ${a.category} «${a.title}»"
+        }
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    @Test fun headlineWinsOverUi() {
+        val a = RuleAnalyzer.analyze("= ЕИНОПОИСК войти\n19K The Jester 2\nДжестер 2\n2025, ужасы\n18+\nСмотреть фильм", cats, headlines = listOf("ДЖЕСТЕР 2"))
+        assertTrue(a.category, a.category == "MOVIES")
+        assertTrue(a.title, a.title == "ДЖЕСТЕР 2")
+    }
+
+    @Test fun notMusic() {
+        val texts = listOf(
+            "Antifraud scoring — это система оценки риска мошенничества\nОна анализирует десятки признаков операции и выставляет балл.\nсегодня в 01:41",
+            "Стоимость для разметки — индивидуально, пишите в Team Force\nМы размечаем данные для обучения моделей",
+            "Новости для вас\nПенсионеры и ЖДУЩИХ — прямо на месте помогут оформить документы",
+        )
+        texts.forEach { t -> val c = RuleAnalyzer.analyze(t, cats).category; assertTrue("$c: $t", c != "MUSIC") }
+        val game = RuleAnalyzer.analyze("Я играю в Ведьмак 3 с вопросиками на карте\nКаждый вопросик — это клад или монстр", Category.entries.map(Cat::from)).category
+        assertTrue(game, game != "BOOKS")
+    }
+
     @Test fun corpus() {
         val wrong = samples.mapNotNull { (expected, text) ->
             val got = RuleAnalyzer.analyze(text, cats).category

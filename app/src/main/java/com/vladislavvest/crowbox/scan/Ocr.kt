@@ -28,6 +28,10 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         return t
     }
 
+    /** Самые крупные строки последнего скрина: обычно это заголовок (название фильма, товара). */
+    var headlines: List<String> = emptyList()
+        private set
+
     fun read(bitmap: Bitmap): String {
         val t = ensure()
         // Верхняя полоска — часы, значки сети и батареи. Её не читаем: там только мусор.
@@ -36,19 +40,24 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         t.setRectangle(0, top, bitmap.width, bitmap.height - top)
         t.getUTF8Text() // само распознавание
         val lines = ArrayList<String>()
+        val heights = ArrayList<Int>()
         val it = t.resultIterator
         if (it != null) {
             // Идём по словам: неуверенно прочитанные слова (кракозябры) выкидываем,
             // а строку собираем из оставшихся
             val words = ArrayList<String>()
+            var height = 0
             fun flush() {
                 val line = words.joinToString(" ").trim()
-                if (line.isNotEmpty()) lines += line
+                if (line.isNotEmpty()) { lines += line; heights += height }
                 words.clear()
             }
             it.begin()
             do {
-                if (it.isAtBeginningOf(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)) flush()
+                if (it.isAtBeginningOf(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)) {
+                    flush()
+                    height = runCatching { it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE).height() }.getOrDefault(0)
+                }
                 val w = it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)?.trim().orEmpty()
                 val conf = it.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD)
                 val need = if (w.any(Char::isDigit)) 45f else 60f
@@ -58,6 +67,7 @@ class Ocr(private val ctx: Context) : AutoCloseable {
             it.delete()
         }
         t.clear()
+        headlines = pickHeadlines(lines, heights)
         return clean(lines.joinToString("\n"))
     }
 
@@ -71,6 +81,17 @@ class Ocr(private val ctx: Context) : AutoCloseable {
             .map { it.trim() }
             .filter { line -> line.count { it.isLetterOrDigit() } >= 2 && !isGarbage(line) }
             .joinToString("\n")
+
+        /** Строки заметно крупнее обычного текста, от самой крупной. */
+        fun pickHeadlines(lines: List<String>, heights: List<Int>): List<String> {
+            if (lines.size != heights.size || lines.isEmpty()) return emptyList()
+            val median = heights.sorted()[heights.size / 2].coerceAtLeast(1)
+            return lines.indices
+                .filter { heights[it] >= median * 1.3 && lines[it].count(Char::isLetter) >= 3 && !isGarbage(lines[it]) }
+                .sortedByDescending { heights[it] }
+                .take(4)
+                .map { lines[it].trim() }
+        }
 
         private val vowels = "аеёиоуыэюяaeiouy"
 

@@ -75,8 +75,8 @@ class Scanner(private val app: CrowApp) {
                 known = app.db.cards().allOnce().toMutableList()
                 var made = false
                 withAnalyzers { ocr, _ ->
-                    val text = readText(ocr, Uri.fromFile(copy))
-                    made = saveLock.withLock { save(text, mediaId = 0, uri = Uri.fromFile(copy), takenAtMs = System.currentTimeMillis()) }
+                    val (text, heads) = readText(ocr, Uri.fromFile(copy))
+                    made = saveLock.withLock { save(text, mediaId = 0, uri = Uri.fromFile(copy), takenAtMs = System.currentTimeMillis(), headlines = heads) }
                 }
                 if (!made) copy.delete()
                 _progress.value = Progress(
@@ -143,10 +143,10 @@ class Scanner(private val app: CrowApp) {
                                 val i = next.getAndIncrement()
                                 if (i >= shots.size) break
                                 val shot = shots[i]
-                                val text = runCatching { readText(ocr, shot.uri) }.getOrNull()
+                                val read = runCatching { readText(ocr, shot.uri) }.getOrNull()
                                 saveLock.withLock {
-                                    if (text != null) {
-                                        if (save(text, shot.id, shot.uri, shot.dateAddedSec * 1000)) created++ else dupes++
+                                    if (read != null) {
+                                        if (save(read.first, shot.id, shot.uri, shot.dateAddedSec * 1000, read.second)) created++ else dupes++
                                     }
                                     dao.markProcessed(Processed(shot.id))
                                     done++
@@ -217,15 +217,16 @@ class Scanner(private val app: CrowApp) {
         }
     }
 
-    private fun readText(ocr: Ocr, uri: Uri): String {
+    /** Текст скрина и его самые крупные строки (заголовки). */
+    private fun readText(ocr: Ocr, uri: Uri): Pair<String, List<String>> {
         val bmp = ScreenshotSource.loadBitmap(app, uri)
-        return try { ocr.read(bmp) } finally { bmp.recycle() }
+        return try { ocr.read(bmp) to ocr.headlines } finally { bmp.recycle() }
     }
 
     /** @return false, если такая карточка уже есть и копию делать не надо. */
-    private suspend fun save(text: String, mediaId: Long, uri: Uri?, takenAtMs: Long): Boolean {
+    private suspend fun save(text: String, mediaId: Long, uri: Uri?, takenAtMs: Long, headlines: List<String> = emptyList()): Boolean {
         val cats = app.categories.value
-        var result: Analysis = RuleAnalyzer.analyze(text, cats)
+        var result: Analysis = RuleAnalyzer.analyze(text, cats, headlines)
         if (uri == null && result.title.contains("Картинка")) {
             // короткий текст или ссылка из «Поделиться»: название — первая строка
             val first = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() } ?: return false
