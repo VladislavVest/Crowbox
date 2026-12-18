@@ -29,6 +29,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
         data object Idle : State
         data object Checking : State
         data object UpToDate : State
+        data class Preparing(val version: String) : State
         data class Available(val version: String, val notes: String, val apkUrl: String) : State
         data class Downloading(val version: String, val percent: Int) : State
         data class Downloaded(val version: String, val file: File) : State
@@ -66,6 +67,8 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
                     ?.get("browser_download_url")?.jsonPrimitive?.content
                 _state.value = if (apk != null && isNewer(tag, currentVersion)) {
                     State.Available(tag, notes, apk)
+                } else if (apk == null && isNewer(tag, currentVersion)) {
+                    if (silent) State.Idle else State.Preparing(tag)
                 } else {
                     if (silent) State.Idle else State.UpToDate
                 }
