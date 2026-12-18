@@ -89,6 +89,10 @@ object RuleAnalyzer {
         val link = urlRe.find(text)?.value?.trimEnd('.', ',', ')', ';') ?: ""
 
         val title = quotedRe.find(text)?.groupValues?.get(1)?.trim()
+            ?: text.lines().firstOrNull { line ->
+                val words = line.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
+                (words >= 2 || line.count { it.isLetter() } >= 8) && !urlRe.containsMatchIn(line)
+            }?.trim(' ', '<', '>', '&', '|', '-', '—')?.take(60)
             ?: text.lines().firstOrNull { line -> line.count { it.isLetter() } >= 4 && !urlRe.matches(line) }
                 ?.take(60)
             ?: "$emoji Скриншот"

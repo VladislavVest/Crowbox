@@ -282,7 +282,7 @@ fun UpdateDialog() {
 private fun ScreenshotsPanel() {
     val ctx = LocalContext.current
     val app = CrowApp.instance
-    var chosenPeriod by remember { mutableStateOf<String?>(null) }
+    var cleaned by remember { mutableStateOf<String?>(null) }
     var buckets by remember { mutableStateOf<List<Bucket>?>(null) }
     var chosen by remember { mutableStateOf(app.prefs.screenshotBuckets) }
     val scope = rememberCoroutineScope()
@@ -291,25 +291,18 @@ private fun ScreenshotsPanel() {
         Text("📷 Скриншоты", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Обычно я разбираю только новые скрины. Здесь можно пройтись заново по старым: " +
-                "уже разобранные и удалённые карточки не повторятся.",
+            "Повторы: если на новом скрине тот же текст или то же название, что у карточки, которая уже есть, " +
+                "новую карточку я не создаю. Удалённые карточки тоже не возвращаются.",
             style = MaterialTheme.typography.bodySmall,
         )
-        Spacer(Modifier.height(10.dp))
-        Text("Пересмотреть скрины за:", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(6.dp))
-        val periods = listOf("неделю" to 7, "месяц" to 30, "3 месяца" to 90, "год" to 365, "всё время" to 0)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            periods.forEach { (label, days) ->
-                Chip(label, if (chosenPeriod == label) Pal.Orange else Pal.Amber) {
-                    app.prefs.lastScanSec = if (days == 0) 1L else System.currentTimeMillis() / 1000 - days * 86_400L
-                    chosenPeriod = label
-                }
+        Text("Пересмотреть старые скрины можно кнопками на главном экране.", style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(10.dp))
+        GhostButton(cleaned ?: "🧹  Найти и убрать повторы среди карточек") {
+            scope.launch {
+                val n = withContext(Dispatchers.IO) { com.vladislavvest.crowbox.scan.Dedup.removeExisting(app) }
+                cleaned = if (n == 0) "✓ Повторов не нашёл" else "✓ Убрал повторов: $n"
             }
-        }
-        if (chosenPeriod != null) {
-            Spacer(Modifier.height(6.dp))
-            Text("✓ Готово. Теперь нажми «Проверить новые скрины» на главном экране.", style = MaterialTheme.typography.bodySmall, color = Pal.Green)
         }
 
         Spacer(Modifier.height(14.dp))

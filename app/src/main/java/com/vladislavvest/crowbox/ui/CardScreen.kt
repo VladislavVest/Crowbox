@@ -121,6 +121,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ViewCard(
     c: Card,
@@ -142,7 +143,7 @@ private fun ViewCard(
         Spacer(Modifier.height(14.dp))
         Text(c.title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (c.action.isNotBlank()) Chip("👉 ${c.action}", Pal.Orange)
             Chip(if (c.done) "✓ Готово" else "📌 В планах", if (c.done) Pal.Green else Pal.Amber)
             Chip(

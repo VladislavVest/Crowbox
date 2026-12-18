@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.io.File
 
 class CrowApp : Application() {
@@ -43,11 +44,33 @@ class CrowApp : Application() {
         instance = this
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)
+        cleanOldGarbage()
         // Прошлый запуск ИИ уронил приложение (не хватило памяти) — выключаем ИИ, будут правила
         if (prefs.aiLoading) {
             prefs.aiLoading = false
             prefs.aiCrashed = true
             prefs.useAi = false
+        }
+    }
+
+    /** Один раз: убрать мусор строки состояния из карточек, сделанных старыми версиями. */
+    private fun cleanOldGarbage() {
+        val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
+        if (sp.getBoolean("garbageFixed1", false)) return
+        scope.launch {
+            runCatching {
+                val dao = db.cards()
+                val cats = categories.value
+                dao.allOnce().filter { it.source == "rules" && it.ocrText.isNotBlank() }.forEach { c ->
+                    val text = com.vladislavvest.crowbox.scan.Ocr.clean(c.ocrText)
+                    if (text != c.ocrText) {
+                        val a = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(text, cats)
+                        dao.update(c.copy(ocrText = text, title = a.title, summary = a.summary, details = a.details,
+                            link = a.link.ifBlank { c.link }))
+                    }
+                }
+                sp.edit().putBoolean("garbageFixed1", true).apply()
+            }
         }
     }
 

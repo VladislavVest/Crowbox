@@ -83,3 +83,35 @@ private fun DialogField(label: String, value: String, onChange: (String) -> Unit
     )
     Spacer(Modifier.height(8.dp))
 }
+
+
+/** Удалить категорию: карточки из неё не пропадают, а переезжают в «Другое». */
+@Composable
+fun DeleteCategoryDialog(cat: Cat, cardsCount: Int, onDismiss: () -> Unit, onDeleted: () -> Unit) {
+    val app = CrowApp.instance
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("Убрать категорию «${cat.emoji} ${cat.title}»?", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Text(
+                (if (cardsCount == 0) "Карточек в ней нет." else "Карточки из неё ($cardsCount) не пропадут, а переедут в «Другое».") +
+                    " Новые скрины сюда больше попадать не будут.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                Sfx.pop()
+                app.scope.launch {
+                    val dao = app.db.cards()
+                    dao.moveCards(cat.key, com.vladislavvest.crowbox.data.Category.OTHER.name)
+                    dao.deleteCategory(cat.key)
+                }
+                onDismiss()
+                onDeleted()
+            }) { Text("Убрать", color = Pal.Red) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+    )
+}

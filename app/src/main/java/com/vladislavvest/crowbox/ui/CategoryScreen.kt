@@ -83,9 +83,8 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
         Column(Modifier.fillMaxSize()) {
             TopBar("${cat.emoji} ${cat.title}", onBack) {
                 if (cat.key != Category.OTHER.name) {
-                    IconButton(onClick = { Sfx.pop(); askDeleteCategory = true }) {
-                        Icon(Icons.Outlined.DeleteSweep, "Удалить категорию", tint = Pal.Muted)
-                    }
+                    Chip("🗑 Убрать", Pal.Muted) { askDeleteCategory = true }
+                    Spacer(Modifier.width(8.dp))
                 }
             }
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,29 +131,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
     }
 
     if (askDeleteCategory) {
-        AlertDialog(
-            onDismissRequest = { askDeleteCategory = false },
-            containerColor = Pal.Deep,
-            title = { Text("Удалить категорию «${cat.title}»?", style = MaterialTheme.typography.titleMedium) },
-            text = {
-                Text(
-                    if (cards.isEmpty()) "Карточек в ней нет." else "Карточки из неё (${cards.size}) не пропадут, а переедут в «Другое».",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    askDeleteCategory = false
-                    Sfx.pop()
-                    app.scope.launch {
-                        dao.moveCards(cat.key, Category.OTHER.name)
-                        dao.deleteCategory(cat.key)
-                    }
-                    onBack()
-                }) { Text("Удалить", color = Pal.Red) }
-            },
-            dismissButton = { TextButton(onClick = { askDeleteCategory = false }) { Text("Отмена", color = Pal.Soft) } },
-        )
+        DeleteCategoryDialog(cat, cards.size, onDismiss = { askDeleteCategory = false }, onDeleted = onBack)
     }
 }
 

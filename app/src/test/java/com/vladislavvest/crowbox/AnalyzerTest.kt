@@ -54,6 +54,15 @@ class AnalyzerTest {
         assertFalse(com.vladislavvest.crowbox.scan.Dedup.sameTitle("📦 Скриншот", "📦 Скриншот"))
     }
 
+    @Test fun garbageStatusBar() {
+        val raw = "B So (J $ atl atl Ys ZS\nWiFi\n< Платеж\nТРИНИТИ ТЕЛЕКОММУНИКАЦИИ &\nДетали\nЛицевой счет\n311218\nФИО\nСВЕТЛАНА ВИКТОРОВНА\nБаланс\n0.92"
+        val text = com.vladislavvest.crowbox.scan.Ocr.clean(raw)
+        assertFalse(text, text.contains("atl"))
+        assertTrue(text, text.contains("0.92"))
+        val a = RuleAnalyzer.analyze(text)
+        assertEquals("ТРИНИТИ ТЕЛЕКОММУНИКАЦИИ", a.title)
+    }
+
     @Test fun versions() {
         assertTrue(Updater.isNewer("1.0.1", "1.0.0"))
         assertTrue(Updater.isNewer("1.10.0", "1.9.9"))

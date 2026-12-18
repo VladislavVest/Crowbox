@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +62,7 @@ private fun photoPermissions(): Array<String> = when {
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit) {
     val ctx = LocalContext.current
@@ -68,6 +71,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val counts by dao.counts().collectAsState(initial = emptyList())
     val cats by app.categories.collectAsState()
     var newCategory by remember { mutableStateOf(false) }
+    var deleteCat by remember { mutableStateOf<Cat?>(null) }
     val progress by app.scanner.progress.collectAsState()
     val model by app.models.state.collectAsState()
     val ai by app.refiner.state.collectAsState()
@@ -132,6 +136,17 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         GhostButton("Остановить", color = Pal.Muted) { app.scanner.cancel() }
                     } else {
                         GlowButton("🔍  Проверить новые скрины", onClick = ::scan)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Или пересмотреть все скрины за:", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("неделю" to 7, "месяц" to 30, "3 месяца" to 90, "год" to 365, "всё время" to 0).forEach { (label, days) ->
+                                Chip(label) {
+                                    app.prefs.lastScanSec = if (days == 0) 1L else System.currentTimeMillis() / 1000 - days * 86_400L
+                                    scan()
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
                         GhostButton("＋  Добавить картинку вручную", Modifier.fillMaxWidth()) {
                             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -227,7 +242,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     // карточки из удалённых/неизвестных категорий показываем в «Другом»
                     val keys = cats.map { it.key }.toSet()
                     val mine = counts.filter { it.category == cat.key || (cat.key == Category.OTHER.name && it.category !in keys) }
-                    CategoryTile(cat, todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }) { openCategory(cat.key) }
+                    CategoryTile(
+                        cat, todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total },
+                        onLongClick = { if (cat.key != Category.OTHER.name) deleteCat = cat },
+                    ) { openCategory(cat.key) }
                 }
                 item(key = "new") {
                     Panel(Modifier.fillMaxWidth().height(118.dp), onClick = { newCategory = true }) {
@@ -236,6 +254,14 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         Text("Своя категория", style = MaterialTheme.typography.titleSmall, color = Pal.Amber, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.weight(1f))
                     }
+                }
+                item(span = { GridItemSpan(2) }) {
+                    Text(
+                        "Чтобы убрать ненужную категорию, зажми её плитку пальцем.",
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 item(span = { GridItemSpan(2) }) {
                     Text(
@@ -249,11 +275,15 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
         }
     }
     if (newCategory) NewCategoryDialog(onDismiss = { newCategory = false })
+    deleteCat?.let { c ->
+        val n = counts.filter { it.category == c.key }.sumOf { it.total }
+        DeleteCategoryDialog(c, n, onDismiss = { deleteCat = null }, onDeleted = {})
+    }
 }
 
 @Composable
-private fun CategoryTile(cat: Cat, todo: Int, total: Int, onClick: () -> Unit) {
-    Panel(Modifier.fillMaxWidth().height(118.dp), onClick = onClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
+private fun CategoryTile(cat: Cat, todo: Int, total: Int, onLongClick: () -> Unit, onClick: () -> Unit) {
+    Panel(Modifier.fillMaxWidth().height(118.dp), onClick = onClick, onLongClick = onLongClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
         Text(cat.emoji, fontSize = 30.sp)
         Spacer(Modifier.height(6.dp))
         Text(cat.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
