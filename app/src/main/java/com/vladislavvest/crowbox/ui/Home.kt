@@ -139,6 +139,17 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             Spacer(Modifier.height(10.dp))
                             Text(note, style = MaterialTheme.typography.bodyMedium, color = Pal.Gold)
                         }
+                        if (progress.needFullAccess || permissionNote != null) {
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton("Открыть настройки доступа", Modifier.fillMaxWidth()) {
+                                ctx.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.parse("package:${ctx.packageName}"),
+                                    )
+                                )
+                            }
+                        }
                     }
                     if (model !is ModelManager.State.Ready) {
                         Spacer(Modifier.height(10.dp))

@@ -45,6 +45,15 @@ class AnalyzerTest {
         assertEquals("Присмотреться", a.action)
     }
 
+    @Test fun dedup() {
+        val a = "Фильм Интерстеллар Нолана смотреть всем обязательно космос черная дыра"
+        val b = "Фильм Интерстеллар Нолана смотреть всем обязательно космос чёрная дыра!"
+        assertTrue(com.vladislavvest.crowbox.scan.Dedup.sameText(a, b))
+        assertFalse(com.vladislavvest.crowbox.scan.Dedup.sameText(a, "Вакансия Android разработчик зарплата опыт работы удалённо"))
+        assertTrue(com.vladislavvest.crowbox.scan.Dedup.sameTitle("Интерстеллар", "интерстеллар!"))
+        assertFalse(com.vladislavvest.crowbox.scan.Dedup.sameTitle("📦 Скриншот", "📦 Скриншот"))
+    }
+
     @Test fun versions() {
         assertTrue(Updater.isNewer("1.0.1", "1.0.0"))
         assertTrue(Updater.isNewer("1.10.0", "1.9.9"))
