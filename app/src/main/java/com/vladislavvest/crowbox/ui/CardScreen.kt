@@ -166,7 +166,7 @@ private fun ViewCard(
             Chip("${cat.emoji} ${cat.title}  ▾", Pal.Orange, onClick = onChangeCategory)
             Chip(if (c.done) "✓ Готово" else "📌 В планах", if (c.done) Pal.Green else Pal.Amber)
             Chip(
-                when (c.source) { "ai" -> "разобрал ИИ"; "manual" -> "поправлено"; else -> "по правилам" },
+                when (c.source) { "ai" -> "🧠 разобрал ИИ"; "manual" -> "✏️ поправлено тобой"; else -> "⚙️ разобрано без ИИ" },
                 Pal.Muted,
             )
         }
@@ -207,9 +207,18 @@ private fun ViewCard(
         }
         Spacer(Modifier.height(14.dp))
         GlowButton(if (c.done) "Вернуть в планы" else "✓  Отметить: готово", onClick = onToggleDone)
-        com.vladislavvest.crowbox.ai.Finder.of(c.category, c.title)?.let { (label, url) ->
+        var findQuery by remember(c.id) { mutableStateOf<String?>(null) }
+        if (c.category != "FINANCE") {
             Spacer(Modifier.height(10.dp))
-            GhostButton(label, Modifier.fillMaxWidth()) { onFind(url) }
+            GhostButton(com.vladislavvest.crowbox.ai.Finder.label(c.category), Modifier.fillMaxWidth()) {
+                findQuery = com.vladislavvest.crowbox.ai.Finder.clean(c.title)
+            }
+        }
+        findQuery?.let { q ->
+            FindDialog(q, onDismiss = { findQuery = null }) { text ->
+                findQuery = null
+                onFind(com.vladislavvest.crowbox.ai.Finder.url(c.category, text))
+            }
         }
         Spacer(Modifier.height(10.dp))
         GhostButton("🗂  Не та категория? Сменить", Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onChangeCategory)
@@ -283,5 +292,27 @@ private fun Field(label: String, value: String, lines: Int = 1, onChange: (Strin
             focusedContainerColor = Pal.Panel, unfocusedContainerColor = Pal.Panel,
             cursorColor = Pal.Orange, focusedLabelColor = Pal.Orange,
         ),
+    )
+}
+
+/** Перед поиском можно поправить, что искать: скрин не всегда распознаётся идеально. */
+@Composable
+private fun FindDialog(initial: String, onDismiss: () -> Unit, onSearch: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("Что искать?", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column {
+                Text("Поправь, если ворон прочитал название неточно.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Field("Название", text) { text = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank(), onClick = { Sfx.pop(); onSearch(text) }) { Text("🔍 Искать", color = Pal.Orange) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
     )
 }

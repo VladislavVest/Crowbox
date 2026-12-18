@@ -107,7 +107,7 @@ object RuleAnalyzer {
         val title = quotedRe.find(text)?.groupValues?.get(1)?.trim()
             ?: text.lines().firstOrNull { line ->
                 val words = line.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
-                (words >= 2 || line.count { it.isLetter() } >= 8) && !urlRe.containsMatchIn(line) && !isUiLine(line)
+                (words >= 2 || line.count { it.isLetter() } >= 8 || line.trim().matches(Regex("[А-ЯЁ][а-яё]{4,}"))) && !urlRe.containsMatchIn(line) && !isUiLine(line) && !isAdLine(line)
             }?.trim(' ', '<', '>', '&', '|', '-', '—')?.take(60)
             ?: text.lines().firstOrNull { line -> line.count { it.isLetter() } >= 4 && !urlRe.matches(line) }
                 ?.take(60)
@@ -137,6 +137,19 @@ object RuleAnalyzer {
         "подписки", "библиотека", "вы", "навигатор", "лайк", "дизлайк", "ответить", "подписан", "просмотров",
         "назад", "тыс", "млн", "share", "subscribe", "remix", "download", "save", "like", "comments",
     )
+
+    /** Рекламная строка: «Акция», «Скидка 30%», «Смотрите бесплатно», «Подписка» и т.п. */
+    private val adWords = listOf(
+        "акци", "скидк", "реклам", "промокод", "бесплатн", "подписк", "подпишись", "оформи", "попробуй",
+        "смотрите", "смотреть", "читать без", "слушать без", "купить", "выгод", "кешбэк", "кэшбэк", "бонус",
+        "%", "₽", " руб", "первый месяц", "приложени", "установи", "скачай", "реклама",
+        "в подарок", "только сегодня", "спецпредложен", "предложени", "кликни", "нажми",
+    )
+
+    fun isAdLine(line: String): Boolean {
+        val l = line.lowercase()
+        return adWords.any { l.contains(it) }
+    }
 
     private fun isUiLine(line: String): Boolean {
         val words = line.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length >= 2 }

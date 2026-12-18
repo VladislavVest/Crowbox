@@ -65,4 +65,12 @@ class Features015Test {
         val text = "YouTube\nДюна: Часть вторая — официальный трейлер фильма\nПодписаться\n2 млн просмотров\nфильм в кино с 29 февраля, режиссёр Вильнёв"
         assertEquals("MOVIES", RuleAnalyzer.analyze(text, cats).category)
     }
+
+    @Test fun adLineNotTitle() {
+        val text = "Акция: 3 месяца подписки за 1 рубль\nСмотрите бесплатно\nАншлаг\nфильм, 2024, комедия, режиссёр"
+        val a = RuleAnalyzer.analyze(text, cats)
+        assertEquals("Аншлаг", a.title)
+        assertEquals("MOVIES", a.category)
+        assertEquals("https://www.kinopoisk.ru/index.php?kp_query=%D0%94%D1%8E%D0%BD%D0%B0%202", Finder.url("MOVIES", "Дюна 2"))
+    }
 }
