@@ -59,7 +59,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
                 }
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val obj = Json.parseToJsonElement(body).jsonObject
-                val tag = obj["tag_name"]?.jsonPrimitive?.content.orEmpty().removePrefix("v")
+                val tag = cleanVersion(obj["tag_name"]?.jsonPrimitive?.content.orEmpty())
                 val notes = obj["body"]?.jsonPrimitive?.content.orEmpty()
                 val apk = obj["assets"]?.jsonArray
                     ?.map { it.jsonObject }
@@ -147,8 +147,12 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     companion object {
+        /** «v.0.1.2», «V0.1.2», «0.1.2» → «0.1.2». */
+        fun cleanVersion(raw: String): String =
+            Regex("""\d+""").findAll(raw).map { it.value.trimStart('0').ifEmpty { "0" } }.take(3).joinToString(".")
+
         fun isNewer(remote: String, local: String): Boolean {
-            fun parts(v: String) = v.split('.', '-').map { p -> p.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+            fun parts(v: String) = cleanVersion(v).split('.').map { it.toIntOrNull() ?: 0 }
             val r = parts(remote)
             val l = parts(local)
             for (i in 0 until maxOf(r.size, l.size)) {

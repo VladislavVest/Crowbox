@@ -59,5 +59,7 @@ class AnalyzerTest {
         assertTrue(Updater.isNewer("1.10.0", "1.9.9"))
         assertFalse(Updater.isNewer("1.0.0", "1.0.0"))
         assertFalse(Updater.isNewer("0.9.0", "1.0.0"))
+        assertTrue(Updater.isNewer("v.0.1.2", "0.1.1"))
+        assertEquals("0.1.2", Updater.cleanVersion("V.0.1.2"))
     }
 }
