@@ -1,0 +1,214 @@
+package com.vladislavvest.crowbox.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.vladislavvest.crowbox.CrowApp
+import com.vladislavvest.crowbox.ai.ModelManager
+import com.vladislavvest.crowbox.data.Card
+import com.vladislavvest.crowbox.data.Category
+import kotlinx.coroutines.flow.flowOf
+
+private fun photoPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+@Composable
+fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit) {
+    val ctx = LocalContext.current
+    val app = CrowApp.instance
+    val dao = app.db.cards()
+    val counts by dao.counts().collectAsState(initial = emptyList())
+    val progress by app.scanner.progress.collectAsState()
+    val model by app.models.state.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    val found by remember(query) {
+        if (query.isBlank()) flowOf(emptyList()) else dao.search(query.trim())
+    }.collectAsState(initial = emptyList<Card>())
+    var permissionNote by remember { mutableStateOf<String?>(null) }
+
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        if (res.values.any { it }) {
+            permissionNote = null
+            app.scanner.start()
+        } else {
+            permissionNote = "Без доступа к фото я не вижу скриншоты. Разреши доступ, когда телефон спросит, или добавь картинку вручную."
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) app.scanner.addManual(uri)
+    }
+
+    fun scan() {
+        val granted = photoPermissions().any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
+        if (granted) app.scanner.start() else permLauncher.launch(photoPermissions())
+    }
+
+    ForestBackground {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(span = { GridItemSpan(2) }) {
+                Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Crowbox", style = MaterialTheme.typography.displaySmall)
+                        Text("Ворон собирает всё, что ты заскринил", style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton(onClick = openSettings) {
+                        Icon(Icons.Filled.Menu, contentDescription = "Меню", tint = Pal.Amber)
+                    }
+                }
+            }
+            item(span = { GridItemSpan(2) }) {
+                Panel {
+                    if (progress.running) {
+                        Text(progress.step, style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(10.dp))
+                        if (progress.total > 0) {
+                            LinearProgressIndicator(
+                                progress = { progress.done.toFloat() / progress.total },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Pal.Orange, trackColor = Pal.Dusk,
+                            )
+                        } else {
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        GhostButton("Остановить", color = Pal.Muted) { app.scanner.cancel() }
+                    } else {
+                        GlowButton("🔍  Проверить новые скрины", onClick = ::scan)
+                        Spacer(Modifier.height(10.dp))
+                        GhostButton("＋  Добавить картинку вручную", Modifier.fillMaxWidth()) {
+                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        val note = permissionNote ?: progress.lastResult
+                        if (note != null) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(note, style = MaterialTheme.typography.bodyMedium, color = Pal.Gold)
+                        }
+                    }
+                    if (model !is ModelManager.State.Ready) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            if (model is ModelManager.State.Downloading) "ИИ скачивается… Пока разбираю по простым правилам."
+                            else "ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в меню ☰.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+            item(span = { GridItemSpan(2) }) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Поиск по карточкам", style = MaterialTheme.typography.bodyMedium, color = Pal.Muted) },
+                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = Pal.Muted) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Очистить", tint = Pal.Muted) }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.PanelBorder,
+                        focusedContainerColor = Pal.Panel, unfocusedContainerColor = Pal.Panel,
+                        cursorColor = Pal.Orange,
+                    ),
+                )
+            }
+            if (query.isNotBlank()) {
+                if (found.isEmpty()) {
+                    item(span = { GridItemSpan(2) }) {
+                        Text("Ничего не нашлось", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(8.dp))
+                    }
+                }
+                items(found, key = { it.id }, span = { GridItemSpan(2) }) { card ->
+                    CardRow(card, onClick = { openCard(card.id) })
+                }
+            } else {
+                items(Category.entries, key = { it.name }) { cat ->
+                    val c = counts.firstOrNull { it.category == cat.name }
+                    CategoryTile(cat, todo = c?.todo ?: 0, total = c?.total ?: 0) { openCategory(cat.name) }
+                }
+                item(span = { GridItemSpan(2) }) {
+                    Text(
+                        "Vestimo Studio",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryTile(cat: Category, todo: Int, total: Int, onClick: () -> Unit) {
+    Panel(Modifier.fillMaxWidth().height(118.dp), onClick = onClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
+        Text(cat.emoji, fontSize = 30.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(cat.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
+        Spacer(Modifier.weight(1f))
+        Row {
+            Text(
+                if (total == 0) "пусто" else "хочу: $todo",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (todo > 0) Pal.Orange else Pal.Muted,
+            )
+            Spacer(Modifier.width(8.dp))
+            if (total > 0) Text("всего: $total", style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
+        }
+    }
+}

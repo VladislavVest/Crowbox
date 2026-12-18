@@ -1,0 +1,243 @@
+package com.vladislavvest.crowbox.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
+import com.vladislavvest.crowbox.CrowApp
+import com.vladislavvest.crowbox.data.Card
+import com.vladislavvest.crowbox.data.Category
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun CardScreen(id: Long, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val dao = CrowApp.instance.db.cards()
+    val card by remember(id) { dao.byId(id) }.collectAsState(initial = null)
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf(false) }
+    var askDelete by remember { mutableStateOf(false) }
+    var fullImage by remember { mutableStateOf(false) }
+
+    val c = card
+    ForestBackground(dim = 0.78f) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar(if (c != null) c.cat.emoji + " " + c.cat.title else "", onBack) {
+                if (c != null && !editing) {
+                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Править", tint = Pal.Amber) }
+                    IconButton(onClick = { askDelete = true }) { Icon(Icons.Filled.Delete, "Удалить", tint = Pal.Red) }
+                }
+            }
+            if (c == null) return@Column
+            if (editing) {
+                EditCard(c, onCancel = { editing = false }, onSave = { updated ->
+                    scope.launch { dao.update(updated.copy(source = "manual")) }
+                    editing = false
+                })
+            } else {
+                ViewCard(
+                    c,
+                    onImage = { fullImage = true },
+                    onToggleDone = { scope.launch { dao.update(c.copy(done = !c.done)) } },
+                    onShare = { withImage -> Share.send(ctx, c, withImage) },
+                    onOpenLink = {
+                        val url = if (c.link.startsWith("http")) c.link else "https://${c.link}"
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    },
+                )
+            }
+        }
+    }
+
+    if (askDelete && c != null) {
+        AlertDialog(
+            onDismissRequest = { askDelete = false },
+            title = { Text("Удалить карточку?", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("Сам скриншот в галерее останется.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(onClick = {
+                    askDelete = false
+                    scope.launch { dao.delete(c); onBack() }
+                }) { Text("Удалить", color = Pal.Red) }
+            },
+            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Отмена", color = Pal.Soft) } },
+            containerColor = Pal.Deep,
+        )
+    }
+    if (fullImage && c != null) {
+        Dialog(onDismissRequest = { fullImage = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Pal.Night).clickable { fullImage = false }, contentAlignment = Alignment.Center) {
+                AsyncImage(model = c.imageUri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewCard(
+    c: Card,
+    onImage: () -> Unit,
+    onToggleDone: () -> Unit,
+    onShare: (Boolean) -> Unit,
+    onOpenLink: () -> Unit,
+) {
+    val date = remember(c.takenAt) { SimpleDateFormat("d MMMM yyyy, HH:mm", Locale("ru")).format(Date(c.takenAt)) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()
+    ) {
+        AsyncImage(
+            model = c.imageUri,
+            contentDescription = "Скриншот",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)).background(Pal.Dusk).clickable(onClick = onImage),
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(c.title, style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (c.action.isNotBlank()) Chip("👉 ${c.action}", Pal.Orange)
+            Chip(if (c.done) "✓ Сделано" else "Хочу", if (c.done) Pal.Green else Pal.Amber)
+            Chip(
+                when (c.source) { "ai" -> "разобрал ИИ"; "manual" -> "поправлено"; else -> "по правилам" },
+                Pal.Muted,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Panel(Modifier.fillMaxWidth()) {
+            Text("Суть", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+            Spacer(Modifier.height(4.dp))
+            SelectionContainer { Text(c.summary, style = MaterialTheme.typography.bodyLarge) }
+            if (c.details.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text("Важное", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                Spacer(Modifier.height(4.dp))
+                SelectionContainer { Text(c.details, style = MaterialTheme.typography.bodyLarge) }
+            }
+            if (c.link.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text("Ссылка", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                Text(c.link, style = MaterialTheme.typography.bodyLarge, color = Pal.Gold, modifier = Modifier.clickable(onClick = onOpenLink))
+            }
+            Spacer(Modifier.height(12.dp))
+            Text("Скрин от $date", style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(14.dp))
+        GlowButton(if (c.done) "Вернуть в «хочу»" else "✓  Сделано", onClick = onToggleDone)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            GhostButton("📤 Поделиться со скрином", Modifier.weight(1f)) { onShare(true) }
+            GhostButton("💬 Только текст", Modifier.weight(1f)) { onShare(false) }
+        }
+        if (c.ocrText.isNotBlank()) {
+            Spacer(Modifier.height(14.dp))
+            Panel(Modifier.fillMaxWidth()) {
+                Text("Текст со скриншота", style = MaterialTheme.typography.labelMedium, color = Pal.Muted)
+                Spacer(Modifier.height(4.dp))
+                SelectionContainer { Text(c.ocrText, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
+    var title by remember { mutableStateOf(c.title) }
+    var summary by remember { mutableStateOf(c.summary) }
+    var action by remember { mutableStateOf(c.action) }
+    var details by remember { mutableStateOf(c.details) }
+    var link by remember { mutableStateOf(c.link) }
+    var category by remember { mutableStateOf(c.cat) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding().navigationBarsPadding()
+    ) {
+        Text("Категория", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Category.entries.forEach { cat ->
+                Chip("${cat.emoji} ${cat.title}", if (cat == category) Pal.Orange else Pal.Muted) { category = cat }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Field("Название", title) { title = it }
+        Field("Суть", summary, lines = 3) { summary = it }
+        Field("Что собирался сделать", action) { action = it }
+        Field("Важное (реквизиты, цены, адреса…)", details, lines = 3) { details = it }
+        Field("Ссылка", link) { link = it }
+        Spacer(Modifier.height(12.dp))
+        GlowButton("Сохранить") {
+            onSave(c.copy(title = title.trim(), summary = summary.trim(), action = action.trim(),
+                details = details.trim(), link = link.trim(), category = category.name))
+        }
+        Spacer(Modifier.height(10.dp))
+        GhostButton("Отмена", Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onCancel)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, lines: Int = 1, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).heightIn(min = (56 * lines.coerceAtMost(2)).dp),
+        minLines = lines,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        shape = RoundedCornerShape(14.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.PanelBorder,
+            focusedContainerColor = Pal.Panel, unfocusedContainerColor = Pal.Panel,
+            cursorColor = Pal.Orange, focusedLabelColor = Pal.Orange,
+        ),
+    )
+}

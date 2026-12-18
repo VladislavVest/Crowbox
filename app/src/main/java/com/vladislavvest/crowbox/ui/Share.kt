@@ -1,0 +1,41 @@
+package com.vladislavvest.crowbox.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import com.vladislavvest.crowbox.data.Card
+import java.io.File
+
+object Share {
+    fun text(card: Card): String = buildString {
+        append(card.cat.emoji).append(' ').append(card.title).append('\n')
+        if (card.summary.isNotBlank()) append(card.summary).append('\n')
+        if (card.details.isNotBlank()) append('\n').append(card.details).append('\n')
+        if (card.link.isNotBlank()) append('\n').append(card.link).append('\n')
+        append("\nСохранено в Crowbox 🐦‍⬛")
+    }
+
+    fun send(ctx: Context, card: Card, withImage: Boolean) {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, text(card))
+        var image: Uri? = null
+        if (withImage && card.imageUri.isNotBlank()) {
+            image = runCatching {
+                val dir = File(ctx.cacheDir, "shared").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+                val f = File(dir, "crowbox_${card.id}.png")
+                ctx.contentResolver.openInputStream(Uri.parse(card.imageUri))!!.use { inp ->
+                    f.outputStream().use { inp.copyTo(it) }
+                }
+                FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
+            }.getOrNull()
+        }
+        if (image != null) {
+            intent.type = "image/*"
+            intent.putExtra(Intent.EXTRA_STREAM, image)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            intent.type = "text/plain"
+        }
+        ctx.startActivity(Intent.createChooser(intent, "Поделиться карточкой"))
+    }
+}
