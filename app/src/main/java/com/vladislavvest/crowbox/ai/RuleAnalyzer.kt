@@ -54,6 +54,13 @@ object RuleAnalyzer {
         ),
     )
 
+    /** Надписи видеоприложений: YouTube, Shorts, TikTok, Reels, VK Клипы. */
+    private val videoMarkers = listOf(
+        "youtube", "ютуб", "shorts", "подписаться", "подписан", "просмотр", "комментари", "ремикс", "remix",
+        "tiktok", "тикток", "тик ток", "reels", "клипы", "лайк", "дизлайк", "в рекомендациях", "подписчик",
+        "subscribe", "views", "comments", "для вас", "оригинальный звук", "original sound",
+    )
+
     private val urlRe = Regex("""(https?://\S+|www\.\S+|\b[a-z0-9-]+\.(ru|com|org|net|io|me|рф|su|tv|app)(/\S*)?)""", RegexOption.IGNORE_CASE)
     private val cardRe = Regex("""\b(?:\d[ -]?){15,18}\d\b""")
     private val phoneRe = Regex("""(?:\+7|\b8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b""")
@@ -72,9 +79,17 @@ object RuleAnalyzer {
             // своя категория чуть важнее встроенных
             scores[c.key] = stems.sumOf { countOf(lower, it) * 2 }
         }
+        // Скрин из видеоприложения без явной другой темы — скорее всего прикол
+        val video = videoMarkers.count { lower.contains(it) }
+        val strongest = scores.filterKeys { it != Category.FUN.name }.values.maxOrNull() ?: 0
+        if (video >= 2 && strongest < 3) scores[Category.FUN.name] = (scores[Category.FUN.name] ?: 0) + 3
         val best = scores.maxByOrNull { it.value }
         val wordCount = text.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
-        val categoryKey = if (best == null || best.value == 0 || wordCount < 3) Category.OTHER.name else best.key
+        val categoryKey = when {
+            best == null || best.value == 0 -> Category.OTHER.name
+            wordCount < 3 && video < 2 -> Category.OTHER.name
+            else -> best.key
+        }
         val builtin = Category.entries.firstOrNull { it.name == categoryKey }
         val action = builtin?.defaultAction ?: custom.firstOrNull { it.key == categoryKey }?.action ?: ""
         val emoji = builtin?.emoji ?: custom.firstOrNull { it.key == categoryKey }?.emoji ?: "📦"
@@ -92,7 +107,7 @@ object RuleAnalyzer {
         val title = quotedRe.find(text)?.groupValues?.get(1)?.trim()
             ?: text.lines().firstOrNull { line ->
                 val words = line.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
-                (words >= 2 || line.count { it.isLetter() } >= 8) && !urlRe.containsMatchIn(line)
+                (words >= 2 || line.count { it.isLetter() } >= 8) && !urlRe.containsMatchIn(line) && !isUiLine(line)
             }?.trim(' ', '<', '>', '&', '|', '-', '—')?.take(60)
             ?: text.lines().firstOrNull { line -> line.count { it.isLetter() } >= 4 && !urlRe.matches(line) }
                 ?.take(60)
@@ -114,6 +129,18 @@ object RuleAnalyzer {
             link = link,
             source = "rules",
         )
+    }
+
+    /** Строка-кнопка интерфейса («Подписаться», «Поделиться», «1,2 тыс. просмотров»). */
+    private val uiWords = setOf(
+        "подписаться", "поделиться", "ремикс", "скачать", "сохранить", "комментарии", "главная", "shorts",
+        "подписки", "библиотека", "вы", "навигатор", "лайк", "дизлайк", "ответить", "подписан", "просмотров",
+        "назад", "тыс", "млн", "share", "subscribe", "remix", "download", "save", "like", "comments",
+    )
+
+    private fun isUiLine(line: String): Boolean {
+        val words = line.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length >= 2 }
+        return words.isNotEmpty() && words.all { it in uiWords }
     }
 
     private fun countOf(hay: String, needle: String): Int {

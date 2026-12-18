@@ -76,8 +76,16 @@ class MainActivity : ComponentActivity() {
 
     /** Кто-то поделился с Crowbox картинкой или текстом. */
     private fun handleShare(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
         val app = application as CrowApp
+        if (intent?.action == Intent.ACTION_SEND_MULTIPLE) {
+            val uris: List<Uri> = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
+            uris.forEach { app.scanner.addManual(it) }
+            if (uris.isNotEmpty()) Toast.makeText(this, "🐦‍⬛ Ворон разбирает картинки: ${uris.size}", Toast.LENGTH_SHORT).show()
+            intent.action = null
+            return
+        }
+        if (intent?.action != Intent.ACTION_SEND) return
         val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT))

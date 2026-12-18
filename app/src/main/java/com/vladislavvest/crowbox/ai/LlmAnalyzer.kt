@@ -61,7 +61,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             Category.FOOD to "еда, рецепты и места", Category.SHOPPING to "покупки и товары",
             Category.WORK to "работа и вакансии", Category.FINANCE to "реквизиты, переводы, оплата, счета",
             Category.USEFUL to "полезные советы и инструкции", Category.IDEAS to "идеи и вдохновение",
-            Category.FUN to "мемы и приколы", Category.OTHER to "всё остальное",
+            Category.FUN to "мемы, приколы, смешные видео из YouTube, TikTok, Reels, VK Клипов", Category.OTHER to "всё остальное",
         )
 
         private fun system(cats: List<Cat>): String {
@@ -78,6 +78,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
   Не бери рекламные строки, кнопки и надписи интерфейса приложения («Читать без интернета», «Подписаться» и т.п.),
 "summary": очень коротко, 5–10 слов, зачем это сохранили; не пересказывай текст,
 Если текста почти нет или это просто фото, ставь категорию OTHER.
+Скрин видео из YouTube, TikTok, Reels или VK Клипов без явной темы (фильм, музыка, рецепт и т.п.) ставь в FUN.
 "details": только важные данные (номера карт, счета, телефоны, суммы, адреса, даты, промокоды) через перевод строки; пустая строка "", если их нет,
 "link": ссылка, если она есть в тексте, иначе пустая строка.
 """.trimIndent()
