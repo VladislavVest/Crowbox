@@ -82,4 +82,13 @@ class Features015Test {
         assertTrue(!com.vladislavvest.crowbox.ai.LlmAnalyzer.looksBroken("Hyundai Sonata, цвет серый"))
         assertTrue(!com.vladislavvest.crowbox.ai.LlmAnalyzer.looksBroken("The Jester 2"))
     }
+
+    @Test fun aiFunNeedsProof() {
+        val pick = com.vladislavvest.crowbox.ai.LlmAnalyzer::pickCategory
+        assertEquals("MOVIES", pick("FUN", "MOVIES"))
+        assertEquals("OTHER", pick("FUN", "OTHER"))
+        assertEquals("FUN", pick("FUN", "FUN"))
+        assertEquals("MUSIC", pick("MUSIC", "MOVIES"))
+        assertEquals("BOOKS", pick("OTHER", "BOOKS"))
+    }
 }

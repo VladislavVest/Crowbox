@@ -32,10 +32,8 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             msg.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
         }
         val res = parse(answer, fallback, cats) ?: return fallback
-        // ИИ сдался («Другое»), а правила уверенно видят категорию — верим правилам
-        return if (res.category == Category.OTHER.name && fallback.category != Category.OTHER.name) {
-            res.copy(category = fallback.category, action = fallback.action)
-        } else res
+        val key = pickCategory(res.category, fallback.category)
+        return if (key == res.category) res else res.copy(category = key, action = fallback.action)
     }
 
     override fun close() = engine.close()
@@ -96,6 +94,17 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             val lowerLat = words.count { w -> w.first().isLowerCase() && w.all { !it.isLetter() || it in 'a'..'z' } }
             val tiny = words.count { w -> w.count(Char::isLetter) <= 1 }
             return (lat > 0 && cyr > 0 && lowerLat > 0) || (words.size >= 3 && tiny * 2 > words.size)
+        }
+
+        /**
+         * Маленький ИИ любит кидать всё подряд в «Приколы».
+         * «Приколы» от ИИ принимаем, только если и правила видят там смешное.
+         * ИИ сдался («Другое»), а правила видят категорию — верим правилам.
+         */
+        fun pickCategory(ai: String, rules: String): String = when {
+            ai == Category.FUN.name && rules != Category.FUN.name -> rules
+            ai == Category.OTHER.name && rules != Category.OTHER.name -> rules
+            else -> ai
         }
 
         fun parse(answer: String, fallback: Analysis, cats: List<Cat>): Analysis? {

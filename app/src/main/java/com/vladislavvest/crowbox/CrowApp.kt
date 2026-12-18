@@ -48,12 +48,32 @@ class CrowApp : Application() {
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)
         cleanOldGarbage()
+        fixFunCards()
         com.vladislavvest.crowbox.notify.Reminder.schedule(this)
         // Прошлый запуск ИИ уронил приложение (не хватило памяти) — выключаем ИИ, будут правила
         if (prefs.aiLoading) {
             prefs.aiLoading = false
             prefs.aiCrashed = true
             prefs.useAi = false
+        }
+    }
+
+    /** Один раз (0.1.9): вытащить из «Приколов» то, что туда положил ИИ по ошибке. */
+    private fun fixFunCards() {
+        val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
+        if (sp.getBoolean("fixFun3", false)) return
+        scope.launch {
+            runCatching {
+                val dao = db.cards()
+                val cats = dao.categoriesOnce()
+                dao.allOnce().filter { it.category == Category.FUN.name && it.source != "manual" }.forEach { c ->
+                    val r = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(c.ocrText, cats)
+                    if (r.category != Category.FUN.name) {
+                        dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
+                    }
+                }
+                sp.edit().putBoolean("fixFun3", true).apply()
+            }
         }
     }
 
