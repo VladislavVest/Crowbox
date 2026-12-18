@@ -38,11 +38,12 @@ class Scanner(private val app: CrowApp) {
     val progress: StateFlow<Progress> = _progress
     private var job: Job? = null
 
-    fun start() {
+    /** @param rescan пересмотреть и уже проверенные скрины (если их карточек больше нет). */
+    fun start(rescan: Boolean = false) {
         if (job?.isActive == true) return
         app.refiner.pause()
         job = app.scope.launch(Dispatchers.IO) {
-            runScan()
+            runScan(rescan)
             app.refiner.startIfAuto()
         }
     }
@@ -83,7 +84,7 @@ class Scanner(private val app: CrowApp) {
         }
     }
 
-    private suspend fun runScan() {
+    private suspend fun runScan(rescan: Boolean) {
         val prefs = app.prefs
         val dao = app.db.cards()
         _progress.value = Progress(running = true, step = "Ищу новые скриншоты…")
@@ -92,7 +93,13 @@ class Scanner(private val app: CrowApp) {
             if (since == 0L) since = System.currentTimeMillis() / 1000 - prefs.firstScanDays * 86_400L
             val access = ScreenshotSource.access(app)
             val (found, seen) = ScreenshotSource.newShots(app, since, prefs.screenshotBuckets)
-            val shots = found.filterNot { dao.isProcessed(it.id) }
+            val shots = if (rescan) {
+                // заново: пропускаем только скрины, у которых карточка ещё есть
+                val withCards = dao.allOnce().map { it.mediaId }.toSet()
+                found.filterNot { it.id in withCards }
+            } else {
+                found.filterNot { dao.isProcessed(it.id) }
+            }
             if (shots.isEmpty()) {
                 if (prefs.lastScanSec == 0L) prefs.lastScanSec = System.currentTimeMillis() / 1000
                 val days = ((System.currentTimeMillis() / 1000 - since) / 86_400).coerceAtLeast(1)

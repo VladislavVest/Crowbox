@@ -96,9 +96,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
         if (uri != null) app.scanner.addManual(uri)
     }
 
-    fun scan() {
+    fun scan(rescan: Boolean = false) {
         val granted = photoPermissions().any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
-        if (granted) app.scanner.start() else permLauncher.launch(photoPermissions())
+        if (granted) app.scanner.start(rescan) else permLauncher.launch(photoPermissions())
     }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -154,15 +154,15 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         Spacer(Modifier.height(10.dp))
                         GhostButton("Остановить", color = Pal.Muted) { app.scanner.cancel() }
                     } else {
-                        GlowButton("🔍  Проверить новые скрины", onClick = ::scan)
+                        GlowButton("🔍  Проверить новые скрины") { scan() }
                         Spacer(Modifier.height(10.dp))
-                        Text("Или пересмотреть все скрины за:", style = MaterialTheme.typography.bodySmall)
+                        Text("Или пересмотреть заново все скрины за (удалённые карточки появятся снова):", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("неделю" to 7, "месяц" to 30, "3 месяца" to 90, "год" to 365, "всё время" to 0).forEach { (label, days) ->
                                 Chip(label) {
                                     app.prefs.lastScanSec = if (days == 0) 1L else System.currentTimeMillis() / 1000 - days * 86_400L
-                                    scan()
+                                    scan(rescan = true)
                                 }
                             }
                         }

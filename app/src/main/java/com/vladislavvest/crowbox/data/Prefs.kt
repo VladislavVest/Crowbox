@@ -52,7 +52,7 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit { putBoolean("aiCrashed", v) }
 
     var soundVolume: Float
-        get() = sp.getFloat("soundVolume", 0.12f)
+        get() = sp.getFloat("soundVolume", 0.07f)
         set(v) = sp.edit { putFloat("soundVolume", v) }
 
     /** Проверять новые скрины сами при открытии приложения. */
