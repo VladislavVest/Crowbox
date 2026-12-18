@@ -13,7 +13,12 @@ object RuleAnalyzer {
         Category.MOVIES to listOf(
             "фильм", "сериал", "кино", "сезон", "серия", "режисс", "трейлер", "кинопоиск", "imdb",
             "netflix", "ivi", "okko", "кинотеатр", "смотреть", "актёр", "актер", "мультфильм", "аниме",
-            "premiere", "movie", "series", "episode"
+            "premiere", "movie", "series", "episode", "в ролях", "жанр", "триллер", "комедия", "драма", "ужасы",
+            "боевик", "фантастик", "мелодрам", "детектив", "мультсериал", "хоррор", "озвучк", "смотреть онлайн",
+            "продолжить просмотр", "в кино", "премьер", "рейтинг кинопоиска", "kinopoisk", "кинопоиск hd", "wink",
+            "кион", "premier", "more.tv", "start.ru", "rezka", "lordfilm", "netflix", "hbo", "disney", "marvel",
+            "сиквел", "приквел", "экранизац", "кинокомпан", "фильма", "сериала", "смотрите фильм", "длительность",
+            "в главной роли", "в главных ролях", "dc ", "оскар", "кассов",
         ),
         Category.BOOKS to listOf(
             "книг", "роман", "автор", "читать", "прочитать", "литрес", "litres", "глава", "издательств",
@@ -23,7 +28,8 @@ object RuleAnalyzer {
         ),
         Category.MUSIC to listOf(
             "песн", "трек", "альбом", "плейлист", "музык", "spotify", "яндекс музык", "подкаст", "podcast",
-            "исполнител", "концерт", "song", "album", "soundcloud", "клип", "кавер", "текст песни", "припев"
+            "исполнител", "концерт", "song", "album", "soundcloud", "клип", "кавер", "текст песни", "припев",
+            "feat", "ft.", "remix", "lyrics", "vk музык", "shazam", "слушать", "сингл", "рэп", "аудиозапис"
         ),
         Category.FOOD to listOf(
             "рецепт", "ресторан", "кафе", "бар ", "кофейн", "ингредиент", "готовить", "блюдо", "доставк",
@@ -54,6 +60,30 @@ object RuleAnalyzer {
         ),
     )
 
+    /** «16+», «1 ч 52 мин», «2024 · драма» — так обычно выглядит страница фильма. */
+    private val ageRe = Regex("""(?<![\d\w])(0|6|12|16|18)\+""")
+    private val durationRe = Regex("""\b\d\s?ч\.?\s?\d{1,2}\s?мин""", RegexOption.IGNORE_CASE)
+    private val minutesRe = Regex("""\b\d{2,3}\s?мин\b""", RegexOption.IGNORE_CASE)
+
+    /** Подсказки для своих категорий с частыми названиями. */
+    private val customHints = mapOf(
+        "игр" to listOf("игра", "игру", "steam", "playstation", "xbox", "nintendo", "геймплей", "прохождени", "уровень", "dlc", "game", "gta", "minecraft", "epic games"),
+        "машин" to listOf("авто", "пробег", "л.с.", "двигател", "коробка", "привод", "bmw", "toyota", "kia", "lada", "дром", "drom", "авито авто"),
+        "авто" to listOf("машин", "пробег", "двигател", "коробка", "привод", "bmw", "toyota", "kia", "lada", "drom"),
+        "спорт" to listOf("матч", "тренировк", "футбол", "хоккей", "фитнес", "спортзал", "упражнени"),
+        "одежд" to listOf("размер", "куртк", "кроссовк", "футболк", "джинс", "платье", "lamoda", "ламода"),
+        "путешеств" to listOf("билет", "отель", "рейс", "турпоезд", "aviasales", "booking", "ostrovok", "виза"),
+        "учеб" to listOf("курс", "урок", "лекци", "экзамен", "домашн", "задани", "учител"),
+        "аниме" to listOf("аниме", "anime", "манга", "серия", "сезон"),
+    )
+
+    /** Основа слова: «игры» → «игр», «машины» → «машин». */
+    fun stem(w: String): String = when {
+        w.length >= 7 -> w.dropLast(2)
+        w.length >= 4 -> w.dropLast(1)
+        else -> w
+    }
+
     private val urlRe = Regex("""(https?://\S+|www\.\S+|\b[a-z0-9-]+\.(ru|com|org|net|io|me|рф|su|tv|app)(/\S*)?)""", RegexOption.IGNORE_CASE)
     private val cardRe = Regex("""\b(?:\d[ -]?){15,18}\d\b""")
     private val phoneRe = Regex("""(?:\+7|\b8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}\b""")
@@ -67,11 +97,18 @@ object RuleAnalyzer {
         val lower = text.lines().filterNot { isAdLine(it) || isUiLine(it) }.joinToString("\n").lowercase()
         val scores = HashMap<String, Int>()
         keywords.forEach { (cat, words) -> scores[cat.name] = words.sumOf { w -> countOf(lower, w) } }
+        // признаки страницы фильма
+        val movieSigns = ageRe.findAll(lower).count().coerceAtMost(2) + durationRe.findAll(lower).count() * 2 +
+            minutesRe.findAll(lower).count().coerceAtMost(1)
+        scores[Category.MOVIES.name] = (scores[Category.MOVIES.name] ?: 0) + movieSigns
         custom.filter { !it.builtin }.forEach { c ->
-            val stems = c.title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
-                .map { if (it.length > 5) it.take(it.length - 2) else it }
+            val titleWords = c.title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+            val stems = titleWords.map(::stem)
+            val extra = c.words.lowercase().split(',', ';', '\n').map { it.trim() }.filter { it.length >= 2 }
+            val hints = titleWords.flatMap { w -> customHints.entries.filter { w.startsWith(it.key) }.flatMap { it.value } }
             // своя категория чуть важнее встроенных
-            scores[c.key] = stems.sumOf { countOf(lower, it) * 2 }
+            scores[c.key] = stems.sumOf { countOf(lower, it) * 2 } + extra.sumOf { countOf(lower, it) * 2 } +
+                hints.sumOf { countOf(lower, it) }
         }
         val best = scores.maxByOrNull { it.value }
         val wordCount = text.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }

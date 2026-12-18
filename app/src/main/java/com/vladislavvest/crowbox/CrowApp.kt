@@ -58,21 +58,24 @@ class CrowApp : Application() {
         }
     }
 
-    /** Один раз (0.1.9): вытащить из «Приколов» то, что туда положил ИИ по ошибке. */
+    /** Один раз (0.1.9): разобрать заново «Приколы» и «Другое» по новым правилам (фильмы, музыка, свои категории). */
     private fun fixFunCards() {
         val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
-        if (sp.getBoolean("fixFun3", false)) return
+        if (sp.getBoolean("fix4", false)) return
         scope.launch {
             runCatching {
                 val dao = db.cards()
                 val cats = dao.categoriesOnce()
-                dao.allOnce().filter { it.category == Category.FUN.name && it.source != "manual" }.forEach { c ->
+                val fixable = setOf(Category.FUN.name, Category.OTHER.name)
+                dao.allOnce().filter { it.category in fixable && it.source != "manual" }.forEach { c ->
                     val r = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(c.ocrText, cats)
-                    if (r.category != Category.FUN.name) {
+                    val better = if (c.category == Category.FUN.name) r.category != Category.FUN.name
+                    else r.category != Category.OTHER.name
+                    if (better) {
                         dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
                     }
                 }
-                sp.edit().putBoolean("fixFun3", true).apply()
+                sp.edit().putBoolean("fix4", true).apply()
             }
         }
     }
