@@ -75,7 +75,8 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
 Отвечай ТОЛЬКО одним JSON-объектом без пояснений, по-русски, с полями:
 "category": ровно один ключ из списка: $list,
 "title": главное на скрине, до 50 символов: название фильма, песни, книги (с автором), товара, вакансии, места.
-  Не бери рекламные строки, кнопки и надписи интерфейса приложения («Читать без интернета», «Подписаться» и т.п.),
+  Не бери рекламные строки («Акция», «Скидка», «Смотрите бесплатно», «Подписка» и т.п.), кнопки и надписи интерфейса
+  («Читать без интернета», «Подписаться»). Только само название, без слов «фильм», «смотреть», «сезон», без годов и рейтингов,
 "summary": очень коротко, 5–10 слов, зачем это сохранили; не пересказывай текст,
 Если текста почти нет или это просто фото, ставь категорию OTHER.
 Скрин видео из YouTube, TikTok, Reels или VK Клипов без явной темы (фильм, музыка, рецепт и т.п.) ставь в FUN.
@@ -107,7 +108,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
                 ?: Cat.OTHER
             return Analysis(
                 category = cat.key,
-                title = s("title").ifBlank { fallback.title }.take(70),
+                title = s("title").takeUnless { RuleAnalyzer.isAdLine(it) }.orEmpty().ifBlank { fallback.title }.take(70),
                 summary = s("summary").ifBlank { fallback.summary }.take(160),
                 // действие берём из категории: ИИ тут часто путается («Посмотреть» для музыки)
                 action = cat.action.ifBlank { s("action") },

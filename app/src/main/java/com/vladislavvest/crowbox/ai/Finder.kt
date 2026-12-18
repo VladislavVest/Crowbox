@@ -8,15 +8,30 @@ object Finder {
     fun of(category: String, title: String): Pair<String, String>? {
         val q = clean(title)
         if (q.length < 2 || category == "FINANCE") return null
-        val e = URLEncoder.encode(q, "UTF-8")
+        return label(category) to url(category, q)
+    }
+
+    fun label(category: String) = when (category) {
+        "MOVIES" -> "🔍 Найти на Кинопоиске"
+        "BOOKS" -> "🔍 Найти книгу"
+        "MUSIC" -> "🔍 Найти в Яндекс Музыке"
+        "FOOD" -> "🔍 Найти на карте"
+        "SHOPPING" -> "🔍 Найти на Ozon"
+        "WORK" -> "🔍 Найти на hh.ru"
+        else -> "🔍 Найти в интернете"
+    }
+
+    fun url(category: String, query: String): String {
+        // пробел как %20: некоторые сайты «+» понимают буквально
+        val e = URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20")
         return when (category) {
-            "MOVIES" -> "🔍 Найти на Кинопоиске" to "https://www.kinopoisk.ru/index.php?kp_query=$e"
-            "BOOKS" -> "🔍 Найти книгу" to "https://www.litres.ru/search/?q=$e"
-            "MUSIC" -> "🔍 Найти в Яндекс Музыке" to "https://music.yandex.ru/search?text=$e"
-            "FOOD" -> "🔍 Найти на карте" to "geo:0,0?q=$e"
-            "SHOPPING" -> "🔍 Найти на Ozon" to "https://www.ozon.ru/search/?text=$e"
-            "WORK" -> "🔍 Найти на hh.ru" to "https://hh.ru/search/vacancy?text=$e"
-            else -> "🔍 Найти в интернете" to "https://yandex.ru/search/?text=$e"
+            "MOVIES" -> "https://www.kinopoisk.ru/index.php?kp_query=$e"
+            "BOOKS" -> "https://www.litres.ru/search/?q=$e"
+            "MUSIC" -> "https://music.yandex.ru/search?text=$e"
+            "FOOD" -> "geo:0,0?q=$e"
+            "SHOPPING" -> "https://www.ozon.ru/search/?text=$e"
+            "WORK" -> "https://hh.ru/search/vacancy?text=$e"
+            else -> "https://yandex.ru/search/?text=$e"
         }
     }
 
