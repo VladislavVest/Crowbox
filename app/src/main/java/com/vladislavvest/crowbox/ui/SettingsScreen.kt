@@ -34,6 +34,15 @@ import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.ai.ModelManager
 import com.vladislavvest.crowbox.update.Updater
 import java.util.Locale
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.runtime.rememberCoroutineScope
+import com.vladislavvest.crowbox.scan.Access
+import com.vladislavvest.crowbox.scan.Bucket
+import com.vladislavvest.crowbox.scan.ScreenshotSource
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,7 +57,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     val upd by app.updater.state.collectAsState()
     var useAi by remember { mutableStateOf(app.prefs.useAi) }
     var supportSoon by remember { mutableStateOf(false) }
-    var rescanDone by remember { mutableStateOf(false) }
     var sound by remember { mutableStateOf(app.prefs.sound) }
     val wallpaper by app.wallpaper.collectAsState()
     val wallPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -80,6 +88,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                             "дальше всё думает сам телефон. Без неё карточки делаются по простым правилам.",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    if (app.prefs.aiCrashed) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "В прошлый раз ИИ не поместился в память телефона, поэтому я его выключил и разбираю по правилам. Можно включить снова, но может повториться.",
+                            style = MaterialTheme.typography.bodySmall, color = Pal.Red,
+                        )
+                    }
                     val ram = app.models.ramGb
                     if (ram < 5.5) {
                         Spacer(Modifier.height(6.dp))
@@ -105,7 +120,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 Text("Разбирать скрины с помощью ИИ", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 Switch(
                                     checked = useAi,
-                                    onCheckedChange = { useAi = it; app.prefs.useAi = it },
+                                    onCheckedChange = { useAi = it; app.prefs.useAi = it; if (it) app.prefs.aiCrashed = false },
                                     colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
                                 )
                             }
@@ -178,20 +193,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
 
                 // Сканирование
-                Panel(Modifier.fillMaxWidth()) {
-                    Text("📷 Скриншоты", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Я смотрю папку со скриншотами и разбираю только новые. Можно заново пройтись по скринам " +
-                            "за последний месяц: уже разобранные и удалённые карточки не повторятся.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    GhostButton(if (rescanDone) "✓ Готово, нажми «Проверить» на главной" else "Пересмотреть скрины за 30 дней") {
-                        app.prefs.lastScanSec = System.currentTimeMillis() / 1000 - 30L * 86_400
-                        rescanDone = true
-                    }
-                }
+                ScreenshotsPanel()
 
                 // Поддержать автора
                 Panel(Modifier.fillMaxWidth()) {
@@ -254,4 +256,89 @@ fun UpdateDialog() {
         },
         containerColor = Pal.Deep,
     )
+}
+
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScreenshotsPanel() {
+    val ctx = LocalContext.current
+    val app = CrowApp.instance
+    var chosenPeriod by remember { mutableStateOf<String?>(null) }
+    var buckets by remember { mutableStateOf<List<Bucket>?>(null) }
+    var chosen by remember { mutableStateOf(app.prefs.screenshotBuckets) }
+    val scope = rememberCoroutineScope()
+
+    Panel(Modifier.fillMaxWidth()) {
+        Text("📷 Скриншоты", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Обычно я разбираю только новые скрины. Здесь можно пройтись заново по старым: " +
+                "уже разобранные и удалённые карточки не повторятся.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("Пересмотреть скрины за:", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(6.dp))
+        val periods = listOf("неделю" to 7, "месяц" to 30, "3 месяца" to 90, "год" to 365, "всё время" to 0)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            periods.forEach { (label, days) ->
+                Chip(label, if (chosenPeriod == label) Pal.Orange else Pal.Amber) {
+                    app.prefs.lastScanSec = if (days == 0) 1L else System.currentTimeMillis() / 1000 - days * 86_400L
+                    chosenPeriod = label
+                }
+            }
+        }
+        if (chosenPeriod != null) {
+            Spacer(Modifier.height(6.dp))
+            Text("✓ Готово. Теперь нажми «Проверить новые скрины» на главном экране.", style = MaterialTheme.typography.bodySmall, color = Pal.Green)
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text("Папки со скринами", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            if (chosen.isEmpty()) "Сейчас: ищу сам (папки и файлы со словом «Screenshot»)" else "Сейчас: ${chosen.joinToString(", ")}",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        if (buckets == null) {
+            GhostButton("Показать папки на телефоне") {
+                if (ScreenshotSource.access(ctx) == Access.NONE) {
+                    buckets = emptyList()
+                } else scope.launch {
+                    buckets = withContext(Dispatchers.IO) { runCatching { ScreenshotSource.buckets(ctx) }.getOrDefault(emptyList()) }
+                }
+            }
+        } else {
+            val list = buckets.orEmpty()
+            if (list.isEmpty()) {
+                Text("Не вижу ни одной папки. Сначала нажми «Проверить новые скрины» и разреши доступ к фото.", style = MaterialTheme.typography.bodySmall, color = Pal.Gold)
+            }
+            list.forEach { b ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Checkbox(
+                        checked = b.name in chosen,
+                        onCheckedChange = { on ->
+                            Sfx.pop()
+                            chosen = if (on) chosen + b.name else chosen - b.name
+                            app.prefs.screenshotBuckets = chosen
+                        },
+                        colors = CheckboxDefaults.colors(checkedColor = Pal.Orange, checkmarkColor = Pal.Night, uncheckedColor = Pal.Muted),
+                    )
+                    Text(
+                        "${b.name} (${b.count})" + if (b.looksLikeScreens) "  📷" else "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (chosen.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                GhostButton("Искать автоматически", color = Pal.Muted) {
+                    chosen = emptySet()
+                    app.prefs.screenshotBuckets = emptySet()
+                }
+            }
+        }
+    }
 }

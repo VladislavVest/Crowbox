@@ -64,6 +64,9 @@ interface CardDao {
     @Query("SELECT * FROM cards ORDER BY takenAt DESC")
     fun all(): Flow<List<Card>>
 
+    @Query("SELECT * FROM cards")
+    suspend fun allOnce(): List<Card>
+
     @Query("SELECT * FROM cards WHERE category = :cat ORDER BY takenAt DESC")
     fun byCategory(cat: String): Flow<List<Card>>
 

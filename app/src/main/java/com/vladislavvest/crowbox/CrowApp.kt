@@ -41,6 +41,12 @@ class CrowApp : Application() {
         instance = this
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)
+        // Прошлый запуск ИИ уронил приложение (не хватило памяти) — выключаем ИИ, будут правила
+        if (prefs.aiLoading) {
+            prefs.aiLoading = false
+            prefs.aiCrashed = true
+            prefs.useAi = false
+        }
     }
 
     companion object {

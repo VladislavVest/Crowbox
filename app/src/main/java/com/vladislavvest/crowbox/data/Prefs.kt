@@ -33,6 +33,20 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("wallpaperStamp", 0L)
         set(v) = sp.edit { putLong("wallpaperStamp", v) }
 
+    /** Папки (альбомы) со скриншотами, выбранные вручную. Пусто — искать автоматически. */
+    var screenshotBuckets: Set<String>
+        get() = sp.getStringSet("screenshotBuckets", emptySet()) ?: emptySet()
+        set(v) = sp.edit { putStringSet("screenshotBuckets", v) }
+
+    /** Ставим перед запуском ИИ и снимаем после. Если приложение упало посреди — ИИ слишком тяжёл для телефона. */
+    var aiLoading: Boolean
+        get() = sp.getBoolean("aiLoading", false)
+        set(v) = sp.edit(commit = true) { putBoolean("aiLoading", v) }
+
+    var aiCrashed: Boolean
+        get() = sp.getBoolean("aiCrashed", false)
+        set(v) = sp.edit { putBoolean("aiCrashed", v) }
+
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""
         set(v) = sp.edit { putString("skippedUpdate", v) }
