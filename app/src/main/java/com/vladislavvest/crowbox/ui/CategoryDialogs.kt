@@ -31,6 +31,7 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
     var emoji by remember { mutableStateOf("📁") }
     var title by remember { mutableStateOf("") }
     var action by remember { mutableStateOf("") }
+    var words by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
@@ -38,9 +39,11 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
         text = {
             Column {
                 DialogField("Значок (эмодзи)", emoji) { emoji = it.take(4) }
-                DialogField("Название, например «Машины»", title) { title = it.take(40) }
+                DialogField("Название, например «Игры»", title) { title = it.take(40) }
+                DialogField("Слова-подсказки через запятую (можно пусто)", words) { words = it.take(300) }
                 Text(
-                    "Новые скрины про это ворон будет класть сюда. Старые карточки можно перенести через «Править».",
+                    "Ворон будет класть сюда скрины, где есть название категории или слова-подсказки. " +
+                        "Например, для «Игр»: steam, playstation, прохождение. Подходящие карточки из «Другого» я перенесу сразу.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -50,16 +53,24 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
                 Sfx.pop()
                 app.scope.launch {
                     val dao = app.db.cards()
-                    dao.saveCategory(
-                        Cat(
-                            key = "C" + System.currentTimeMillis(),
-                            title = title.trim(),
-                            emoji = emoji.trim().ifBlank { "📁" },
-                            action = action.trim(),
-                            sort = dao.maxSort() + 1,
-                            builtin = false,
-                        )
+                    val cat = Cat(
+                        key = "C" + System.currentTimeMillis(),
+                        title = title.trim(),
+                        emoji = emoji.trim().ifBlank { "📁" },
+                        action = action.trim(),
+                        sort = dao.maxSort() + 1,
+                        builtin = false,
+                        words = words.trim(),
                     )
+                    dao.saveCategory(cat)
+                    // Подходящие карточки из «Другого» сразу переезжают в новую категорию
+                    val cats = dao.categoriesOnce()
+                    dao.allOnce().filter { it.category == com.vladislavvest.crowbox.data.Category.OTHER.name && it.source != "manual" }
+                        .forEach { c ->
+                            if (com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(c.ocrText, cats).category == cat.key) {
+                                dao.update(c.copy(category = cat.key, fresh = 2))
+                            }
+                        }
                 }
                 onDismiss()
             }) { Text("Создать", color = if (title.isNotBlank()) Pal.Orange else Pal.Muted) }

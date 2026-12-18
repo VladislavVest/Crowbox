@@ -48,6 +48,8 @@ data class Cat(
     val action: String,
     val sort: Int,
     val builtin: Boolean,
+    /** Слова-подсказки для своей категории (через запятую): «steam, playstation, прохождение». */
+    @ColumnInfo(defaultValue = "") val words: String = "",
 ) {
     companion object {
         val OTHER = from(Category.OTHER)
@@ -149,7 +151,7 @@ interface CardDao {
     suspend fun isProcessed(id: Long): Boolean
 }
 
-@Database(entities = [Card::class, Processed::class, Cat::class], version = 3, exportSchema = false)
+@Database(entities = [Card::class, Processed::class, Cat::class], version = 4, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun cards(): CardDao
 
@@ -181,9 +183,15 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE categories ADD COLUMN words TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(ctx: Context): AppDb =
             Room.databaseBuilder(ctx, AppDb::class.java, "crowbox.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
                 })

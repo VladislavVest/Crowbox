@@ -64,7 +64,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
 
         private fun system(cats: List<Cat>): String {
             val list = cats.joinToString(", ") { c ->
-                val hint = Category.entries.firstOrNull { it.name == c.key }?.let { HINTS[it] } ?: c.title
+                val hint = Category.entries.firstOrNull { it.name == c.key }?.let { HINTS[it] } ?: (c.title + if (c.words.isNotBlank()) ": " + c.words else "")
                 "${c.key} ($hint)"
             }
             return """

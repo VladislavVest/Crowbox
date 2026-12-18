@@ -91,4 +91,16 @@ class Features015Test {
         assertEquals("MUSIC", pick("MUSIC", "MOVIES"))
         assertEquals("BOOKS", pick("OTHER", "BOOKS"))
     }
+
+    @Test fun gamesCustomCategory() {
+        val all = cats + Cat("C9", "Игры", "🎮", "", 30, false)
+        assertEquals("C9", RuleAnalyzer.analyze("Elden Ring\nКупить в Steam\nЛучшая игра года, открытый мир", all).category)
+        val withWords = cats + Cat("C9", "Хочу пройти", "🎮", "", 30, false, words = "steam, playstation")
+        assertEquals("C9", RuleAnalyzer.analyze("Hollow Knight\nPlayStation Store\nметроидвания про жука", withWords).category)
+    }
+
+    @Test fun moviePageWithoutWordFilm() {
+        val text = "Аншлаг\n2024, Россия\n16+  1 ч 38 мин\nкомедия, мелодрама\nВ главных ролях: Иван Петров"
+        assertEquals("MOVIES", RuleAnalyzer.analyze(text, cats).category)
+    }
 }
