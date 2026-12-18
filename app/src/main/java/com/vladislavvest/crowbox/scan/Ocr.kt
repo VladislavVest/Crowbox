@@ -38,13 +38,23 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         val lines = ArrayList<String>()
         val it = t.resultIterator
         if (it != null) {
+            // Идём по словам: неуверенно прочитанные слова (кракозябры) выкидываем,
+            // а строку собираем из оставшихся
+            val words = ArrayList<String>()
+            fun flush() {
+                val line = words.joinToString(" ").trim()
+                if (line.isNotEmpty()) lines += line
+                words.clear()
+            }
             it.begin()
             do {
-                val line = it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)?.trim().orEmpty()
-                val conf = it.confidence(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)
-                // неуверенно распознанные строки — обычно значки и мусор
-                if (line.isNotEmpty() && conf >= 45f) lines += line
-            } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE))
+                if (it.isAtBeginningOf(TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE)) flush()
+                val w = it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)?.trim().orEmpty()
+                val conf = it.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                val need = if (w.any(Char::isDigit)) 45f else 60f
+                if (w.isNotEmpty() && conf >= need) words += w
+            } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
+            flush()
             it.delete()
         }
         t.clear()

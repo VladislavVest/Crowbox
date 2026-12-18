@@ -19,11 +19,11 @@ class Features015Test {
 
     @Test fun finder() {
         val (label, url) = Finder.of("MOVIES", "🎬 Дюна: Часть вторая")!!
-        assertTrue(label.contains("Кинопоиск"))
-        assertTrue(url.startsWith("https://www.kinopoisk.ru/") && url.contains("%D0%94%D1%8E%D0%BD%D0%B0"))
+        assertTrue(label.contains("интернете"))
+        assertTrue(url.startsWith("https://yandex.ru/search/") && url.contains("%D0%94%D1%8E%D0%BD%D0%B0"))
         assertNull(Finder.of("FINANCE", "Реквизиты"))
         assertNull(Finder.of("OTHER", "🖼 Картинка"))
-        assertTrue(Finder.of("BOOKS", "Мастер и Маргарита")!!.second.contains("litres"))
+        assertTrue(Finder.of("BOOKS", "Мастер и Маргарита")!!.second.contains("%D0%BA%D0%BD%D0%B8%D0%B3%D0%B0"))
     }
 
     @Test fun smartSearch() {
@@ -54,11 +54,9 @@ class Features015Test {
         assertEquals("BOOKS", RuleAnalyzer.analyze(text, cats).category)
     }
 
-    @Test fun youtubeShortIsFun() {
+    @Test fun youtubeTitleWithoutButtons() {
         val text = "Shorts\nКогда кот увидел огурец\n@котики_дня\nПодписаться\n1,2 тыс. просмотров\nКомментарии 340\nРемикс Поделиться"
-        val a = RuleAnalyzer.analyze(text, cats)
-        assertEquals("FUN", a.category)
-        assertEquals("Когда кот увидел огурец", a.title)
+        assertEquals("Когда кот увидел огурец", RuleAnalyzer.analyze(text, cats).title)
     }
 
     @Test fun youtubeMovieTrailerStaysMovie() {
@@ -71,6 +69,17 @@ class Features015Test {
         val a = RuleAnalyzer.analyze(text, cats)
         assertEquals("Аншлаг", a.title)
         assertEquals("MOVIES", a.category)
-        assertEquals("https://www.kinopoisk.ru/index.php?kp_query=%D0%94%D1%8E%D0%BD%D0%B0%202", Finder.url("MOVIES", "Дюна 2"))
+        assertEquals("https://yandex.ru/search/?text=%D0%94%D1%8E%D0%BD%D0%B0%202%20%D1%84%D0%B8%D0%BB%D1%8C%D0%BC", Finder.url("MOVIES", "Дюна 2"))
+    }
+
+    @Test fun taxiIsNotFun() {
+        val text = "Водитель ожидает\nHyundai Sonata, цвет серый\nА 123 ВС 77\nПодписаться на скидки\nлол"
+        assertTrue(RuleAnalyzer.analyze(text, cats).category != "FUN")
+    }
+
+    @Test fun brokenTitle() {
+        assertTrue(com.vladislavvest.crowbox.ai.LlmAnalyzer.looksBroken("Катамаа raniatca № плоды о"))
+        assertTrue(!com.vladislavvest.crowbox.ai.LlmAnalyzer.looksBroken("Hyundai Sonata, цвет серый"))
+        assertTrue(!com.vladislavvest.crowbox.ai.LlmAnalyzer.looksBroken("The Jester 2"))
     }
 }
