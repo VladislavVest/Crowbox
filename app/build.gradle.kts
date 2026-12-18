@@ -7,7 +7,10 @@ plugins {
 }
 
 // Версия берётся из тега релиза (v1.2.3 -> 1.2.3), который передаёт сборка на GitHub.
-val appVersionName: String = (project.findProperty("versionName") as String?)?.removePrefix("v") ?: "0.1.0"
+// «v.0.1.2», «V0.1.2», «0.1.2» → «0.1.2»
+val appVersionName: String = ((project.findProperty("versionName") as String?) ?: "0.1.0")
+    .let { raw -> Regex("\\d+").findAll(raw).map { it.value.toInt().toString() }.take(3).joinToString(".") }
+    .ifEmpty { "0.1.0" }
 val appVersionCode: Int = appVersionName.split(".").map { it.filter(Char::isDigit).ifEmpty { "0" }.toInt() }
     .let { p -> (p.getOrElse(0) { 0 } * 10000) + (p.getOrElse(1) { 0 } * 100) + p.getOrElse(2) { 0 } }
     .coerceAtLeast(1)

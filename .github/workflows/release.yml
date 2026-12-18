@@ -6,7 +6,7 @@ name: Build & Release
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v*', 'V*']
   pull_request:
   workflow_dispatch:
 
@@ -30,7 +30,7 @@ jobs:
         run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Signing key
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           KEYSTORE_B64: ${{ secrets.CROWBOX_KEYSTORE_B64 }}
         run: |
@@ -48,8 +48,13 @@ jobs:
           CROWBOX_KEY_ALIAS: ${{ secrets.CROWBOX_KEY_ALIAS }}
           CROWBOX_KEY_PASSWORD: ${{ secrets.CROWBOX_KEY_PASSWORD }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            # v0.1.2, v.0.1.2, V0.1.2 -> 0.1.2
+            VERSION="$(echo "$GITHUB_REF_NAME" | grep -oE '[0-9]+(\.[0-9]+){0,2}' | head -1)"
+            if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Метка релиза должна быть вида v0.1.2, а сейчас: $GITHUB_REF_NAME"
+              exit 1
+            fi
           else
             VERSION="0.0.${GITHUB_RUN_NUMBER}"
           fi
@@ -64,7 +69,7 @@ jobs:
           path: dist/*.apk
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_KEY == '1'
+        if: startsWith(github.ref, 'refs/tags/') && env.HAS_KEY == '1'
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.apk
