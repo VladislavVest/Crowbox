@@ -17,7 +17,7 @@ object Sfx {
             .setMaxStreams(3)
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_GAME)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             ).build()
@@ -29,6 +29,6 @@ object Sfx {
     fun pop() {
         if (!ready || !CrowApp.instance.prefs.sound) return
         val rate = 0.92f + (Math.random() * 0.16).toFloat() // чуть разный каждый раз
-        pool?.play(pop, 0.35f, 0.35f, 1, 0, rate)
+        pool?.play(pop, 0.7f, 0.7f, 1, 0, rate)
     }
 }

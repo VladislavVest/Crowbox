@@ -23,14 +23,45 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
         data class Failed(val message: String) : State
     }
 
+    /** Какую модель использовать. */
+    enum class Kind(val title: String, val about: String, val fileName: String, val url: String, val approxMb: Long) {
+        LIGHT(
+            "Лёгкий ИИ (Qwen3 0.6B)",
+            "около 350 МБ, нужно ~1 ГБ памяти. Быстрый, подходит слабым телефонам, но по-русски пишет попроще",
+            "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
+            "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
+            347,
+        ),
+        SMART(
+            "Умный ИИ (Gemma 4 E2B)",
+            "около 2,6 ГБ, нужно ~2 ГБ памяти. Лучше понимает русский, но нужен мощный телефон",
+            "gemma-4-E2B-it.litertlm",
+            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
+            2590,
+        ),
+    }
+
+    var kind: Kind
+        get() = ctx.getSharedPreferences("crowbox", Context.MODE_PRIVATE).getString("modelKind", null)
+            ?.let { k -> Kind.entries.firstOrNull { it.name == k } }
+            ?: if (ramGb < 6.0) Kind.LIGHT else Kind.SMART
+        set(v) {
+            ctx.getSharedPreferences("crowbox", Context.MODE_PRIVATE).edit().putString("modelKind", v.name).apply()
+            refresh()
+        }
+
     private val _state = MutableStateFlow<State>(State.Missing)
     val state: StateFlow<State> = _state
     private var watcher: Job? = null
 
     val modelFile: File
-        get() = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "models/$FILE_NAME")
+        get() = fileOf(kind)
 
-    val isReady: Boolean get() = modelFile.exists() && modelFile.length() > MIN_SIZE
+    fun fileOf(k: Kind) = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "models/${k.fileName}")
+
+    fun isDownloaded(k: Kind): Boolean { val f = fileOf(k); return f.exists() && f.length() > k.approxMb * MB * 9 / 10 }
+
+    val isReady: Boolean get() = isDownloaded(kind)
 
     /** Сколько оперативной памяти в телефоне, ГБ. */
     val ramGb: Double
@@ -58,9 +89,10 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
         val dm = ctx.getSystemService(DownloadManager::class.java)
         modelFile.parentFile?.mkdirs()
         modelFile.delete()
-        val req = DownloadManager.Request(Uri.parse(URL))
-            .setTitle("Crowbox: ИИ для разбора скринов")
-            .setDescription("Скачивается один раз, около 2,6 ГБ")
+        val k = kind
+        val req = DownloadManager.Request(Uri.parse(k.url))
+            .setTitle("Crowbox: ${k.title}")
+            .setDescription("Скачивается один раз, около ${k.approxMb} МБ")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationUri(Uri.fromFile(modelFile))
             .setAllowedOverMetered(true)
@@ -97,7 +129,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
                 var total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                 val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
                 cursor.close()
-                if (total <= 0) total = APPROX_SIZE
+                if (total <= 0) total = kind.approxMb * MB
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         CrowApp.instance.prefs.modelDownloadId = -1
@@ -122,10 +154,6 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
     }
 
     companion object {
-        const val FILE_NAME = "gemma-4-E2B-it.litertlm"
-        const val URL = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
         private const val MB = 1024L * 1024L
-        private const val APPROX_SIZE = 2_590L * MB
-        private const val MIN_SIZE = 1_000L * MB
     }
 }

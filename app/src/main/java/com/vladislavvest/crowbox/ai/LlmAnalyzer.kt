@@ -70,10 +70,10 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
 (в нём бывают ошибки распознавания). Пойми, что это и зачем человек это заскринил.
 Отвечай ТОЛЬКО одним JSON-объектом без пояснений, по-русски, с полями:
 "category": ровно один ключ из списка: $list,
-"title": короткое название (название фильма, книги, товара, вакансии и т.п.), до 60 символов,
-"summary": суть в одном коротком предложении,
-"action": что человек, скорее всего, собирался сделать (например «Посмотреть», «Прочитать», «Откликнуться», «Оплатить», «Посмеяться»),
-"details": важные данные списком через перевод строки: номера карт, счета, телефоны, суммы, адреса, даты, цены, промокоды; пустая строка, если нет,
+"title": короткое название: что это (название фильма, песни, книги, товара, вакансии и т.п.), до 50 символов,
+"summary": очень коротко, 5–10 слов, зачем это сохранили; не пересказывай текст,
+Если текста почти нет или это просто фото, ставь категорию OTHER.
+"details": только важные данные (номера карт, счета, телефоны, суммы, адреса, даты, промокоды) через перевод строки; пустая строка "", если их нет,
 "link": ссылка, если она есть в тексте, иначе пустая строка.
 """.trimIndent()
         }
@@ -89,16 +89,22 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             } catch (_: Exception) {
                 return null
             }
-            fun s(key: String) = runCatching { obj[key]?.jsonPrimitive?.content }.getOrNull()?.trim().orEmpty()
+            fun s(key: String): String {
+                val el = obj[key] ?: return ""
+                if (el is kotlinx.serialization.json.JsonNull) return ""
+                val v = runCatching { el.jsonPrimitive.content }.getOrNull()?.trim().orEmpty()
+                return if (v.equals("null", true) || v == "-" || v.equals("нет", true)) "" else v
+            }
             val raw = s("category")
             val cat = cats.firstOrNull { it.key.equals(raw, ignoreCase = true) }
                 ?: cats.firstOrNull { it.title.equals(raw, ignoreCase = true) }
                 ?: Cat.OTHER
             return Analysis(
                 category = cat.key,
-                title = s("title").ifBlank { fallback.title }.take(80),
-                summary = s("summary").ifBlank { fallback.summary },
-                action = s("action").ifBlank { cat.action },
+                title = s("title").ifBlank { fallback.title }.take(70),
+                summary = s("summary").ifBlank { fallback.summary }.take(160),
+                // действие берём из категории: ИИ тут часто путается («Посмотреть» для музыки)
+                action = cat.action.ifBlank { s("action") },
                 details = s("details").ifBlank { fallback.details },
                 link = s("link").ifBlank { fallback.link },
                 source = "ai",

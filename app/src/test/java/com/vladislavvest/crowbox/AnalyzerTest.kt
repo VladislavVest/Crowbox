@@ -63,6 +63,19 @@ class AnalyzerTest {
         assertEquals("ТРИНИТИ ТЕЛЕКОММУНИКАЦИИ", a.title)
     }
 
+    @Test fun photoWithoutText() {
+        val a = RuleAnalyzer.analyze("")
+        assertEquals(Category.OTHER.name, a.category)
+    }
+
+    @Test fun llmNullAndAction() {
+        val fb = RuleAnalyzer.analyze("что-то")
+        val a = LlmAnalyzer.parse("{\"category\":\"MUSIC\",\"title\":\"История о мёртвой женщине\",\"summary\":\"Любимая песня\",\"action\":\"Посмотреть\",\"details\":null,\"link\":\"null\"}", fb, Category.entries.map(Cat::from))!!
+        assertEquals("", a.details)
+        assertEquals("", a.link)
+        assertEquals("Послушать", a.action)
+    }
+
     @Test fun versions() {
         assertTrue(Updater.isNewer("1.0.1", "1.0.0"))
         assertTrue(Updater.isNewer("1.10.0", "1.9.9"))

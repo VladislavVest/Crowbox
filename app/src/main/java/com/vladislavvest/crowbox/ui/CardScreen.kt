@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -130,6 +131,7 @@ private fun ViewCard(
     onShare: (Boolean) -> Unit,
     onOpenLink: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val date = remember(c.takenAt) { SimpleDateFormat("d MMMM yyyy, HH:mm", Locale("ru")).format(Date(c.takenAt)) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()
@@ -144,7 +146,6 @@ private fun ViewCard(
         Text(c.title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (c.action.isNotBlank()) Chip("👉 ${c.action}", Pal.Orange)
             Chip(if (c.done) "✓ Готово" else "📌 В планах", if (c.done) Pal.Green else Pal.Amber)
             Chip(
                 when (c.source) { "ai" -> "разобрал ИИ"; "manual" -> "поправлено"; else -> "по правилам" },
@@ -153,14 +154,30 @@ private fun ViewCard(
         }
         Spacer(Modifier.height(12.dp))
         Panel(Modifier.fillMaxWidth()) {
-            Text("Суть", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
-            Spacer(Modifier.height(4.dp))
-            SelectionContainer { Text(c.summary, style = MaterialTheme.typography.bodyLarge) }
-            if (c.details.isNotBlank()) {
+            if (c.summary.isNotBlank()) {
+                Text("Суть", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                Spacer(Modifier.height(4.dp))
+            }
+            if (c.summary.isNotBlank()) SelectionContainer { Text(c.summary, style = MaterialTheme.typography.bodyLarge) }
+            if (c.details.isNotBlank() && !c.details.equals("null", true)) {
                 Spacer(Modifier.height(12.dp))
                 Text("Важное", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                 Spacer(Modifier.height(4.dp))
-                SelectionContainer { Text(c.details, style = MaterialTheme.typography.bodyLarge) }
+                c.details.lines().map { it.trim() }.filter { it.isNotBlank() }.forEach { line ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        SelectionContainer(Modifier.weight(1f)) { Text(line, style = MaterialTheme.typography.bodyLarge) }
+                        IconButton(onClick = {
+                            Sfx.pop()
+                            // копируем только само значение: «Карта: 2202 …» -> «2202 …»
+                            val value = line.substringAfter(": ", line).trim()
+                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Crowbox", value))
+                            android.widget.Toast.makeText(ctx, "Скопировано: $value", android.widget.Toast.LENGTH_SHORT).show()
+                        }) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Скопировать", tint = Pal.Amber)
+                        }
+                    }
+                }
             }
             if (c.link.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -186,14 +203,6 @@ private fun ViewCard(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton("📤 Поделиться со скрином", Modifier.weight(1f)) { onShare(true) }
             GhostButton("💬 Только текст", Modifier.weight(1f)) { onShare(false) }
-        }
-        if (c.ocrText.isNotBlank()) {
-            Spacer(Modifier.height(14.dp))
-            Panel(Modifier.fillMaxWidth()) {
-                Text("Текст со скриншота", style = MaterialTheme.typography.labelMedium, color = Pal.Muted)
-                Spacer(Modifier.height(4.dp))
-                SelectionContainer { Text(c.ocrText, style = MaterialTheme.typography.bodySmall) }
-            }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -222,8 +231,7 @@ private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
         Spacer(Modifier.height(12.dp))
         Field("Название", title) { title = it }
         Field("Суть", summary, lines = 3) { summary = it }
-        Field("Что собирался сделать", action) { action = it }
-        Field("Важное (реквизиты, цены, адреса…)", details, lines = 3) { details = it }
+        Field("Важное: реквизиты, телефоны, суммы (каждое с новой строки)", details, lines = 3) { details = it }
         Field("Ссылка", link) { link = it }
         Spacer(Modifier.height(12.dp))
         GlowButton("Сохранить") {

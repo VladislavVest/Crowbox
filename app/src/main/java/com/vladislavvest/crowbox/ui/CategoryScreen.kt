@@ -155,10 +155,6 @@ fun CardRow(card: Card, onClick: () -> Unit, onToggle: (() -> Unit)? = null, onD
                 Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(card.summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (card.action.isNotBlank()) Chip("👉 ${card.action}")
-                }
             }
             if (onToggle != null || onDelete != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

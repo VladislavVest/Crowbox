@@ -29,8 +29,8 @@ class AiRefiner(private val app: CrowApp) {
     val state: StateFlow<State> = _state
     private var job: Job? = null
 
-    /** Слабый телефон: ИИ сам после сканирования не запускаем, только по кнопке. */
-    val weakPhone: Boolean get() = app.models.ramGb < 6.0
+    /** Слабый телефон и тяжёлая модель: ИИ сам после сканирования не запускаем, только по кнопке. */
+    val weakPhone: Boolean get() = app.models.ramGb < 6.0 && app.models.kind == ModelManager.Kind.SMART
 
     var auto: Boolean
         get() = app.prefs.autoAi(!weakPhone)

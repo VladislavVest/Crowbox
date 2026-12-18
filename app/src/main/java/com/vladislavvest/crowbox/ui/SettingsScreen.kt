@@ -17,6 +17,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,28 +86,47 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Text("🧠 ИИ на телефоне", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Бесплатно и без интернета: модель скачивается один раз (около 2,6 ГБ, лучше по Wi-Fi), " +
+                        "Бесплатно и без интернета: модель скачивается один раз (лучше по Wi-Fi), " +
                             "дальше всё думает сам телефон. Без неё карточки делаются по простым правилам.",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    var kind by remember { mutableStateOf(app.models.kind) }
+                    val recommended = if (app.models.ramGb < 6.0) ModelManager.Kind.LIGHT else ModelManager.Kind.SMART
+                    ModelManager.Kind.entries.forEach { k ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        ) {
+                            RadioButton(
+                                selected = kind == k,
+                                onClick = {
+                                    Sfx.pop(); kind = k; app.models.kind = k
+                                    app.prefs.aiCrashed = false
+                                    if (k == ModelManager.Kind.LIGHT) { app.prefs.useAi = true; useAi = true }
+                                },
+                                colors = RadioButtonDefaults.colors(selectedColor = Pal.Orange, unselectedColor = Pal.Muted),
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    k.title + (if (k == recommended) "  ⭐ для твоего телефона" else "") +
+                                        (if (app.models.isDownloaded(k)) "  ✓ скачан" else ""),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(k.about, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                     if (app.prefs.aiCrashed) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "В прошлый раз ИИ не поместился в память телефона, поэтому я его выключил и разбираю по правилам. Можно включить снова, но может повториться.",
+                            "В прошлый раз ИИ не поместился в память телефона, поэтому я его выключил. Выбери «Лёгкий ИИ» ниже, он должен поместиться.",
                             style = MaterialTheme.typography.bodySmall, color = Pal.Red,
-                        )
-                    }
-                    val ram = app.models.ramGb
-                    if (ram < 5.5) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "В телефоне ${String.format(Locale("ru"), "%.1f", ram)} ГБ памяти. ИИ может работать медленно или не запуститься, тогда включится разбор по правилам.",
-                            style = MaterialTheme.typography.bodySmall, color = Pal.Gold,
                         )
                     }
                     Spacer(Modifier.height(10.dp))
                     when (val s = model) {
-                        ModelManager.State.Missing -> GlowButton("Скачать ИИ") { app.models.download() }
+                        ModelManager.State.Missing -> GlowButton("Скачать (${app.models.kind.approxMb} МБ)") { app.models.download() }
                         is ModelManager.State.Downloading -> {
                             Text("Скачивается: ${s.percent}% (${s.doneMb} из ${s.totalMb} МБ)", style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(8.dp))
@@ -114,7 +135,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                             GhostButton("Отменить", color = Pal.Muted) { app.models.cancelOrDelete() }
                         }
                         ModelManager.State.Ready -> {
-                            Text("✓ ИИ скачан и готов", style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
+                            Text("✓ ${app.models.kind.title} скачан и готов", style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
                             Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Разбирать скрины с помощью ИИ", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

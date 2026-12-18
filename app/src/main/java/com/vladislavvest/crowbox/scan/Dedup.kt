@@ -21,7 +21,7 @@ object Dedup {
         val na = norm(a)
         val nb = norm(b)
         if (na.length < 4 || nb.length < 4) return false
-        if (na.contains("скриншот") || nb.contains("скриншот")) return false
+        if (listOf("скриншот", "картинка").any { na.contains(it) || nb.contains(it) }) return false
         return na == nb
     }
 
