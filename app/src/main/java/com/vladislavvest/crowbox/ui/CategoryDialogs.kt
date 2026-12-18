@@ -36,7 +36,6 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
             Column {
                 DialogField("Значок (эмодзи)", emoji) { emoji = it.take(4) }
                 DialogField("Название, например «Машины»", title) { title = it.take(40) }
-                DialogField("Что обычно хочу сделать, например «Присмотреться»", action) { action = it.take(40) }
                 Text(
                     "Новые скрины про это ворон будет класть сюда. Старые карточки можно перенести через «Править».",
                     style = MaterialTheme.typography.bodySmall,

@@ -71,9 +71,8 @@ object RuleAnalyzer {
             scores[c.key] = stems.sumOf { countOf(lower, it) * 2 }
         }
         val best = scores.maxByOrNull { it.value }
-        val categoryKey = if (best == null || best.value == 0) {
-            if (text.isBlank()) Category.FUN.name else Category.OTHER.name
-        } else best.key
+        val wordCount = text.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
+        val categoryKey = if (best == null || best.value == 0 || wordCount < 3) Category.OTHER.name else best.key
         val builtin = Category.entries.firstOrNull { it.name == categoryKey }
         val action = builtin?.defaultAction ?: custom.firstOrNull { it.key == categoryKey }?.action ?: ""
         val emoji = builtin?.emoji ?: custom.firstOrNull { it.key == categoryKey }?.emoji ?: "📦"
@@ -95,15 +94,19 @@ object RuleAnalyzer {
             }?.trim(' ', '<', '>', '&', '|', '-', '—')?.take(60)
             ?: text.lines().firstOrNull { line -> line.count { it.isLetter() } >= 4 && !urlRe.matches(line) }
                 ?.take(60)
-            ?: "$emoji Скриншот"
+            ?: if (wordCount < 3) "🖼 Картинка" else "$emoji Скриншот"
 
-        val summary = text.lines().filter { it.count(Char::isLetter) >= 3 }
-            .joinToString(" ").take(220).let { if (it.length == 220) "$it…" else it }
+        // Коротко: первая содержательная строка после заголовка, а не весь текст
+        val summary = text.lines()
+            .map { it.trim() }
+            .filter { it.count(Char::isLetter) >= 8 && !it.startsWith(title) && !urlRe.containsMatchIn(it) }
+            .firstOrNull()?.let { if (it.length > 90) it.take(90).substringBeforeLast(' ') + "…" else it }
+            ?: ""
 
         return Analysis(
             category = categoryKey,
             title = title,
-            summary = summary.ifBlank { "Текста на картинке почти нет" },
+            summary = if (wordCount < 3) "Картинка почти без текста" else summary,
             action = action,
             details = details,
             link = link,

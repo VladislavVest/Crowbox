@@ -56,20 +56,29 @@ class CrowApp : Application() {
     /** Один раз: убрать мусор строки состояния из карточек, сделанных старыми версиями. */
     private fun cleanOldGarbage() {
         val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
-        if (sp.getBoolean("garbageFixed1", false)) return
+        if (sp.getBoolean("cleanup2", false)) return
         scope.launch {
             runCatching {
                 val dao = db.cards()
                 val cats = categories.value
-                dao.allOnce().filter { it.source == "rules" && it.ocrText.isNotBlank() }.forEach { c ->
-                    val text = com.vladislavvest.crowbox.scan.Ocr.clean(c.ocrText)
-                    if (text != c.ocrText) {
-                        val a = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(text, cats)
-                        dao.update(c.copy(ocrText = text, title = a.title, summary = a.summary, details = a.details,
-                            link = a.link.ifBlank { c.link }))
+                fun nn(v: String) = if (v.trim().equals("null", true)) "" else v
+                dao.allOnce().forEach { c ->
+                    when (c.source) {
+                        "rules" -> {
+                            // переразобрать по новым правилам: без мусора, с коротким описанием
+                            val text = com.vladislavvest.crowbox.scan.Ocr.clean(c.ocrText)
+                            val a = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(text, cats)
+                            dao.update(c.copy(ocrText = text, category = a.category, title = a.title, summary = a.summary,
+                                action = a.action, details = a.details, link = a.link.ifBlank { nn(c.link) }))
+                        }
+                        "ai" -> {
+                            val cat = catOf(c.category)
+                            dao.update(c.copy(details = nn(c.details), link = nn(c.link), summary = nn(c.summary),
+                                action = cat.action.ifBlank { c.action }))
+                        }
                     }
                 }
-                sp.edit().putBoolean("garbageFixed1", true).apply()
+                sp.edit().putBoolean("cleanup2", true).apply()
             }
         }
     }
