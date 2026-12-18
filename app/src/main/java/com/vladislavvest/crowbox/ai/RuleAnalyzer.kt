@@ -29,7 +29,9 @@ object RuleAnalyzer {
         Category.MUSIC to listOf(
             "песн", "трек", "альбом", "плейлист", "музык", "spotify", "яндекс музык", "подкаст", "podcast",
             "исполнител", "концерт", "song", "album", "soundcloud", "клип", "кавер", "текст песни", "припев",
-            "feat", "ft.", "remix", "lyrics", "vk музык", "shazam", "слушать", "сингл", "рэп", "аудиозапис"
+            "feat", "ft.", "remix", "lyrics", "official audio", "official video", "official music", "music video",
+            "youtube music", "topic", "♪", "♫", "🎵", "микс", "mix", "хиты", "хит", "топ треков", "slowed", "speed up", "sped up",
+            "visualizer", "караоке", "acoustic", "acapella", "vk музык", "shazam", "слушать", "сингл", "рэп", "аудиозапис"
         ),
         Category.FOOD to listOf(
             "рецепт", "ресторан", "кафе", "бар ", "кофейн", "ингредиент", "готовить", "блюдо", "доставк",
@@ -64,6 +66,11 @@ object RuleAnalyzer {
     private val ageRe = Regex("""(?<![\d\w])(0|6|12|16|18)\+""")
     private val durationRe = Regex("""\b\d\s?ч\.?\s?\d{1,2}\s?мин""", RegexOption.IGNORE_CASE)
     private val minutesRe = Regex("""\b\d{2,3}\s?мин\b""", RegexOption.IGNORE_CASE)
+
+    private val trackRe = Regex("""^\s*[\p{L}\d][^\n]{0,40}\s[-–—]\s[\p{L}\d][^\n]{1,60}$""")
+    private val clipRe = Regex("""(?<!\d)\d{1,2}:\d{2}(?!\d)""")
+
+    private val officialRe = Regex("""\s*[(\[][^)\]]*(official|video|audio|клип|lyric)[^)\]]*[)\]]?""", RegexOption.IGNORE_CASE)
 
     /** Подсказки для своих категорий с частыми названиями. */
     private val customHints = mapOf(
@@ -101,6 +108,12 @@ object RuleAnalyzer {
         val movieSigns = ageRe.findAll(lower).count().coerceAtMost(2) + durationRe.findAll(lower).count() * 2 +
             minutesRe.findAll(lower).count().coerceAtMost(1)
         scores[Category.MOVIES.name] = (scores[Category.MOVIES.name] ?: 0) + movieSigns
+        // Список треков: «Исполнитель - Песня» и длительности «3:45»
+        val trackLines = text.lines().count { trackRe.containsMatchIn(it) }
+        val clips = clipRe.findAll(text).count()
+        if (trackLines >= 2 || (trackLines >= 1 && clips >= 2)) {
+            scores[Category.MUSIC.name] = (scores[Category.MUSIC.name] ?: 0) + trackLines + clips.coerceAtMost(3)
+        }
         custom.filter { !it.builtin }.forEach { c ->
             val titleWords = c.title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
             val stems = titleWords.map(::stem)
@@ -133,7 +146,12 @@ object RuleAnalyzer {
 
         val link = urlRe.find(text)?.value?.trimEnd('.', ',', ')', ';') ?: ""
 
-        val title = quotedRe.find(text)?.groupValues?.get(1)?.trim()
+        // Для музыки название — первая строка вида «Исполнитель - Песня», без «(Official Video)»
+        val trackTitle = if (categoryKey == Category.MUSIC.name) {
+            text.lines().firstOrNull { trackRe.containsMatchIn(it) }
+                ?.replace(officialRe, "")?.trim()?.take(60)
+        } else null
+        val title = trackTitle ?: quotedRe.find(text)?.groupValues?.get(1)?.trim()
             ?: text.lines().firstOrNull { line ->
                 val words = line.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
                 (words >= 2 || line.count { it.isLetter() } >= 8 || line.trim().matches(Regex("[А-ЯЁ][а-яё]{4,}"))) && !urlRe.containsMatchIn(line) && !isUiLine(line) && !isAdLine(line)

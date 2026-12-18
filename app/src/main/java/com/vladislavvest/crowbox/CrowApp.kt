@@ -61,7 +61,7 @@ class CrowApp : Application() {
     /** Один раз (0.1.9): разобрать заново «Приколы» и «Другое» по новым правилам (фильмы, музыка, свои категории). */
     private fun fixFunCards() {
         val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
-        if (sp.getBoolean("fix4", false)) return
+        if (sp.getBoolean("fix5", false)) return
         scope.launch {
             runCatching {
                 val dao = db.cards()
@@ -75,7 +75,7 @@ class CrowApp : Application() {
                         dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
                     }
                 }
-                sp.edit().putBoolean("fix4", true).apply()
+                sp.edit().putBoolean("fix5", true).apply()
             }
         }
     }
