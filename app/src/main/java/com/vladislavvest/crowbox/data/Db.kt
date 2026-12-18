@@ -139,6 +139,12 @@ interface CardDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun markProcessed(p: Processed)
 
+    @Query("DELETE FROM cards")
+    suspend fun deleteAllCards()
+
+    @Query("DELETE FROM processed")
+    suspend fun forgetProcessed()
+
     @Query("SELECT EXISTS(SELECT 1 FROM processed WHERE mediaId = :id)")
     suspend fun isProcessed(id: Long): Boolean
 }

@@ -58,14 +58,20 @@ class Scanner(private val app: CrowApp) {
         app.refiner.pause()
         val before = job
         job = app.scope.launch(Dispatchers.IO) {
-            before?.join() // если идёт проверка скринов, дождёмся её
+            // Сначала копия: доступ к присланной картинке у приложения временный
+            val dir = java.io.File(app.filesDir, "manual").apply { mkdirs() }
+            val copy = java.io.File(dir, "shot_${System.nanoTime()}.img")
+            val copied = runCatching {
+                app.contentResolver.openInputStream(uri)!!.use { inp -> copy.outputStream().use { inp.copyTo(it) } }
+            }.isSuccess
+            before?.join() // если идёт проверка скринов или другая картинка, дождёмся
+            if (!copied) {
+                _progress.value = Progress(lastResult = "Не получилось открыть картинку")
+                return@launch
+            }
             _progress.value = Progress(running = true, step = "Читаю картинку…", total = 1)
             addedByCat.clear()
             try {
-                // Сохраняем копию: доступ к выбранной картинке у приложения временный
-                val dir = java.io.File(app.filesDir, "manual").apply { mkdirs() }
-                val copy = java.io.File(dir, "shot_${System.currentTimeMillis()}.img")
-                app.contentResolver.openInputStream(uri)!!.use { inp -> copy.outputStream().use { inp.copyTo(it) } }
                 known = app.db.cards().allOnce().toMutableList()
                 var made = false
                 withAnalyzers { ocr, _ ->

@@ -355,20 +355,51 @@ private fun ScreenshotsPanel() {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     var cleaned by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var askReset by remember { mutableStateOf(false) }
+    var resetDone by remember { mutableStateOf<String?>(null) }
+    if (askReset) {
+        AlertDialog(
+            onDismissRequest = { askReset = false },
+            containerColor = Pal.Deep,
+            title = { Text("Удалить все карточки?", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    "Все карточки удалятся, а ворон забудет, какие скрины уже видел. Сами скриншоты в галерее и твои категории останутся. " +
+                        "Потом на главном экране выбери, за какой период пересмотреть скрины.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askReset = false
+                    app.refiner.stop()
+                    app.scanner.cancel()
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            app.db.cards().deleteAllCards()
+                            app.db.cards().forgetProcessed()
+                        }
+                        resetDone = "✓ Всё очищено. Выбери период на главном"
+                    }
+                }) { Text("Удалить всё", color = Pal.Red) }
+            },
+            dismissButton = { TextButton(onClick = { askReset = false }) { Text("Отмена", color = Pal.Soft) } },
+        )
+    }
     var buckets by remember { mutableStateOf<List<Bucket>?>(null) }
     var chosen by remember { mutableStateOf(app.prefs.screenshotBuckets) }
-    val scope = rememberCoroutineScope()
 
     Panel(Modifier.fillMaxWidth()) {
         Text("📷 Скриншоты", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
             "Повторы: если на новом скрине тот же текст или то же название, что у карточки, которая уже есть, " +
-                "новую карточку я не создаю. Удалённые карточки тоже не возвращаются.",
+                "новую карточку я не создаю. Удалённые карточки при обычной проверке не возвращаются, " +
+                "а кнопки «пересмотреть заново» на главном экране вернут их.",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(6.dp))
-        Text("Пересмотреть старые скрины можно кнопками на главном экране.", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(10.dp))
         GhostButton(cleaned ?: "🧹  Найти и убрать повторы среди карточек") {
             scope.launch {
@@ -376,6 +407,8 @@ private fun ScreenshotsPanel() {
                 cleaned = if (n == 0) "✓ Повторов не нашёл" else "✓ Убрал повторов: $n"
             }
         }
+        Spacer(Modifier.height(8.dp))
+        GhostButton(resetDone ?: "🔄  Начать с чистого листа", color = Pal.Muted) { askReset = true }
 
         Spacer(Modifier.height(14.dp))
         Text("Папки со скринами", style = MaterialTheme.typography.bodyMedium)

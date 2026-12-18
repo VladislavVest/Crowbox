@@ -53,4 +53,16 @@ class Features015Test {
         val text = "Скидка 30% на подписку\nЛев Толстой\nВойна и мир\nЧитать бесплатно 14 дней\nроман классика"
         assertEquals("BOOKS", RuleAnalyzer.analyze(text, cats).category)
     }
+
+    @Test fun youtubeShortIsFun() {
+        val text = "Shorts\nКогда кот увидел огурец\n@котики_дня\nПодписаться\n1,2 тыс. просмотров\nКомментарии 340\nРемикс Поделиться"
+        val a = RuleAnalyzer.analyze(text, cats)
+        assertEquals("FUN", a.category)
+        assertEquals("Когда кот увидел огурец", a.title)
+    }
+
+    @Test fun youtubeMovieTrailerStaysMovie() {
+        val text = "YouTube\nДюна: Часть вторая — официальный трейлер фильма\nПодписаться\n2 млн просмотров\nфильм в кино с 29 февраля, режиссёр Вильнёв"
+        assertEquals("MOVIES", RuleAnalyzer.analyze(text, cats).category)
+    }
 }
