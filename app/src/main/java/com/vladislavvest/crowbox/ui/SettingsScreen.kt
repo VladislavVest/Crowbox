@@ -1,0 +1,208 @@
+package com.vladislavvest.crowbox.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.vladislavvest.crowbox.CrowApp
+import com.vladislavvest.crowbox.ai.ModelManager
+import com.vladislavvest.crowbox.update.Updater
+import java.util.Locale
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val app = CrowApp.instance
+    val model by app.models.state.collectAsState()
+    val upd by app.updater.state.collectAsState()
+    var useAi by remember { mutableStateOf(app.prefs.useAi) }
+    var supportSoon by remember { mutableStateOf(false) }
+    var rescanDone by remember { mutableStateOf(false) }
+
+    fun open(url: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+
+    ForestBackground(dim = 0.75f) {
+        Column(Modifier.fillMaxSize()) {
+            TopBar("Меню", onBack)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // ИИ
+                Panel(Modifier.fillMaxWidth()) {
+                    Text("🧠 ИИ на телефоне", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Бесплатно и без интернета: модель скачивается один раз (около 2,6 ГБ, лучше по Wi-Fi), " +
+                            "дальше всё думает сам телефон. Без неё карточки делаются по простым правилам.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    val ram = app.models.ramGb
+                    if (ram < 5.5) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "В телефоне ${String.format(Locale("ru"), "%.1f", ram)} ГБ памяти. ИИ может работать медленно или не запуститься, тогда включится разбор по правилам.",
+                            style = MaterialTheme.typography.bodySmall, color = Pal.Gold,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    when (val s = model) {
+                        ModelManager.State.Missing -> GlowButton("Скачать ИИ") { app.models.download() }
+                        is ModelManager.State.Downloading -> {
+                            Text("Скачивается: ${s.percent}% (${s.doneMb} из ${s.totalMb} МБ)", style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk)
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton("Отменить", color = Pal.Muted) { app.models.cancelOrDelete() }
+                        }
+                        ModelManager.State.Ready -> {
+                            Text("✓ ИИ скачан и готов", style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Разбирать скрины с помощью ИИ", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = useAi,
+                                    onCheckedChange = { useAi = it; app.prefs.useAi = it },
+                                    colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton("Удалить модель (освободить место)", color = Pal.Muted) { app.models.cancelOrDelete() }
+                        }
+                        is ModelManager.State.Failed -> {
+                            Text(s.message, style = MaterialTheme.typography.bodyMedium, color = Pal.Red)
+                            Spacer(Modifier.height(8.dp))
+                            GlowButton("Попробовать ещё раз") { app.models.download() }
+                        }
+                    }
+                }
+
+                // Обновления
+                Panel(Modifier.fillMaxWidth()) {
+                    Text("🔄 Обновления", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Сейчас установлена версия ${app.updater.currentVersion}. Приложение само проверяет новые версии на GitHub при запуске.", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    when (val s = upd) {
+                        Updater.State.Checking -> Text("Проверяю…", style = MaterialTheme.typography.bodyMedium)
+                        Updater.State.UpToDate -> Text("✓ У тебя последняя версия", style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
+                        is Updater.State.Available -> GlowButton("Обновить до ${s.version}") { app.updater.download(s) }
+                        is Updater.State.Downloading -> {
+                            Text("Скачиваю ${s.version}: ${s.percent}%", style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk)
+                        }
+                        is Updater.State.Downloaded -> GlowButton("Установить ${s.version}") { app.updater.install(s.file) }
+                        is Updater.State.Error -> Text(s.message, style = MaterialTheme.typography.bodyMedium, color = Pal.Red)
+                        Updater.State.Idle -> {}
+                    }
+                    if (upd !is Updater.State.Downloading && upd !is Updater.State.Available && upd !is Updater.State.Downloaded) {
+                        Spacer(Modifier.height(8.dp))
+                        GhostButton("Проверить обновления") { app.updater.check() }
+                    }
+                }
+
+                // Сканирование
+                Panel(Modifier.fillMaxWidth()) {
+                    Text("📷 Скриншоты", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Я смотрю папку со скриншотами и разбираю только новые. Можно заново пройтись по скринам " +
+                            "за последний месяц: уже разобранные и удалённые карточки не повторятся.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    GhostButton(if (rescanDone) "✓ Готово, нажми «Проверить» на главной" else "Пересмотреть скрины за 30 дней") {
+                        app.prefs.lastScanSec = System.currentTimeMillis() / 1000 - 30L * 86_400
+                        rescanDone = true
+                    }
+                }
+
+                // Поддержать автора
+                Panel(Modifier.fillMaxWidth()) {
+                    Text("🧡 Поддержать автора", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Crowbox бесплатный и без рекламы. Если он тебе пригодился, можно угостить автора кофе.", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    GlowButton("Поддержать") {
+                        if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true
+                    }
+                }
+
+                // О приложении
+                Panel(Modifier.fillMaxWidth()) {
+                    Text("Vestimo Studio", style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Crowbox ${app.updater.currentVersion}. Идеи, ошибки и пожелания пиши в Telegram.", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    GhostButton("✈️  @vestimo13") { open(CrowApp.TELEGRAM_URL) }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
+    if (supportSoon) {
+        AlertDialog(
+            onDismissRequest = { supportSoon = false },
+            title = { Text("Скоро", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("Ссылка для поддержки появится в одном из ближайших обновлений. Спасибо! 🧡", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { supportSoon = false }) { Text("Ок", color = Pal.Amber) } },
+            containerColor = Pal.Deep,
+        )
+    }
+}
+
+/** Всплывающее окно «Доступно обновление», как в Pumpky. */
+@Composable
+fun UpdateDialog() {
+    val app = CrowApp.instance
+    val s by app.updater.state.collectAsState()
+    val available = s as? Updater.State.Available ?: return
+    if (app.prefs.skippedUpdate == available.version) return
+    AlertDialog(
+        onDismissRequest = { app.updater.dismiss() },
+        title = { Text("Вышла версия ${available.version}", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Text(
+                available.notes.ifBlank { "Обновить Crowbox сейчас?" }.take(600),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { app.updater.download(available) }) { Text("Обновить", color = Pal.Orange) }
+        },
+        dismissButton = {
+            TextButton(onClick = { app.prefs.skippedUpdate = available.version; app.updater.dismiss() }) {
+                Text("Позже", color = Pal.Soft)
+            }
+        },
+        containerColor = Pal.Deep,
+    )
+}

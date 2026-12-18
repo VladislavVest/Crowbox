@@ -1,0 +1,30 @@
+package com.vladislavvest.crowbox.data
+
+import android.content.Context
+import androidx.core.content.edit
+
+class Prefs(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("crowbox", Context.MODE_PRIVATE)
+
+    /** Время (в секундах) самого свежего разобранного скриншота. 0 — ещё не сканировали. */
+    var lastScanSec: Long
+        get() = sp.getLong("lastScanSec", 0L)
+        set(v) = sp.edit { putLong("lastScanSec", v) }
+
+    /** На первом запуске берём скрины только за последние N дней. */
+    var firstScanDays: Int
+        get() = sp.getInt("firstScanDays", 30)
+        set(v) = sp.edit { putInt("firstScanDays", v) }
+
+    var useAi: Boolean
+        get() = sp.getBoolean("useAi", true)
+        set(v) = sp.edit { putBoolean("useAi", v) }
+
+    var modelDownloadId: Long
+        get() = sp.getLong("modelDownloadId", -1L)
+        set(v) = sp.edit { putLong("modelDownloadId", v) }
+
+    var skippedUpdate: String
+        get() = sp.getString("skippedUpdate", "") ?: ""
+        set(v) = sp.edit { putString("skippedUpdate", v) }
+}
