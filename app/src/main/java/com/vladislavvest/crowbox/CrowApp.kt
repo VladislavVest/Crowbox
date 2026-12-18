@@ -58,24 +58,31 @@ class CrowApp : Application() {
         }
     }
 
-    /** Один раз (0.1.9): разобрать заново «Приколы» и «Другое» по новым правилам (фильмы, музыка, свои категории). */
+    /**
+     * Один раз после обновления правил: переложить карточки, которые лежат явно не там.
+     * «Приколы» и «Другое» — если правила видят другую категорию; остальные — только если правила очень уверены.
+     * Карточки, поправленные руками, не трогаем.
+     */
     private fun fixFunCards() {
         val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
-        if (sp.getBoolean("fix5", false)) return
+        if (sp.getBoolean("fix6", false)) return
         scope.launch {
             runCatching {
                 val dao = db.cards()
                 val cats = dao.categoriesOnce()
-                val fixable = setOf(Category.FUN.name, Category.OTHER.name)
-                dao.allOnce().filter { it.category in fixable && it.source != "manual" }.forEach { c ->
+                dao.allOnce().filter { it.source != "manual" && it.ocrText.isNotBlank() }.forEach { c ->
                     val r = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(c.ocrText, cats)
-                    val better = if (c.category == Category.FUN.name) r.category != Category.FUN.name
-                    else r.category != Category.OTHER.name
+                    val better = when {
+                        r.category == c.category -> false
+                        c.category == Category.FUN.name -> true
+                        c.category == Category.OTHER.name -> r.category != Category.OTHER.name
+                        else -> r.confidence >= 9
+                    }
                     if (better) {
                         dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
                     }
                 }
-                sp.edit().putBoolean("fix5", true).apply()
+                sp.edit().putBoolean("fix6", true).apply()
             }
         }
     }

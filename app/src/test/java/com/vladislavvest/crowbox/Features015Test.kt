@@ -84,12 +84,13 @@ class Features015Test {
     }
 
     @Test fun aiFunNeedsProof() {
-        val pick = com.vladislavvest.crowbox.ai.LlmAnalyzer::pickCategory
+        val pick = { a: String, r: String -> com.vladislavvest.crowbox.ai.LlmAnalyzer.pickCategory(a, r) }
         assertEquals("MOVIES", pick("FUN", "MOVIES"))
         assertEquals("OTHER", pick("FUN", "OTHER"))
         assertEquals("FUN", pick("FUN", "FUN"))
         assertEquals("MUSIC", pick("MUSIC", "MOVIES"))
         assertEquals("BOOKS", pick("OTHER", "BOOKS"))
+        assertEquals("MUSIC", com.vladislavvest.crowbox.ai.LlmAnalyzer.pickCategory("BOOKS", "MUSIC", 12))
     }
 
     @Test fun gamesCustomCategory() {
