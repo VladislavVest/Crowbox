@@ -103,4 +103,18 @@ class Features015Test {
         val text = "Аншлаг\n2024, Россия\n16+  1 ч 38 мин\nкомедия, мелодрама\nВ главных ролях: Иван Петров"
         assertEquals("MOVIES", RuleAnalyzer.analyze(text, cats).category)
     }
+
+    @Test fun youtubeTrackList() {
+        val text = "Мой микс\nКино - Группа крови\n4:46\nScriptonite - Космос\n3:12\nМонеточка - Каждый раз\n3:30\nПодписаться"
+        assertEquals("MUSIC", RuleAnalyzer.analyze(text, cats).category)
+        val text2 = "Imagine Dragons - Believer (Official Music Video)\n2,1 млрд просмотров\nПодписаться"
+        assertEquals("MUSIC", RuleAnalyzer.analyze(text2, cats).category)
+    }
+
+    @Test fun kukryniksyScreen() {
+        val text = "кукрыниксы отр\n4:01\nКукрыниксы - З.Л.О. (Official Video)\nГОРШЕНЕВ 560 тыс. 14 л. назад\n4:27\nКукрыниксы - Дорогая (Official\nVideo)\nГОРШЕНЕВ 6,3 млн 13 л. назад"
+        val a = RuleAnalyzer.analyze(text, cats)
+        assertEquals("MUSIC", a.category)
+        assertEquals("Кукрыниксы - З.Л.О.", a.title)
+    }
 }
