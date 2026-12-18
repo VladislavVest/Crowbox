@@ -1,6 +1,10 @@
 package com.vladislavvest.crowbox
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,7 +30,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as CrowApp
-        if (savedInstanceState == null) app.updater.check(silent = true)
+        if (savedInstanceState == null) {
+            app.updater.check(silent = true)
+            handleShare(intent)
+        }
         setContent {
             CrowTheme {
                 var splashDone by rememberSaveable { mutableStateOf(savedInstanceState != null) }
@@ -60,5 +67,31 @@ class MainActivity : ComponentActivity() {
                 UpdateDialog()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    /** Кто-то поделился с Crowbox картинкой или текстом. */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val app = application as CrowApp
+        val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getStringExtra(Intent.EXTRA_TEXT))
+            .joinToString("\n").trim()
+        when {
+            uri != null && intent.type?.startsWith("image/") == true -> {
+                app.scanner.addManual(uri)
+                Toast.makeText(this, "🐦‍⬛ Ворон разбирает картинку…", Toast.LENGTH_SHORT).show()
+            }
+            text.isNotBlank() -> {
+                app.scanner.addText(text)
+                Toast.makeText(this, "🐦‍⬛ Карточка добавлена", Toast.LENGTH_SHORT).show()
+            }
+        }
+        intent.action = null
     }
 }

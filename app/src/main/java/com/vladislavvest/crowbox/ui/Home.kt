@@ -43,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -54,7 +56,8 @@ import com.vladislavvest.crowbox.ai.ModelManager
 import com.vladislavvest.crowbox.data.Card
 import com.vladislavvest.crowbox.data.Cat
 import com.vladislavvest.crowbox.data.Category
-import kotlinx.coroutines.flow.flowOf
+import com.vladislavvest.crowbox.data.SmartSearch
+import androidx.compose.runtime.LaunchedEffect
 
 private fun photoPermissions(): Array<String> = when {
     Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
@@ -77,9 +80,8 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val ai by app.refiner.state.collectAsState()
     val pendingAi by dao.pendingAiCount().collectAsState(initial = 0)
     var query by rememberSaveable { mutableStateOf("") }
-    val found by remember(query) {
-        if (query.isBlank()) flowOf(emptyList()) else dao.search(query.trim())
-    }.collectAsState(initial = emptyList<Card>())
+    val allCards by remember { dao.all() }.collectAsState(initial = emptyList<Card>())
+    val found = remember(query, allCards, cats) { SmartSearch.filter(allCards, query, cats) }
     var permissionNote by remember { mutableStateOf<String?>(null) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -97,6 +99,23 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     fun scan() {
         val granted = photoPermissions().any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
         if (granted) app.scanner.start() else permLauncher.launch(photoPermissions())
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        // сами проверяем новые скрины при открытии (один раз за запуск), если доступ уже есть
+        val granted = photoPermissions().any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
+        if (app.prefs.autoScan && granted && !app.autoScanDone) {
+            app.autoScanDone = true
+            app.scanner.start()
+        }
+        // разрешение на напоминания спрашиваем один раз
+        if (Build.VERSION.SDK_INT >= 33 && app.prefs.weeklyReminder && !app.prefs.askedNotifications &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            app.prefs.askedNotifications = true
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     ForestBackground {
@@ -154,7 +173,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         val note = permissionNote ?: progress.lastResult
                         if (note != null) {
                             Spacer(Modifier.height(10.dp))
-                            Text(note, style = MaterialTheme.typography.bodyMedium, color = Pal.Gold)
+                            Text(
+                                note, style = MaterialTheme.typography.bodyMedium,
+                                color = if (permissionNote == null && progress.added) Pal.Green else Pal.Gold,
+                            )
                         }
                         if (progress.needFullAccess || permissionNote != null) {
                             Spacer(Modifier.height(8.dp))
@@ -213,7 +235,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Поиск по карточкам", style = MaterialTheme.typography.bodyMedium, color = Pal.Muted) },
+                    placeholder = { Text("Название, автор, любое слово со скрина", style = MaterialTheme.typography.bodyMedium, color = Pal.Muted, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Filled.Search, null, tint = Pal.Muted) },
                     trailingIcon = {
                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Очистить", tint = Pal.Muted) }
@@ -227,6 +249,14 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         cursorColor = Pal.Orange,
                     ),
                 )
+            }
+            if (query.isBlank() && allCards.isNotEmpty()) {
+                item(span = { GridItemSpan(2) }) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Например:", style = MaterialTheme.typography.bodySmall)
+                        listOf("фильм", "книга", "реквизиты", "в планах").forEach { ex -> Chip(ex, Pal.Muted) { query = ex } }
+                    }
+                }
             }
             if (query.isNotBlank()) {
                 if (found.isEmpty()) {
@@ -243,7 +273,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     val keys = cats.map { it.key }.toSet()
                     val mine = counts.filter { it.category == cat.key || (cat.key == Category.OTHER.name && it.category !in keys) }
                     CategoryTile(
-                        cat, todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total },
+                        cat, todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }, fresh = mine.sumOf { it.fresh },
                         onLongClick = { if (cat.key != Category.OTHER.name) deleteCat = cat },
                     ) { openCategory(cat.key) }
                 }
@@ -282,9 +312,23 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
 }
 
 @Composable
-private fun CategoryTile(cat: Cat, todo: Int, total: Int, onLongClick: () -> Unit, onClick: () -> Unit) {
+private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, onLongClick: () -> Unit, onClick: () -> Unit) {
     Panel(Modifier.fillMaxWidth().height(118.dp), onClick = onClick, onLongClick = onLongClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
-        Text(cat.emoji, fontSize = 30.sp)
+        Row(verticalAlignment = Alignment.Top) {
+            Text(cat.emoji, fontSize = 30.sp)
+            Spacer(Modifier.weight(1f))
+            if (fresh > 0) {
+                Text(
+                    "+$fresh",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Pal.Night,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Pal.Green)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(cat.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
         Spacer(Modifier.weight(1f))

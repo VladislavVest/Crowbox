@@ -29,6 +29,8 @@ object Sfx {
     fun pop() {
         if (!ready || !CrowApp.instance.prefs.sound) return
         val rate = 0.92f + (Math.random() * 0.16).toFloat() // чуть разный каждый раз
-        pool?.play(pop, 0.7f, 0.7f, 1, 0, rate)
+        val v = CrowApp.instance.prefs.soundVolume.coerceIn(0f, 1f)
+        if (v <= 0.01f) return
+        pool?.play(pop, v, v, 1, 0, rate)
     }
 }

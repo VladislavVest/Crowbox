@@ -31,7 +31,11 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             val msg = conv.sendMessage(userPrompt(text))
             msg.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
         }
-        return parse(answer, fallback, cats) ?: fallback
+        val res = parse(answer, fallback, cats) ?: return fallback
+        // ИИ сдался («Другое»), а правила уверенно видят категорию — верим правилам
+        return if (res.category == Category.OTHER.name && fallback.category != Category.OTHER.name) {
+            res.copy(category = fallback.category, action = fallback.action)
+        } else res
     }
 
     override fun close() = engine.close()
@@ -70,7 +74,8 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
 (в нём бывают ошибки распознавания). Пойми, что это и зачем человек это заскринил.
 Отвечай ТОЛЬКО одним JSON-объектом без пояснений, по-русски, с полями:
 "category": ровно один ключ из списка: $list,
-"title": короткое название: что это (название фильма, песни, книги, товара, вакансии и т.п.), до 50 символов,
+"title": главное на скрине, до 50 символов: название фильма, песни, книги (с автором), товара, вакансии, места.
+  Не бери рекламные строки, кнопки и надписи интерфейса приложения («Читать без интернета», «Подписаться» и т.п.),
 "summary": очень коротко, 5–10 слов, зачем это сохранили; не пересказывай текст,
 Если текста почти нет или это просто фото, ставь категорию OTHER.
 "details": только важные данные (номера карт, счета, телефоны, суммы, адреса, даты, промокоды) через перевод строки; пустая строка "", если их нет,

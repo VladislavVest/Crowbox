@@ -30,6 +30,8 @@ class Scanner(private val app: CrowApp) {
         val lastResult: String? = null,
         /** Доступ дан только к части фото — показать кнопку «Разрешить все». */
         val needFullAccess: Boolean = false,
+        /** Есть новые карточки — показать результат зелёным. */
+        val added: Boolean = false,
     )
 
     private val _progress = MutableStateFlow(Progress())
@@ -52,10 +54,12 @@ class Scanner(private val app: CrowApp) {
 
     /** Разобрать одну картинку, выбранную вручную. */
     fun addManual(uri: Uri) {
-        if (job?.isActive == true) return
         app.refiner.pause()
+        val before = job
         job = app.scope.launch(Dispatchers.IO) {
+            before?.join() // если идёт проверка скринов, дождёмся её
             _progress.value = Progress(running = true, step = "Читаю картинку…", total = 1)
+            addedByCat.clear()
             try {
                 // Сохраняем копию: доступ к выбранной картинке у приложения временный
                 val dir = java.io.File(app.filesDir, "manual").apply { mkdirs() }
@@ -68,7 +72,10 @@ class Scanner(private val app: CrowApp) {
                     made = saveLock.withLock { save(text, mediaId = 0, uri = Uri.fromFile(copy), takenAtMs = System.currentTimeMillis()) }
                 }
                 if (!made) copy.delete()
-                _progress.value = Progress(lastResult = if (made) "Карточка готова" else "Такая карточка уже есть, копию не делаю")
+                _progress.value = Progress(
+                    lastResult = if (made) "Карточка готова: ${addedSummary()}" else "Такая карточка уже есть, копию не делаю",
+                    added = made,
+                )
                 app.refiner.startIfAuto()
             } catch (e: Exception) {
                 _progress.value = Progress(lastResult = "Не получилось: ${e.message}")
@@ -108,6 +115,7 @@ class Scanner(private val app: CrowApp) {
             var created = 0
             var dupes = 0
             var done = 0
+            addedByCat.clear()
             known = dao.allOnce().toMutableList()
             // Читаем несколько скринов одновременно: у телефона несколько ядер
             val workers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
@@ -142,8 +150,9 @@ class Scanner(private val app: CrowApp) {
                 prefs.lastScanSec = minOf(System.currentTimeMillis() / 1000, maxOf(prefs.lastScanSec, it))
             }
             _progress.value = Progress(
-                lastResult = "Готово! Новых карточек: $created" +
-                    if (dupes > 0) ". Ещё $dupes скринов оказались повторами того, что уже есть, их пропустил" else ""
+                lastResult = (if (created > 0) "Добавлено карточек: $created. ${addedSummary()}" else "Новых карточек нет") +
+                    if (dupes > 0) "\nЕщё $dupes скринов оказались повторами того, что уже есть, их пропустил" else "",
+                added = created > 0,
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             _progress.value = Progress(lastResult = "Остановлено")
@@ -173,20 +182,47 @@ class Scanner(private val app: CrowApp) {
 
     private val saveLock = Mutex()
 
+    /** Сколько карточек добавлено в каждую категорию за эту проверку. */
+    private val addedByCat = LinkedHashMap<String, Int>()
+
+    private fun addedSummary(): String = addedByCat.entries.sortedByDescending { it.value }
+        .joinToString(", ") { (k, n) -> app.catOf(k).let { "${it.emoji} ${it.title} +$n" } }
+
+    /** Текст или ссылка, присланные через «Поделиться». */
+    fun addText(text: String) {
+        app.scope.launch(Dispatchers.IO) {
+            saveLock.withLock {
+                addedByCat.clear()
+                known = app.db.cards().allOnce().toMutableList()
+                val made = save(text.trim(), mediaId = 0, uri = null, takenAtMs = System.currentTimeMillis())
+                _progress.value = Progress(
+                    lastResult = if (made) "Добавлено из «Поделиться»: ${addedSummary()}" else "Такая карточка уже есть",
+                    added = made,
+                )
+            }
+            app.refiner.startIfAuto()
+        }
+    }
+
     private fun readText(ocr: Ocr, uri: Uri): String {
         val bmp = ScreenshotSource.loadBitmap(app, uri)
         return try { ocr.read(bmp) } finally { bmp.recycle() }
     }
 
     /** @return false, если такая карточка уже есть и копию делать не надо. */
-    private suspend fun save(text: String, mediaId: Long, uri: Uri, takenAtMs: Long): Boolean {
+    private suspend fun save(text: String, mediaId: Long, uri: Uri?, takenAtMs: Long): Boolean {
         val cats = app.categories.value
-        val result: Analysis = RuleAnalyzer.analyze(text, cats)
+        var result: Analysis = RuleAnalyzer.analyze(text, cats)
+        if (uri == null && result.title.contains("Картинка")) {
+            // короткий текст или ссылка из «Поделиться»: название — первая строка
+            val first = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() } ?: return false
+            result = result.copy(title = first.take(60), summary = "Прислано через «Поделиться»")
+        }
         if (known.any { Dedup.sameText(it.ocrText, text) }) return false
         if (known.any { Dedup.sameTitle(it.title, result.title) && it.category == result.category }) return false
         val card = Card(
             mediaId = mediaId,
-            imageUri = uri.toString(),
+            imageUri = uri?.toString() ?: "",
             takenAt = takenAtMs,
             category = result.category,
             title = result.title,
@@ -196,9 +232,11 @@ class Scanner(private val app: CrowApp) {
             link = result.link,
             ocrText = text,
             source = result.source,
+            fresh = 2,
         )
         val id = app.db.cards().insert(card)
         known += card.copy(id = id)
+        addedByCat[result.category] = (addedByCat[result.category] ?: 0) + 1
         return true
     }
 }

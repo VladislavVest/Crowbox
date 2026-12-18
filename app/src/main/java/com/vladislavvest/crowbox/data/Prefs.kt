@@ -51,6 +51,23 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("aiCrashed", false)
         set(v) = sp.edit { putBoolean("aiCrashed", v) }
 
+    var soundVolume: Float
+        get() = sp.getFloat("soundVolume", 0.12f)
+        set(v) = sp.edit { putFloat("soundVolume", v) }
+
+    /** Проверять новые скрины сами при открытии приложения. */
+    var autoScan: Boolean
+        get() = sp.getBoolean("autoScan", true)
+        set(v) = sp.edit { putBoolean("autoScan", v) }
+
+    var weeklyReminder: Boolean
+        get() = sp.getBoolean("weeklyReminder", true)
+        set(v) = sp.edit { putBoolean("weeklyReminder", v) }
+
+    var askedNotifications: Boolean
+        get() = sp.getBoolean("askedNotifications", false)
+        set(v) = sp.edit { putBoolean("askedNotifications", v) }
+
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""
         set(v) = sp.edit { putString("skippedUpdate", v) }

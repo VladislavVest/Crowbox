@@ -67,6 +67,10 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     var askDelete by remember { mutableStateOf(false) }
     var fullImage by remember { mutableStateOf(false) }
 
+    var changeCat by remember { mutableStateOf(false) }
+    // карточку открыли: метка «новое» пропадает
+    androidx.compose.runtime.LaunchedEffect(id) { dao.cardOpened(id) }
+
     val c = card
     ForestBackground(dim = 0.78f) {
         Column(Modifier.fillMaxSize()) {
@@ -87,6 +91,8 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                 ViewCard(
                     c,
                     onImage = { fullImage = true },
+                    onChangeCategory = { changeCat = true },
+                    onFind = { url -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
                     onToggleDone = { scope.launch { dao.update(c.copy(done = !c.done)) } },
                     onShare = { withImage -> Share.send(ctx, c, withImage) },
                     onOpenLink = {
@@ -113,7 +119,13 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             containerColor = Pal.Deep,
         )
     }
-    if (fullImage && c != null) {
+    if (changeCat && c != null) {
+        ChangeCategoryDialog(c.category, onDismiss = { changeCat = false }) { key ->
+            changeCat = false
+            if (key != c.category) scope.launch { dao.update(c.copy(category = key, source = "manual")) }
+        }
+    }
+    if (fullImage && c != null && c.imageUri.isNotBlank()) {
         Dialog(onDismissRequest = { fullImage = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Pal.Night).clickable { fullImage = false }, contentAlignment = Alignment.Center) {
                 AsyncImage(model = c.imageUri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
@@ -127,6 +139,8 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
 private fun ViewCard(
     c: Card,
     onImage: () -> Unit,
+    onChangeCategory: () -> Unit,
+    onFind: (String) -> Unit,
     onToggleDone: () -> Unit,
     onShare: (Boolean) -> Unit,
     onOpenLink: () -> Unit,
@@ -136,16 +150,20 @@ private fun ViewCard(
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()
     ) {
-        AsyncImage(
-            model = c.imageUri,
-            contentDescription = "Скриншот",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)).background(Pal.Dusk).clickable(onClick = onImage),
-        )
-        Spacer(Modifier.height(14.dp))
+        if (c.imageUri.isNotBlank()) {
+            AsyncImage(
+                model = c.imageUri,
+                contentDescription = "Скриншот",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)).background(Pal.Dusk).clickable(onClick = onImage),
+            )
+            Spacer(Modifier.height(14.dp))
+        }
         Text(c.title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val cat = CrowApp.instance.catOf(c.category)
+            Chip("${cat.emoji} ${cat.title}  ▾", Pal.Orange, onClick = onChangeCategory)
             Chip(if (c.done) "✓ Готово" else "📌 В планах", if (c.done) Pal.Green else Pal.Amber)
             Chip(
                 when (c.source) { "ai" -> "разобрал ИИ"; "manual" -> "поправлено"; else -> "по правилам" },
@@ -185,10 +203,16 @@ private fun ViewCard(
                 Text(c.link, style = MaterialTheme.typography.bodyLarge, color = Pal.Gold, modifier = Modifier.clickable(onClick = onOpenLink))
             }
             Spacer(Modifier.height(12.dp))
-            Text("Скрин от $date", style = MaterialTheme.typography.bodySmall)
+            Text(if (c.imageUri.isBlank()) "Добавлено $date" else "Скрин от $date", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(14.dp))
         GlowButton(if (c.done) "Вернуть в планы" else "✓  Отметить: готово", onClick = onToggleDone)
+        com.vladislavvest.crowbox.ai.Finder.of(c.category, c.title)?.let { (label, url) ->
+            Spacer(Modifier.height(10.dp))
+            GhostButton(label, Modifier.fillMaxWidth()) { onFind(url) }
+        }
+        Spacer(Modifier.height(10.dp))
+        GhostButton("🗂  Не та категория? Сменить", Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onChangeCategory)
         val app = CrowApp.instance
         val ai by app.refiner.state.collectAsState()
         if (c.source == "rules" && c.ocrText.isNotBlank() && app.models.isReady) {
@@ -201,7 +225,7 @@ private fun ViewCard(
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton("📤 Поделиться со скрином", Modifier.weight(1f)) { onShare(true) }
+            if (c.imageUri.isNotBlank()) GhostButton("📤 Поделиться со скрином", Modifier.weight(1f)) { onShare(true) }
             GhostButton("💬 Только текст", Modifier.weight(1f)) { onShare(false) }
         }
         Spacer(Modifier.height(24.dp))
