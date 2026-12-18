@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,6 +47,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.R
 import kotlin.math.PI
 import kotlin.math.sin
@@ -55,13 +60,28 @@ import kotlin.random.Random
 @Composable
 fun ForestBackground(dim: Float = 0.55f, content: @Composable BoxScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Pal.Night)) {
-        Image(
-            painter = painterResource(R.drawable.forest),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(0.45f, 0f),
-            modifier = Modifier.fillMaxSize(),
-        )
+        val app = CrowApp.instance
+        val stamp by app.wallpaper.collectAsState()
+        if (stamp > 0L) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(app.wallpaperFile)
+                    .memoryCacheKey("wallpaper_$stamp")
+                    .diskCacheKey("wallpaper_$stamp")
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painterResource(R.drawable.forest),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = BiasAlignment(0.45f, 0f),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
@@ -115,7 +135,7 @@ fun Panel(
             .clip(shape)
             .background(Pal.Panel)
             .border(BorderStroke(1.dp, Pal.PanelBorder), shape)
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .let { if (onClick != null) it.clickable { Sfx.pop(); onClick() } else it }
             .padding(padding),
         content = content,
     )
@@ -140,7 +160,7 @@ fun GlowButton(
                 if (enabled) Brush.horizontalGradient(listOf(Pal.Ember, Pal.Orange, Pal.Amber))
                 else Brush.horizontalGradient(listOf(Pal.Dusk, Pal.Dusk))
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) { Sfx.pop(); onClick() }
             .height(height)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
@@ -158,7 +178,7 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, color: Color = Pal.
             .clip(shape)
             .border(1.dp, color.copy(alpha = 0.6f), shape)
             .background(Pal.Night.copy(alpha = 0.4f))
-            .clickable(onClick = onClick)
+            .clickable { Sfx.pop(); onClick() }
             .padding(horizontal = 14.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -174,7 +194,7 @@ fun Chip(text: String, color: Color = Pal.Amber, onClick: (() -> Unit)? = null) 
             .clip(shape)
             .background(color.copy(alpha = 0.16f))
             .border(1.dp, color.copy(alpha = 0.45f), shape)
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .let { if (onClick != null) it.clickable { Sfx.pop(); onClick() } else it }
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(text, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -188,7 +208,7 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = { Sfx.pop(); onBack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Pal.Amber)
             }
         } else {

@@ -1,10 +1,9 @@
 package com.vladislavvest.crowbox.ai
 
-import com.vladislavvest.crowbox.data.Category
-
 /** Что удалось понять про скриншот. */
 data class Analysis(
-    val category: Category,
+    /** Ключ категории (встроенной или своей). */
+    val category: String,
     val title: String,
     val summary: String,
     val action: String,

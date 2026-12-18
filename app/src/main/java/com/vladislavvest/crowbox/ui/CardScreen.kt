@@ -51,7 +51,6 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.data.Card
-import com.vladislavvest.crowbox.data.Category
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -70,10 +69,11 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     val c = card
     ForestBackground(dim = 0.78f) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(if (c != null) c.cat.emoji + " " + c.cat.title else "", onBack) {
+            val cc = CrowApp.instance.catOf(c?.category)
+            TopBar(if (c != null) cc.emoji + " " + cc.title else "", onBack) {
                 if (c != null && !editing) {
-                    IconButton(onClick = { editing = true }) { Icon(Icons.Filled.Edit, "Править", tint = Pal.Amber) }
-                    IconButton(onClick = { askDelete = true }) { Icon(Icons.Filled.Delete, "Удалить", tint = Pal.Red) }
+                    IconButton(onClick = { Sfx.pop(); editing = true }) { Icon(Icons.Filled.Edit, "Править", tint = Pal.Amber) }
+                    IconButton(onClick = { Sfx.pop(); askDelete = true }) { Icon(Icons.Filled.Delete, "Удалить", tint = Pal.Red) }
                 }
             }
             if (c == null) return@Column
@@ -144,7 +144,7 @@ private fun ViewCard(
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (c.action.isNotBlank()) Chip("👉 ${c.action}", Pal.Orange)
-            Chip(if (c.done) "✓ Сделано" else "Хочу", if (c.done) Pal.Green else Pal.Amber)
+            Chip(if (c.done) "✓ Готово" else "📌 В планах", if (c.done) Pal.Green else Pal.Amber)
             Chip(
                 when (c.source) { "ai" -> "разобрал ИИ"; "manual" -> "поправлено"; else -> "по правилам" },
                 Pal.Muted,
@@ -170,7 +170,7 @@ private fun ViewCard(
             Text("Скрин от $date", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(14.dp))
-        GlowButton(if (c.done) "Вернуть в «хочу»" else "✓  Сделано", onClick = onToggleDone)
+        GlowButton(if (c.done) "Вернуть в планы" else "✓  Отметить: готово", onClick = onToggleDone)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton("📤 Поделиться со скрином", Modifier.weight(1f)) { onShare(true) }
@@ -196,15 +196,16 @@ private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
     var action by remember { mutableStateOf(c.action) }
     var details by remember { mutableStateOf(c.details) }
     var link by remember { mutableStateOf(c.link) }
-    var category by remember { mutableStateOf(c.cat) }
+    var category by remember { mutableStateOf(c.category) }
+    val cats by CrowApp.instance.categories.collectAsState()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding().navigationBarsPadding()
     ) {
         Text("Категория", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Category.entries.forEach { cat ->
-                Chip("${cat.emoji} ${cat.title}", if (cat == category) Pal.Orange else Pal.Muted) { category = cat }
+            cats.forEach { cat ->
+                Chip("${cat.emoji} ${cat.title}", if (cat.key == category) Pal.Orange else Pal.Muted) { category = cat.key }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -216,7 +217,7 @@ private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
         Spacer(Modifier.height(12.dp))
         GlowButton("Сохранить") {
             onSave(c.copy(title = title.trim(), summary = summary.trim(), action = action.trim(),
-                details = details.trim(), link = link.trim(), category = category.name))
+                details = details.trim(), link = link.trim(), category = category))
         }
         Spacer(Modifier.height(10.dp))
         GhostButton("Отмена", Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onCancel)

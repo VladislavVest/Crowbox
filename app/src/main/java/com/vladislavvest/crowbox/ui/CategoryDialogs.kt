@@ -1,0 +1,85 @@
+package com.vladislavvest.crowbox.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.vladislavvest.crowbox.CrowApp
+import com.vladislavvest.crowbox.data.Cat
+import kotlinx.coroutines.launch
+
+@Composable
+fun NewCategoryDialog(onDismiss: () -> Unit) {
+    val app = CrowApp.instance
+    var emoji by remember { mutableStateOf("📁") }
+    var title by remember { mutableStateOf("") }
+    var action by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("Новая категория", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column {
+                DialogField("Значок (эмодзи)", emoji) { emoji = it.take(4) }
+                DialogField("Название, например «Машины»", title) { title = it.take(40) }
+                DialogField("Что обычно хочу сделать, например «Присмотреться»", action) { action = it.take(40) }
+                Text(
+                    "Новые скрины про это ворон будет класть сюда. Старые карточки можно перенести через «Править».",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = title.isNotBlank(), onClick = {
+                Sfx.pop()
+                app.scope.launch {
+                    val dao = app.db.cards()
+                    dao.saveCategory(
+                        Cat(
+                            key = "C" + System.currentTimeMillis(),
+                            title = title.trim(),
+                            emoji = emoji.trim().ifBlank { "📁" },
+                            action = action.trim(),
+                            sort = dao.maxSort() + 1,
+                            builtin = false,
+                        )
+                    )
+                }
+                onDismiss()
+            }) { Text("Создать", color = if (title.isNotBlank()) Pal.Orange else Pal.Muted) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+    )
+}
+
+@Composable
+private fun DialogField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, style = MaterialTheme.typography.bodySmall) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.PanelBorder,
+            cursorColor = Pal.Orange, focusedLabelColor = Pal.Orange,
+        ),
+    )
+    Spacer(Modifier.height(8.dp))
+}

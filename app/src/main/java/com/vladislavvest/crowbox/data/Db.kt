@@ -13,6 +13,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "cards", indices = [Index("category"), Index("mediaId")])
@@ -33,7 +35,22 @@ data class Card(
     val source: String = "rules",
     val createdAt: Long = System.currentTimeMillis(),
 ) {
-    val cat: Category get() = Category.of(category)
+}
+
+/** Категория: встроенная или созданная самим человеком. */
+@Entity(tableName = "categories")
+data class Cat(
+    @PrimaryKey val key: String,
+    val title: String,
+    val emoji: String,
+    val action: String,
+    val sort: Int,
+    val builtin: Boolean,
+) {
+    companion object {
+        val OTHER = from(Category.OTHER)
+        fun from(c: Category) = Cat(c.name, c.title, c.emoji, c.defaultAction, c.ordinal, true)
+    }
 }
 
 /** Скриншоты, которые уже разобраны (чтобы удалённая карточка не появлялась снова). */
@@ -71,6 +88,24 @@ interface CardDao {
     @Delete
     suspend fun delete(card: Card)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun restore(card: Card)
+
+    @Query("SELECT * FROM categories ORDER BY sort, title")
+    fun categories(): Flow<List<Cat>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveCategory(cat: Cat)
+
+    @Query("DELETE FROM categories WHERE `key` = :key")
+    suspend fun deleteCategory(key: String)
+
+    @Query("UPDATE cards SET category = :to WHERE category = :from")
+    suspend fun moveCards(from: String, to: String)
+
+    @Query("SELECT COALESCE(MAX(sort), 0) FROM categories")
+    suspend fun maxSort(): Int
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun markProcessed(p: Processed)
 
@@ -78,12 +113,38 @@ interface CardDao {
     suspend fun isProcessed(id: Long): Boolean
 }
 
-@Database(entities = [Card::class, Processed::class], version = 1, exportSchema = false)
+@Database(entities = [Card::class, Processed::class, Cat::class], version = 2, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun cards(): CardDao
 
     companion object {
+        private const val CREATE_CATEGORIES =
+            "CREATE TABLE IF NOT EXISTS `categories` (`key` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`emoji` TEXT NOT NULL, `action` TEXT NOT NULL, `sort` INTEGER NOT NULL, " +
+                "`builtin` INTEGER NOT NULL, PRIMARY KEY(`key`))"
+
+        private fun seed(db: SupportSQLiteDatabase) {
+            Category.entries.forEach { c ->
+                db.execSQL(
+                    "INSERT OR IGNORE INTO categories (`key`, title, emoji, action, sort, builtin) VALUES (?, ?, ?, ?, ?, 1)",
+                    arrayOf<Any>(c.name, c.title, c.emoji, c.defaultAction, c.ordinal),
+                )
+            }
+        }
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(CREATE_CATEGORIES)
+                seed(db)
+            }
+        }
+
         fun create(ctx: Context): AppDb =
-            Room.databaseBuilder(ctx, AppDb::class.java, "crowbox.db").build()
+            Room.databaseBuilder(ctx, AppDb::class.java, "crowbox.db")
+                .addMigrations(MIGRATION_1_2)
+                .addCallback(object : Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
+                })
+                .build()
     }
 }

@@ -1,5 +1,6 @@
 package com.vladislavvest.crowbox.ai
 
+import com.vladislavvest.crowbox.data.Cat
 import com.vladislavvest.crowbox.data.Category
 
 /**
@@ -58,13 +59,24 @@ object RuleAnalyzer {
     private val accountRe = Regex("""\b\d{20}\b""")
     private val quotedRe = Regex("""[«"]([^«»"\n]{2,60})[»"]""")
 
-    fun analyze(text: String): Analysis {
+    /** [custom] — категории, созданные человеком: ищем слова из их названия. */
+    fun analyze(text: String, custom: List<Cat> = emptyList()): Analysis {
         val lower = text.lowercase()
-        val scores = keywords.mapValues { (_, words) -> words.sumOf { w -> countOf(lower, w) } }
+        val scores = HashMap<String, Int>()
+        keywords.forEach { (cat, words) -> scores[cat.name] = words.sumOf { w -> countOf(lower, w) } }
+        custom.filter { !it.builtin }.forEach { c ->
+            val stems = c.title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+                .map { if (it.length > 5) it.take(it.length - 2) else it }
+            // своя категория чуть важнее встроенных
+            scores[c.key] = stems.sumOf { countOf(lower, it) * 2 }
+        }
         val best = scores.maxByOrNull { it.value }
-        val category = if (best == null || best.value == 0) {
-            if (text.isBlank()) Category.FUN else Category.OTHER
+        val categoryKey = if (best == null || best.value == 0) {
+            if (text.isBlank()) Category.FUN.name else Category.OTHER.name
         } else best.key
+        val builtin = Category.entries.firstOrNull { it.name == categoryKey }
+        val action = builtin?.defaultAction ?: custom.firstOrNull { it.key == categoryKey }?.action ?: ""
+        val emoji = builtin?.emoji ?: custom.firstOrNull { it.key == categoryKey }?.emoji ?: "📦"
 
         val details = buildList {
             cardRe.findAll(text).map { it.value.filter(Char::isDigit) }
@@ -79,16 +91,16 @@ object RuleAnalyzer {
         val title = quotedRe.find(text)?.groupValues?.get(1)?.trim()
             ?: text.lines().firstOrNull { line -> line.count { it.isLetter() } >= 4 && !urlRe.matches(line) }
                 ?.take(60)
-            ?: "${category.emoji} Скриншот"
+            ?: "$emoji Скриншот"
 
         val summary = text.lines().filter { it.count(Char::isLetter) >= 3 }
             .joinToString(" ").take(220).let { if (it.length == 220) "$it…" else it }
 
         return Analysis(
-            category = category,
+            category = categoryKey,
             title = title,
             summary = summary.ifBlank { "Текста на картинке почти нет" },
-            action = category.defaultAction,
+            action = action,
             details = details,
             link = link,
             source = "rules",
