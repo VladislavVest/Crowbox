@@ -33,6 +33,8 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
         }
         val res = parse(answer, fallback, cats) ?: return fallback
         val key = pickCategory(res.category, fallback.category, fallback.confidence)
+        // переписку ИИ не переименовывает
+        if (fallback.title.startsWith("💬")) return res.copy(category = key, title = fallback.title, summary = fallback.summary, action = fallback.action)
         return if (key == res.category) res else res.copy(category = key, action = fallback.action)
     }
 
@@ -78,7 +80,9 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
 "summary": очень коротко, 5–10 слов, зачем это сохранили; не пересказывай текст,
 Если текста почти нет или это просто фото, ставь категорию OTHER.
 Главное: пойми СУТЬ скрина, о чём он, а не из какого он приложения. Фильм или мультфильм — MOVIES, даже если это YouTube.
-Такси, доставка, переписка, уведомления, настройки телефона — это не FUN. Если сомневаешься, ставь OTHER, а не FUN.
+Такси, доставка, переписка, уведомления, настройки телефона — это не FUN.
+Переписку из мессенджера клади по сути, только если в ней явно советуют фильм, книгу, место или присылают реквизиты или номера телефонов; иначе OTHER.
+Название никогда не бери из кнопок и плашек («Войти», «Заблокировано», «Открыть в приложении»). Если сомневаешься, ставь OTHER, а не FUN.
 "details": только важные данные (номера карт, счета, телефоны, суммы, адреса, даты, промокоды) через перевод строки; пустая строка "", если их нет,
 "link": ссылка, если она есть в тексте, иначе пустая строка.
 """.trimIndent()
@@ -86,15 +90,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
 
         private fun userPrompt(text: String) = "Текст со скриншота:\n<<<\n$text\n>>>\nJSON:"
 
-        /** «Катамаа raniatca № плоды о» — кракозябры: русские и латинские обрывки вперемешку. */
-        fun looksBroken(t: String): Boolean {
-            val words = t.split(Regex("\\s+")).filter { it.any(Char::isLetter) }
-            val lat = words.count { w -> w.all { !it.isLetter() || it in 'a'..'z' || it in 'A'..'Z' } }
-            val cyr = words.count { w -> w.any { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' } }
-            val lowerLat = words.count { w -> w.first().isLowerCase() && w.all { !it.isLetter() || it in 'a'..'z' } }
-            val tiny = words.count { w -> w.count(Char::isLetter) <= 1 }
-            return (lat > 0 && cyr > 0 && lowerLat > 0) || (words.size >= 3 && tiny * 2 > words.size)
-        }
+        fun looksBroken(t: String) = RuleAnalyzer.looksBroken(t)
 
         /**
          * Маленький ИИ любит кидать всё подряд в «Приколы».
@@ -103,7 +99,6 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
          * Правила очень уверены — тоже верим правилам: маленький ИИ ошибается чаще.
          */
         fun pickCategory(ai: String, rules: String, rulesConfidence: Int = 0): String = when {
-            // правила видят много явных признаков (приложение, «в ролях», реквизиты) — верим им
             rulesConfidence >= 9 && ai != rules -> rules
             ai == Category.FUN.name && rules != Category.FUN.name -> rules
             ai == Category.OTHER.name && rules != Category.OTHER.name -> rules
@@ -131,7 +126,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
                 ?: Cat.OTHER
             return Analysis(
                 category = cat.key,
-                title = s("title").takeUnless { RuleAnalyzer.isAdLine(it) || com.vladislavvest.crowbox.scan.Ocr.isGarbage(it) || looksBroken(it) }.orEmpty().ifBlank { fallback.title }.take(70),
+                title = s("title").let(RuleAnalyzer::tidy).takeIf { RuleAnalyzer.isGoodTitle(it) }.orEmpty().ifBlank { fallback.title }.take(70),
                 summary = s("summary").ifBlank { fallback.summary }.take(160),
                 // действие берём из категории: ИИ тут часто путается («Посмотреть» для музыки)
                 action = cat.action.ifBlank { s("action") },

@@ -87,7 +87,8 @@ class AiRefiner(private val app: CrowApp) {
                 val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
                 if (fresh.source != "rules") return@forEachIndexed
                 val cats = app.categories.value
-                val rules = RuleAnalyzer.analyze(fresh.ocrText, cats)
+                // название и описание из карточки: они учитывали крупный шрифт скрина
+                val rules = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary)
                 val res = runCatching { llm.analyze(fresh.ocrText, rules, cats) }.getOrNull()
                     ?: return@forEachIndexed
                 if (res.source != "ai") return@forEachIndexed
