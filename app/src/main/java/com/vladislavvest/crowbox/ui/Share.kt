@@ -9,7 +9,7 @@ import java.io.File
 
 object Share {
     fun text(card: Card): String = buildString {
-        append(card.cat.emoji).append(' ').append(card.title).append('\n')
+        append(com.vladislavvest.crowbox.CrowApp.instance.catOf(card.category).emoji).append(' ').append(card.title).append('\n')
         if (card.summary.isNotBlank()) append(card.summary).append('\n')
         if (card.details.isNotBlank()) append('\n').append(card.details).append('\n')
         if (card.link.isNotBlank()) append('\n').append(card.link).append('\n')

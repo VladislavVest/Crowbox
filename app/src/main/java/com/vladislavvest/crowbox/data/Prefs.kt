@@ -24,6 +24,15 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("modelDownloadId", -1L)
         set(v) = sp.edit { putLong("modelDownloadId", v) }
 
+    var sound: Boolean
+        get() = sp.getBoolean("sound", true)
+        set(v) = sp.edit { putBoolean("sound", v) }
+
+    /** Время установки своих обоев (0 — обычный лес). */
+    var wallpaperStamp: Long
+        get() = sp.getLong("wallpaperStamp", 0L)
+        set(v) = sp.edit { putLong("wallpaperStamp", v) }
+
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""
         set(v) = sp.edit { putString("skippedUpdate", v) }

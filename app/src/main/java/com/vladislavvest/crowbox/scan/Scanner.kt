@@ -123,14 +123,15 @@ class Scanner(private val app: CrowApp) {
     private suspend fun processOne(ocr: Ocr, llm: LlmAnalyzer?, mediaId: Long, uri: Uri, takenAtMs: Long) {
         val bmp = ScreenshotSource.loadBitmap(app, uri)
         val text = try { ocr.read(bmp) } finally { bmp.recycle() }
-        val rules = RuleAnalyzer.analyze(text)
-        val result: Analysis = llm?.let { runCatching { it.analyze(text, rules) }.getOrNull() } ?: rules
+        val cats = app.categories.value
+        val rules = RuleAnalyzer.analyze(text, cats)
+        val result: Analysis = llm?.let { runCatching { it.analyze(text, rules, cats) }.getOrNull() } ?: rules
         app.db.cards().insert(
             Card(
                 mediaId = mediaId,
                 imageUri = uri.toString(),
                 takenAt = takenAtMs,
-                category = result.category.name,
+                category = result.category,
                 title = result.title,
                 summary = result.summary,
                 action = result.action,

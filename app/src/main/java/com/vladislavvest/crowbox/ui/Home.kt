@@ -50,6 +50,7 @@ import androidx.core.content.ContextCompat
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.ai.ModelManager
 import com.vladislavvest.crowbox.data.Card
+import com.vladislavvest.crowbox.data.Cat
 import com.vladislavvest.crowbox.data.Category
 import kotlinx.coroutines.flow.flowOf
 
@@ -65,6 +66,8 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val app = CrowApp.instance
     val dao = app.db.cards()
     val counts by dao.counts().collectAsState(initial = emptyList())
+    val cats by app.categories.collectAsState()
+    var newCategory by remember { mutableStateOf(false) }
     val progress by app.scanner.progress.collectAsState()
     val model by app.models.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
@@ -177,9 +180,19 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     CardRow(card, onClick = { openCard(card.id) })
                 }
             } else {
-                items(Category.entries, key = { it.name }) { cat ->
-                    val c = counts.firstOrNull { it.category == cat.name }
-                    CategoryTile(cat, todo = c?.todo ?: 0, total = c?.total ?: 0) { openCategory(cat.name) }
+                items(cats, key = { it.key }) { cat ->
+                    // карточки из удалённых/неизвестных категорий показываем в «Другом»
+                    val keys = cats.map { it.key }.toSet()
+                    val mine = counts.filter { it.category == cat.key || (cat.key == Category.OTHER.name && it.category !in keys) }
+                    CategoryTile(cat, todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }) { openCategory(cat.key) }
+                }
+                item(key = "new") {
+                    Panel(Modifier.fillMaxWidth().height(118.dp), onClick = { newCategory = true }) {
+                        Spacer(Modifier.weight(1f))
+                        Text("＋", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text("Своя категория", style = MaterialTheme.typography.titleSmall, color = Pal.Amber, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
                 item(span = { GridItemSpan(2) }) {
                     Text(
@@ -192,10 +205,11 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             }
         }
     }
+    if (newCategory) NewCategoryDialog(onDismiss = { newCategory = false })
 }
 
 @Composable
-private fun CategoryTile(cat: Category, todo: Int, total: Int, onClick: () -> Unit) {
+private fun CategoryTile(cat: Cat, todo: Int, total: Int, onClick: () -> Unit) {
     Panel(Modifier.fillMaxWidth().height(118.dp), onClick = onClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
         Text(cat.emoji, fontSize = 30.sp)
         Spacer(Modifier.height(6.dp))
@@ -203,7 +217,7 @@ private fun CategoryTile(cat: Category, todo: Int, total: Int, onClick: () -> Un
         Spacer(Modifier.weight(1f))
         Row {
             Text(
-                if (total == 0) "пусто" else "хочу: $todo",
+                if (total == 0) "пусто" else "в планах: $todo",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (todo > 0) Pal.Orange else Pal.Muted,
             )

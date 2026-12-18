@@ -19,6 +19,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.vladislavvest.crowbox.data.Cat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,25 +56,48 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
-    val cat = Category.of(key)
-    val dao = CrowApp.instance.db.cards()
-    val cards by remember(key) { dao.byCategory(cat.name) }.collectAsState(initial = emptyList())
+    val app = CrowApp.instance
+    val cats by app.categories.collectAsState()
+    val cat = cats.firstOrNull { it.key == key } ?: Cat.OTHER
+    val dao = app.db.cards()
+    val all by dao.all().collectAsState(initial = emptyList())
+    val keys = cats.map { it.key }.toSet()
+    val cards = all.filter { it.category == cat.key || (cat.key == Category.OTHER.name && it.category !in keys) }
     var showDone by rememberSaveable { mutableStateOf(false) }
+    var askDeleteCategory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     val list = cards.filter { it.done == showDone }
+
+    fun deleteCard(card: Card) {
+        Sfx.pop()
+        scope.launch {
+            dao.delete(card)
+            snackbar.currentSnackbarData?.dismiss()
+            val res = snackbar.showSnackbar("Карточка удалена", actionLabel = "Вернуть", duration = SnackbarDuration.Short)
+            if (res == SnackbarResult.ActionPerformed) dao.restore(card)
+        }
+    }
 
     ForestBackground(dim = 0.7f) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("${cat.emoji} ${cat.title}", onBack)
+            TopBar("${cat.emoji} ${cat.title}", onBack) {
+                if (cat.key != Category.OTHER.name) {
+                    IconButton(onClick = { Sfx.pop(); askDeleteCategory = true }) {
+                        Icon(Icons.Outlined.DeleteSweep, "Удалить категорию", tint = Pal.Muted)
+                    }
+                }
+            }
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tab("Хочу (${cards.count { !it.done }})", !showDone) { showDone = false }
-                Tab("Сделано (${cards.count { it.done }})", showDone) { showDone = true }
+                Tab("📌 В планах (${cards.count { !it.done }})", !showDone) { showDone = false }
+                Tab("✓ Готово (${cards.count { it.done }})", showDone) { showDone = true }
             }
             Spacer(Modifier.height(8.dp))
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        if (showDone) "Пока ничего не отмечено как сделанное" else "Здесь пока пусто. Нажми «Проверить новые скрины» на главном экране.",
+                        if (showDone) "Здесь появятся карточки, которые ты отметишь кружочком ✓ как сделанные"
+                        else "Здесь пока пусто. Нажми «Проверить новые скрины» на главном экране.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -73,13 +107,54 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(list, key = { it.id }) { card ->
-                        CardRow(card, onClick = { openCard(card.id) }, onToggle = {
-                            scope.launch { dao.update(card.copy(done = !card.done)) }
-                        })
+                        CardRow(
+                            card,
+                            onClick = { openCard(card.id) },
+                            onToggle = { scope.launch { dao.update(card.copy(done = !card.done)) } },
+                            onDelete = { deleteCard(card) },
+                        )
                     }
                 }
             }
         }
+        SnackbarHost(
+            snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp),
+        ) { data ->
+            Snackbar(
+                data,
+                containerColor = Pal.Dusk,
+                contentColor = Pal.Text,
+                actionColor = Pal.Orange,
+                shape = RoundedCornerShape(14.dp),
+            )
+        }
+    }
+
+    if (askDeleteCategory) {
+        AlertDialog(
+            onDismissRequest = { askDeleteCategory = false },
+            containerColor = Pal.Deep,
+            title = { Text("Удалить категорию «${cat.title}»?", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    if (cards.isEmpty()) "Карточек в ней нет." else "Карточки из неё (${cards.size}) не пропадут, а переедут в «Другое».",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askDeleteCategory = false
+                    Sfx.pop()
+                    app.scope.launch {
+                        dao.moveCards(cat.key, Category.OTHER.name)
+                        dao.deleteCategory(cat.key)
+                    }
+                    onBack()
+                }) { Text("Удалить", color = Pal.Red) }
+            },
+            dismissButton = { TextButton(onClick = { askDeleteCategory = false }) { Text("Отмена", color = Pal.Soft) } },
+        )
     }
 }
 
@@ -89,7 +164,7 @@ private fun Tab(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun CardRow(card: Card, onClick: () -> Unit, onToggle: (() -> Unit)? = null) {
+fun CardRow(card: Card, onClick: () -> Unit, onToggle: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
     Panel(Modifier.fillMaxWidth(), onClick = onClick, padding = PaddingValues(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AsyncImage(
@@ -108,13 +183,22 @@ fun CardRow(card: Card, onClick: () -> Unit, onToggle: (() -> Unit)? = null) {
                     if (card.action.isNotBlank()) Chip("👉 ${card.action}")
                 }
             }
-            if (onToggle != null) {
-                IconButton(onClick = onToggle) {
-                    Icon(
-                        if (card.done) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
-                        contentDescription = if (card.done) "Вернуть в «хочу»" else "Отметить сделанным",
-                        tint = if (card.done) Pal.Green else Pal.Muted,
-                    )
+            if (onToggle != null || onDelete != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (onToggle != null) {
+                        IconButton(onClick = { Sfx.pop(); onToggle() }) {
+                            Icon(
+                                if (card.done) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                                contentDescription = if (card.done) "Вернуть в планы" else "Отметить: готово",
+                                tint = if (card.done) Pal.Green else Pal.Muted,
+                            )
+                        }
+                    }
+                    if (onDelete != null) {
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Удалить", tint = Pal.Red.copy(alpha = 0.8f))
+                        }
+                    }
                 }
             }
         }

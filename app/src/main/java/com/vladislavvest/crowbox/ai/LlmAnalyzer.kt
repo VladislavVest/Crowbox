@@ -8,6 +8,7 @@ import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.vladislavvest.crowbox.data.Cat
 import com.vladislavvest.crowbox.data.Category
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -18,18 +19,18 @@ import java.io.File
 /** Разбор скриншота маленькой языковой моделью прямо на телефоне. */
 class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseable {
 
-    fun analyze(ocrText: String, fallback: Analysis): Analysis {
+    fun analyze(ocrText: String, fallback: Analysis, cats: List<Cat>): Analysis {
         val text = ocrText.take(1800)
         if (text.isBlank()) return fallback
         val config = ConversationConfig(
-            systemInstruction = Contents.of(SYSTEM),
+            systemInstruction = Contents.of(system(cats)),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1, seed = 1),
         )
         val answer = engine.createConversation(config).use { conv ->
             val msg = conv.sendMessage(userPrompt(text))
             msg.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
         }
-        return parse(answer, fallback) ?: fallback
+        return parse(answer, fallback, cats) ?: fallback
     }
 
     override fun close() = engine.close()
@@ -50,24 +51,35 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
 
         private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-        private val SYSTEM = """
+        private val HINTS = mapOf(
+            Category.MOVIES to "фильмы и сериалы", Category.BOOKS to "книги", Category.MUSIC to "музыка и подкасты",
+            Category.FOOD to "еда, рецепты и места", Category.SHOPPING to "покупки и товары",
+            Category.WORK to "работа и вакансии", Category.FINANCE to "реквизиты, переводы, оплата, счета",
+            Category.USEFUL to "полезные советы и инструкции", Category.IDEAS to "идеи и вдохновение",
+            Category.FUN to "мемы и приколы", Category.OTHER to "всё остальное",
+        )
+
+        private fun system(cats: List<Cat>): String {
+            val list = cats.joinToString(", ") { c ->
+                val hint = Category.entries.firstOrNull { it.name == c.key }?.let { HINTS[it] } ?: c.title
+                "${c.key} ($hint)"
+            }
+            return """
 Ты помощник, который разбирает скриншоты с телефона. Тебе дают текст, распознанный с картинки
 (в нём бывают ошибки распознавания). Пойми, что это и зачем человек это заскринил.
 Отвечай ТОЛЬКО одним JSON-объектом без пояснений, по-русски, с полями:
-"category": одно из ${Category.entries.joinToString(", ") { it.name }}
-  (MOVIES фильмы и сериалы, BOOKS книги, MUSIC музыка и подкасты, FOOD еда, рецепты и места,
-   SHOPPING покупки и товары, WORK работа и вакансии, FINANCE реквизиты, переводы, оплата, счета,
-   USEFUL полезные советы и инструкции, IDEAS идеи и вдохновение, FUN мемы и приколы, OTHER всё остальное),
+"category": ровно один ключ из списка: $list,
 "title": короткое название (название фильма, книги, товара, вакансии и т.п.), до 60 символов,
 "summary": суть в 1–2 предложениях,
 "action": что человек, скорее всего, собирался сделать (например «Посмотреть», «Прочитать», «Откликнуться», «Оплатить», «Посмеяться»),
 "details": важные данные списком через перевод строки: номера карт, счета, телефоны, суммы, адреса, даты, цены, промокоды; пустая строка, если нет,
 "link": ссылка, если она есть в тексте, иначе пустая строка.
 """.trimIndent()
+        }
 
         private fun userPrompt(text: String) = "Текст со скриншота:\n<<<\n$text\n>>>\nJSON:"
 
-        fun parse(answer: String, fallback: Analysis): Analysis? {
+        fun parse(answer: String, fallback: Analysis, cats: List<Cat>): Analysis? {
             val start = answer.indexOf('{')
             val end = answer.lastIndexOf('}')
             if (start < 0 || end <= start) return null
@@ -77,12 +89,15 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
                 return null
             }
             fun s(key: String) = runCatching { obj[key]?.jsonPrimitive?.content }.getOrNull()?.trim().orEmpty()
-            val cat = Category.of(s("category"))
+            val raw = s("category")
+            val cat = cats.firstOrNull { it.key.equals(raw, ignoreCase = true) }
+                ?: cats.firstOrNull { it.title.equals(raw, ignoreCase = true) }
+                ?: Cat.OTHER
             return Analysis(
-                category = cat,
+                category = cat.key,
                 title = s("title").ifBlank { fallback.title }.take(80),
                 summary = s("summary").ifBlank { fallback.summary },
-                action = s("action").ifBlank { cat.defaultAction },
+                action = s("action").ifBlank { cat.action },
                 details = s("details").ifBlank { fallback.details },
                 link = s("link").ifBlank { fallback.link },
                 source = "ai",

@@ -34,6 +34,11 @@ import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.ai.ModelManager
 import com.vladislavvest.crowbox.update.Updater
 import java.util.Locale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
@@ -44,6 +49,18 @@ fun SettingsScreen(onBack: () -> Unit) {
     var useAi by remember { mutableStateOf(app.prefs.useAi) }
     var supportSoon by remember { mutableStateOf(false) }
     var rescanDone by remember { mutableStateOf(false) }
+    var sound by remember { mutableStateOf(app.prefs.sound) }
+    val wallpaper by app.wallpaper.collectAsState()
+    val wallPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) app.scope.launch(Dispatchers.IO) {
+            runCatching {
+                ctx.contentResolver.openInputStream(uri)!!.use { inp -> app.wallpaperFile.outputStream().use { inp.copyTo(it) } }
+                val stamp = System.currentTimeMillis()
+                app.prefs.wallpaperStamp = stamp
+                app.wallpaper.value = stamp
+            }
+        }
+    }
 
     fun open(url: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
@@ -103,6 +120,38 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
 
+                // Вид и звук
+                Panel(Modifier.fillMaxWidth()) {
+                    Text("🎨 Вид и звук", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Звук «пузырика» при нажатиях", style = MaterialTheme.typography.bodyMedium)
+                            Text("Тихий и короткий", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = sound,
+                            onCheckedChange = { sound = it; app.prefs.sound = it; Sfx.pop() },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Обои: ${if (wallpaper > 0) "твоя картинка" else "ночной лес"}", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GhostButton("🖼  Выбрать свои", Modifier.weight(1f)) {
+                            wallPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                        if (wallpaper > 0) {
+                            GhostButton("🌲  Вернуть лес", Modifier.weight(1f), color = Pal.Muted) {
+                                app.wallpaperFile.delete()
+                                app.prefs.wallpaperStamp = 0L
+                                app.wallpaper.value = 0L
+                            }
+                        }
+                    }
+                }
+
                 // Обновления
                 Panel(Modifier.fillMaxWidth()) {
                     Text("🔄 Обновления", style = MaterialTheme.typography.titleMedium)
@@ -148,7 +197,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Panel(Modifier.fillMaxWidth()) {
                     Text("🧡 Поддержать автора", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
-                    Text("Crowbox бесплатный и без рекламы. Если он тебе пригодился, можно угостить автора кофе.", style = MaterialTheme.typography.bodySmall)
+                    Text("Crowbox бесплатный и без рекламы. Если он тебе пригодился, можно поддержать автора на Boosty.", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
                     GlowButton("Поддержать") {
                         if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true
