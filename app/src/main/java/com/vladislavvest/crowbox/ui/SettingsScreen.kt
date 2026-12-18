@@ -175,6 +175,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     when (val s = upd) {
                         Updater.State.Checking -> Text("Проверяю…", style = MaterialTheme.typography.bodyMedium)
+                        is Updater.State.Preparing -> Text("Версия ${s.version} ещё собирается на GitHub. Загляни через 5–10 минут.", style = MaterialTheme.typography.bodyMedium, color = Pal.Gold)
                         Updater.State.UpToDate -> Text("✓ У тебя последняя версия", style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
                         is Updater.State.Available -> GlowButton("Обновить до ${s.version}") { app.updater.download(s) }
                         is Updater.State.Downloading -> {
