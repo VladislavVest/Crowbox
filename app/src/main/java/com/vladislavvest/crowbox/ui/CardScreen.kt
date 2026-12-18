@@ -171,6 +171,16 @@ private fun ViewCard(
         }
         Spacer(Modifier.height(14.dp))
         GlowButton(if (c.done) "Вернуть в планы" else "✓  Отметить: готово", onClick = onToggleDone)
+        val app = CrowApp.instance
+        val ai by app.refiner.state.collectAsState()
+        if (c.source == "rules" && c.ocrText.isNotBlank() && app.models.isReady) {
+            Spacer(Modifier.height(10.dp))
+            if (ai.running) {
+                Text("🧠 " + ai.step, style = MaterialTheme.typography.bodySmall)
+            } else {
+                GhostButton("🧠  Уточнить эту карточку ИИ", Modifier.fillMaxWidth()) { app.refiner.start(onlyId = c.id) }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton("📤 Поделиться со скрином", Modifier.weight(1f)) { onShare(true) }

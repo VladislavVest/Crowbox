@@ -20,11 +20,12 @@ import java.io.File
 class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseable {
 
     fun analyze(ocrText: String, fallback: Analysis, cats: List<Cat>): Analysis {
-        val text = ocrText.take(1800)
+        val text = ocrText.take(1200)
         if (text.isBlank()) return fallback
         val config = ConversationConfig(
             systemInstruction = Contents.of(system(cats)),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1, seed = 1),
+            maxOutputToken = 220,
         )
         val answer = engine.createConversation(config).use { conv ->
             val msg = conv.sendMessage(userPrompt(text))
@@ -70,7 +71,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
 Отвечай ТОЛЬКО одним JSON-объектом без пояснений, по-русски, с полями:
 "category": ровно один ключ из списка: $list,
 "title": короткое название (название фильма, книги, товара, вакансии и т.п.), до 60 символов,
-"summary": суть в 1–2 предложениях,
+"summary": суть в одном коротком предложении,
 "action": что человек, скорее всего, собирался сделать (например «Посмотреть», «Прочитать», «Откликнуться», «Оплатить», «Посмеяться»),
 "details": важные данные списком через перевод строки: номера карт, счета, телефоны, суммы, адреса, даты, цены, промокоды; пустая строка, если нет,
 "link": ссылка, если она есть в тексте, иначе пустая строка.

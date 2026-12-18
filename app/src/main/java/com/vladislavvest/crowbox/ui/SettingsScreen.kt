@@ -125,6 +125,23 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
+                            var auto by remember { mutableStateOf(app.refiner.auto) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Сразу после сканирования", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "Карточки появляются мгновенно, а ИИ уточняет их следом в фоне." +
+                                            if (app.refiner.weakPhone) " На этом телефоне лучше выключить и запускать кнопкой на главной." else "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Switch(
+                                    checked = auto,
+                                    onCheckedChange = { auto = it; app.refiner.auto = it },
+                                    colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
                             GhostButton("Удалить модель (освободить место)", color = Pal.Muted) { app.models.cancelOrDelete() }
                         }
                         is ModelManager.State.Failed -> {

@@ -20,6 +20,10 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("useAi", true)
         set(v) = sp.edit { putBoolean("useAi", v) }
 
+    /** Запускать ИИ-уточнение сразу после сканирования. На слабых телефонах по умолчанию выключено. */
+    fun autoAi(defaultValue: Boolean): Boolean = sp.getBoolean("autoAi", defaultValue)
+    fun setAutoAi(v: Boolean) = sp.edit { putBoolean("autoAi", v) }
+
     var modelDownloadId: Long
         get() = sp.getLong("modelDownloadId", -1L)
         set(v) = sp.edit { putLong("modelDownloadId", v) }

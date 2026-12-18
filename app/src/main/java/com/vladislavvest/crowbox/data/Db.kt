@@ -67,6 +67,16 @@ interface CardDao {
     @Query("SELECT * FROM cards")
     suspend fun allOnce(): List<Card>
 
+    /** Карточки, сделанные по правилам, которые ИИ ещё может уточнить. */
+    @Query("SELECT * FROM cards WHERE source = 'rules' AND ocrText != '' ORDER BY takenAt DESC")
+    suspend fun pendingAi(): List<Card>
+
+    @Query("SELECT COUNT(*) FROM cards WHERE source = 'rules' AND ocrText != ''")
+    fun pendingAiCount(): Flow<Int>
+
+    @Query("SELECT * FROM cards WHERE id = :id")
+    suspend fun byIdOnce(id: Long): Card?
+
     @Query("SELECT * FROM cards WHERE category = :cat ORDER BY takenAt DESC")
     fun byCategory(cat: String): Flow<List<Card>>
 

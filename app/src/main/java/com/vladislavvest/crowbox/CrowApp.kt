@@ -1,6 +1,7 @@
 package com.vladislavvest.crowbox
 
 import android.app.Application
+import com.vladislavvest.crowbox.ai.AiRefiner
 import com.vladislavvest.crowbox.ai.ModelManager
 import com.vladislavvest.crowbox.data.AppDb
 import com.vladislavvest.crowbox.data.Cat
@@ -25,6 +26,7 @@ class CrowApp : Application() {
     val models by lazy { ModelManager(this, scope) }
     val scanner by lazy { Scanner(this) }
     val updater by lazy { Updater(this, scope) }
+    val refiner by lazy { AiRefiner(this) }
 
     /** Все категории (встроенные + свои), всегда свежие. */
     val categories: StateFlow<List<Cat>> by lazy {
