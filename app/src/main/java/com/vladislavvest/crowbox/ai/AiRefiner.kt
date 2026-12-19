@@ -32,9 +32,15 @@ class AiRefiner(private val app: CrowApp) {
     /** Слабый телефон и тяжёлая модель: ИИ сам после сканирования не запускаем, только по кнопке. */
     val weakPhone: Boolean get() = app.models.ramGb < 6.0 && app.models.kind == ModelManager.Kind.SMART
 
+    /** Меньше 6 ГБ памяти: ИИ только выбирает папку (быстро), остальное делают правила. */
+    val fastMode: Boolean get() = app.models.ramGb < 6.0
+
+    /** Быстрый режим с лёгкой моделью: запускается сам после проверки скринов (своя настройка, по умолчанию включено). */
+    private val fastLight: Boolean get() = fastMode && app.models.kind == ModelManager.Kind.LIGHT
+
     var auto: Boolean
-        get() = app.prefs.autoAi(!weakPhone)
-        set(v) = app.prefs.setAutoAi(v)
+        get() = if (fastLight) app.prefs.autoAiFast else app.prefs.autoAi(!weakPhone)
+        set(v) { if (fastLight) app.prefs.autoAiFast = v else app.prefs.setAutoAi(v) }
 
     val canRun: Boolean get() = app.prefs.useAi && app.models.isReady
 
@@ -80,7 +86,7 @@ class AiRefiner(private val app: CrowApp) {
                 coroutineContext.ensureActive()
                 _state.value = State(
                     running = true,
-                    step = "ИИ уточняет карточку ${i + 1} из ${queue.size}: ${card.title.take(30)}",
+                    step = (if (fastMode) "ИИ выбирает папку" else "ИИ уточняет карточку") + " ${i + 1} из ${queue.size}: ${card.title.take(30)}",
                     done = i, total = queue.size,
                 )
                 // Человек мог успеть поправить или удалить карточку — перечитываем
@@ -89,7 +95,9 @@ class AiRefiner(private val app: CrowApp) {
                 val cats = app.categories.value
                 // название и описание из карточки: они учитывали крупный шрифт скрина
                 val rules = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary)
-                val res = runCatching { llm.analyze(fresh.ocrText, rules, cats) }.getOrNull()
+                val res = runCatching {
+                    if (fastMode) llm.classify(fresh.ocrText, rules, cats) else llm.analyze(fresh.ocrText, rules, cats)
+                }.getOrNull()
                     ?: return@forEachIndexed
                 if (res.source != "ai") return@forEachIndexed
                 dao.update(
@@ -107,7 +115,7 @@ class AiRefiner(private val app: CrowApp) {
                 // Первая карточка прошла — значит памяти хватает, флаг «упало» больше не нужен
                 app.prefs.aiLoading = false
             }
-            _state.value = State(lastResult = "ИИ уточнил карточек: $improved")
+            _state.value = State(lastResult = (if (fastMode) "ИИ проверил папки у карточек: " else "ИИ уточнил карточек: ") + improved)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {

@@ -118,4 +118,12 @@ class Features015Test {
         assertEquals("MUSIC", a.category)
         assertEquals("Кукрыниксы - З.Л.О.", a.title)
     }
+
+    @Test fun parseShortAiAnswer() {
+        val p = com.vladislavvest.crowbox.ai.LlmAnalyzer.Companion::parseKey
+        assertEquals("MOVIES", p("MOVIES", cats))
+        assertEquals("MUSIC", p(" music.", cats))
+        assertEquals("BOOKS", p("Книги", cats))
+        assertNull(p("не знаю", cats))
+    }
 }

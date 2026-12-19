@@ -224,6 +224,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         Spacer(Modifier.height(10.dp))
                         Text(
                             if (model is ModelManager.State.Downloading) "ИИ скачивается… Пока разбираю по простым правилам."
+                            else if (app.refiner.fastMode) "ИИ ещё не скачан, поэтому папки выбираю по простым правилам. Скачай в меню ☰ лёгкий ИИ (350 МБ): он сам будет выбирать папки, быстро и без интернета."
                             else "ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в меню ☰.",
                             style = MaterialTheme.typography.bodySmall,
                         )

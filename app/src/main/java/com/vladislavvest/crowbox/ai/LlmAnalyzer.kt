@@ -38,6 +38,30 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
         return if (key == res.category) res else res.copy(category = key, action = fallback.action)
     }
 
+    /**
+     * Быстрый режим для слабых телефонов: ИИ отвечает одним словом — ключом папки.
+     * Название и описание остаются от правил. Ответ в несколько токенов вместо двухсот.
+     */
+    fun classify(ocrText: String, fallback: Analysis, cats: List<Cat>): Analysis {
+        val text = ocrText.take(600)
+        if (text.isBlank()) return fallback
+        // правила и так уверены (переписка, приложение, реквизиты) — ИИ не тратим
+        if (fallback.confidence >= 9) return fallback.copy(source = "ai")
+        val config = ConversationConfig(
+            systemInstruction = Contents.of(classifySystem(cats)),
+            samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 1),
+            maxOutputToken = 8,
+        )
+        val answer = engine.createConversation(config).use { conv ->
+            val msg = conv.sendMessage("Текст со скриншота:\n<<<\n$text\n>>>\nПапка:")
+            msg.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+        }
+        val ai = parseKey(answer, cats) ?: return fallback.copy(source = "ai")
+        val key = pickCategory(ai, fallback.category, fallback.confidence)
+        val action = cats.firstOrNull { it.key == key }?.action ?: fallback.action
+        return fallback.copy(category = key, action = action, source = "ai")
+    }
+
     override fun close() = engine.close()
 
     companion object {
@@ -91,6 +115,28 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
         private fun userPrompt(text: String) = "Текст со скриншота:\n<<<\n$text\n>>>\nJSON:"
 
         fun looksBroken(t: String) = RuleAnalyzer.looksBroken(t)
+
+        /** Ключ папки из короткого ответа ИИ: «MOVIES», «movies.», «Фильмы». */
+        fun parseKey(answer: String, cats: List<Cat>): String? {
+            val a = answer.trim().lowercase()
+            return cats.sortedByDescending { it.key.length }.firstOrNull { a.contains(it.key.lowercase()) }?.key
+                ?: cats.firstOrNull { a.contains(it.title.lowercase()) }?.key
+        }
+
+        private fun classifySystem(cats: List<Cat>): String {
+            val list = cats.joinToString("\n") { c ->
+                val hint = Category.entries.firstOrNull { it.name == c.key }?.let { HINTS[it] }
+                    ?: (c.title + if (c.words.isNotBlank()) ": " + c.words else "")
+                "${c.key} — $hint"
+            }
+            return """
+Ты раскладываешь скриншоты по папкам. Пойми СУТЬ скрина: о чём он и зачем его сохранили.
+Не обращай внимания на рекламу, кнопки и надписи приложения. Переписка без явной темы — OTHER.
+FUN — только явно смешное. Если сомневаешься — OTHER.
+Ответь ОДНИМ словом: ключом папки из списка, без пояснений.
+$list
+""".trimIndent()
+        }
 
         /**
          * Маленький ИИ любит кидать всё подряд в «Приколы».
