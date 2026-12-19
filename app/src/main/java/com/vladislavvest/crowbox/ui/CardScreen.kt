@@ -84,6 +84,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             if (c == null) return@Column
             if (editing) {
                 EditCard(c, onCancel = { editing = false }, onSave = { updated ->
+                    if (updated.category != c.category) CrowApp.instance.prefs.rememberCorrection(updated.title + ". " + updated.summary, updated.category)
                     scope.launch { dao.update(updated.copy(source = "manual")) }
                     editing = false
                 })
@@ -122,7 +123,10 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     if (changeCat && c != null) {
         ChangeCategoryDialog(c.category, onDismiss = { changeCat = false }) { key ->
             changeCat = false
-            if (key != c.category) scope.launch { dao.update(c.copy(category = key, source = "manual")) }
+            if (key != c.category) {
+                CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
+                scope.launch { dao.update(c.copy(category = key, source = "manual")) }
+            }
         }
     }
     if (fullImage && c != null && c.imageUri.isNotBlank()) {

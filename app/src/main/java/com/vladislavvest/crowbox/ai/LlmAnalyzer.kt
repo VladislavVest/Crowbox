@@ -19,11 +19,20 @@ import java.io.File
 /** Разбор скриншота маленькой языковой моделью прямо на телефоне. */
 class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseable {
 
+    /** Исправления хозяина («название → папка»): ИИ видит их как примеры. */
+    var examples: List<Pair<String, String>> = emptyList()
+
+    private fun examplesBlock(cats: List<Cat>): String {
+        val ok = examples.filter { (_, k) -> cats.any { it.key == k } }
+        if (ok.isEmpty()) return ""
+        return "\nТак раскладывает хозяин телефона, следуй этому:\n" + ok.joinToString("\n") { (t, k) -> "«$t» → $k" }
+    }
+
     fun analyze(ocrText: String, fallback: Analysis, cats: List<Cat>): Analysis {
-        val text = ocrText.take(1200)
+        val text = RuleAnalyzer.cleanForAi(ocrText).take(1200)
         if (text.isBlank()) return fallback
         val config = ConversationConfig(
-            systemInstruction = Contents.of(system(cats)),
+            systemInstruction = Contents.of(system(cats) + examplesBlock(cats)),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1, seed = 1),
             maxOutputToken = 220,
         )
@@ -43,12 +52,12 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
      * Название и описание остаются от правил. Ответ в несколько токенов вместо двухсот.
      */
     fun classify(ocrText: String, fallback: Analysis, cats: List<Cat>): Analysis {
-        val text = ocrText.take(600)
+        val text = RuleAnalyzer.cleanForAi(ocrText).take(600)
         if (text.isBlank()) return fallback
         // правила и так уверены (переписка, приложение, реквизиты) — ИИ не тратим
         if (fallback.confidence >= 9) return fallback.copy(source = "ai")
         val config = ConversationConfig(
-            systemInstruction = Contents.of(classifySystem(cats)),
+            systemInstruction = Contents.of(classifySystem(cats) + examplesBlock(cats)),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 1),
             maxOutputToken = 8,
         )
@@ -132,7 +141,10 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             return """
 Ты раскладываешь скриншоты по папкам. Пойми СУТЬ скрина: о чём он и зачем его сохранили.
 Не обращай внимания на рекламу, кнопки и надписи приложения. Переписка без явной темы — OTHER.
-FUN — только явно смешное. Если сомневаешься — OTHER.
+FUN — только явно смешное. IDEAS — только идеи для дома, подарков, творчества, а не рассказы и переписки.
+Если сомневаешься — OTHER.
+Примеры: «Дюна, 2024, фантастика, 16+» → MOVIES; «Кино - Группа крови 4:46» → MUSIC;
+«Вакансия: дизайнер, опыт от 1 года» → WORK; «Привет, как дела? 21:01» → OTHER.
 Ответь ОДНИМ словом: ключом папки из списка, без пояснений.
 $list
 """.trimIndent()

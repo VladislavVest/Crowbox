@@ -86,11 +86,25 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         fun pickHeadlines(lines: List<String>, heights: List<Int>): List<String> {
             if (lines.size != heights.size || lines.isEmpty()) return emptyList()
             val median = heights.sorted()[heights.size / 2].coerceAtLeast(1)
-            return lines.indices
-                .filter { heights[it] >= median * 1.3 && lines[it].count(Char::isLetter) >= 3 && !isGarbage(lines[it]) }
-                .sortedByDescending { heights[it] }
+            fun big(i: Int) = heights[i] >= median * 1.3 && lines[i].count(Char::isLetter) >= 2 && !isGarbage(lines[i])
+            // Крупный заголовок в две строки («ПОСТУПЬ / ХАОСА», «Волшебный / лес») склеиваем
+            val merged = ArrayList<Pair<String, Int>>()
+            var i = 0
+            while (i < lines.size) {
+                if (!big(i)) { i++; continue }
+                var text = lines[i].trim()
+                var h = heights[i]
+                var j = i + 1
+                while (j < lines.size && big(j) && kotlin.math.abs(heights[j] - h) <= h * 0.3 && j - i < 3) {
+                    text += " " + lines[j].trim(); h = maxOf(h, heights[j]); j++
+                }
+                merged += text to h
+                i = j
+            }
+            return merged.filter { it.first.count(Char::isLetter) >= 3 }
+                .sortedByDescending { it.second }
                 .take(4)
-                .map { lines[it].trim() }
+                .map { it.first }
         }
 
         private val vowels = "аеёиоуыэюяaeiouy"
