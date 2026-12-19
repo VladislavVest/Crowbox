@@ -100,6 +100,20 @@ class CorpusTest {
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
+    @Test fun round19dec() {
+        val vac = RuleAnalyzer.analyze("Team Force\nВакансия в архиве\nРазметчик данных\nУдалённая работа, частичная занятость\nТребования: внимательность\nОбязанности: разметка текстов, разговор с командой сериала", cats, headlines = listOf("Вакансия в архиве"))
+        assertTrue(vac.category, vac.category == "WORK")
+        val story = RuleAnalyzer.analyze("\"Однажды, прихожу домой, а там\nзавален стол подарками друзей\nи все поют. Оказалось, мой день рождения перепутали\nс днём рождения соседа", cats)
+        assertTrue(story.category, story.category != "IDEAS")
+        val chat = RuleAnalyzer.analyze("Я хочу с животными уехать\nЗабери меня\nТы где?\nЯ у мамы\nХорошо", cats)
+        assertTrue(chat.category, chat.category != "IDEAS")
+        val heads = com.vladislavvest.crowbox.scan.Ocr.pickHeadlines(
+            listOf("19K Chaos Walking", "ПОСТУПЬ", "ХАОСА", "2021, фантастика", "Смотреть"), listOf(30, 90, 88, 30, 30))
+        assertTrue(heads.toString(), heads.first() == "ПОСТУПЬ ХАОСА")
+        val add = RuleAnalyzer.analyze("Добавить\nМедиа, ссылки и файлы 936\nУведомления\nВключены", cats)
+        assertTrue(add.title, add.title != "Добавить")
+    }
+
     @Test fun headlineWinsOverUi() {
         val a = RuleAnalyzer.analyze("= ЕИНОПОИСК войти\n19K The Jester 2\nДжестер 2\n2025, ужасы\n18+\nСмотреть фильм", cats, headlines = listOf("ДЖЕСТЕР 2"))
         assertTrue(a.category, a.category == "MOVIES")

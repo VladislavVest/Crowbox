@@ -54,7 +54,8 @@ object RuleAnalyzer {
     /** [headlines] — самые крупные строки скрина (из распознавания), лучшие кандидаты в название. */
     fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList()): Analysis {
         // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
-        val lower = text.lines().filterNot { isAdLine(it) || isUiLine(it) }.joinToString("\n").lowercase()
+        // крупные строки (заголовок) считаем дважды: суть скрина обычно там
+        val lower = (text.lines() + headlines).filterNot { isAdLine(it) || isUiLine(it) }.joinToString("\n").lowercase()
         val scores = HashMap<String, Int>()
         Markers.byCategory.forEach { (cat, set) -> scores[cat.name] = Markers.score(lower, set) }
         fun add(c: Category, n: Int) { scores[c.name] = (scores[c.name] ?: 0) + n }
@@ -180,6 +181,12 @@ object RuleAnalyzer {
         )
     }
 
+    /** Текст для ИИ: без рекламы, кнопок и мусора — модели меньше читать и меньше путаться. */
+    fun cleanForAi(text: String): String = text.lines()
+        .map(::tidy)
+        .filter { l -> l.count(Char::isLetterOrDigit) >= 2 && !isAdLine(l) && !isUiLine(l) && uiPhrases.none { l.lowercase() == it } }
+        .joinToString("\n")
+
     /** Переписка: баннеры мессенджеров, «в сети», много строк со временем сообщений. */
     fun isChat(text: String): Boolean {
         val lower = text.lowercase()
@@ -224,6 +231,7 @@ object RuleAnalyzer {
         "все видео", "главная", "настройки", "уведомлен", "сегодня в", "вчера в", "написать сообщение",
         "сообщени", "ответить", "переслать", "подписаться", "поделиться", "скачать", "установить", "обратная связь",
         "смотреть все", "показать все", "ещё", "еще", "назад", "далее", "отмена", "готово", "поиск",
+        "добавить", "медиа, ссылки", "ссылки и файлы", "файлы", "избранное", "изменить", "редактировать",
     )
 
     /** Подходит ли строка в название карточки. */

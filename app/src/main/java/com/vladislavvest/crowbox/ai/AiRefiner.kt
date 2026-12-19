@@ -82,6 +82,7 @@ class AiRefiner(private val app: CrowApp) {
         try {
             app.prefs.aiLoading = true
             llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
+            llm.examples = app.prefs.corrections
             queue.forEachIndexed { i, card ->
                 coroutineContext.ensureActive()
                 _state.value = State(

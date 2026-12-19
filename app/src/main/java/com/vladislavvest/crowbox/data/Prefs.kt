@@ -24,6 +24,21 @@ class Prefs(ctx: Context) {
     fun autoAi(defaultValue: Boolean): Boolean = sp.getBoolean("autoAi", defaultValue)
     fun setAutoAi(v: Boolean) = sp.edit { putBoolean("autoAi", v) }
 
+    /**
+     * Исправления хозяина: «название → папка», последние 8. ИИ получает их как примеры,
+     * так ворон учится раскладывать по-твоему.
+     */
+    var corrections: List<Pair<String, String>>
+        get() = sp.getString("corrections", "").orEmpty().lines().filter { '\t' in it }
+            .map { it.substringBefore('\t') to it.substringAfter('\t') }
+        set(v) = sp.edit { putString("corrections", v.takeLast(8).joinToString("\n") { "${it.first.replace('\n', ' ').replace('\t', ' ')}\t${it.second}" }) }
+
+    fun rememberCorrection(text: String, key: String) {
+        val t = text.trim().take(80)
+        if (t.isBlank()) return
+        corrections = corrections.filterNot { it.first == t } + (t to key)
+    }
+
     /** Быстрый ИИ (только папка) на слабом телефоне: сам после проверки скринов. */
     var autoAiFast: Boolean
         get() = sp.getBoolean("autoAiFast", true)

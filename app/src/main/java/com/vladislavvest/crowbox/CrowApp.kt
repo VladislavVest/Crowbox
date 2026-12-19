@@ -65,7 +65,7 @@ class CrowApp : Application() {
      */
     private fun fixFunCards() {
         val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
-        if (sp.getBoolean("fix7", false)) return
+        if (sp.getBoolean("fix8", false)) return
         scope.launch {
             runCatching {
                 val dao = db.cards()
@@ -91,7 +91,7 @@ class CrowApp : Application() {
                         )
                     }
                 }
-                sp.edit().putBoolean("fix7", true).apply()
+                sp.edit().putBoolean("fix8", true).apply()
             }
         }
     }
