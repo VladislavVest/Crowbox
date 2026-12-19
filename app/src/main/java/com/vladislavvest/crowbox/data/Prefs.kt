@@ -24,6 +24,11 @@ class Prefs(ctx: Context) {
     fun autoAi(defaultValue: Boolean): Boolean = sp.getBoolean("autoAi", defaultValue)
     fun setAutoAi(v: Boolean) = sp.edit { putBoolean("autoAi", v) }
 
+    /** Быстрый ИИ (только папка) на слабом телефоне: сам после проверки скринов. */
+    var autoAiFast: Boolean
+        get() = sp.getBoolean("autoAiFast", true)
+        set(v) = sp.edit { putBoolean("autoAiFast", v) }
+
     var modelDownloadId: Long
         get() = sp.getLong("modelDownloadId", -1L)
         set(v) = sp.edit { putLong("modelDownloadId", v) }
