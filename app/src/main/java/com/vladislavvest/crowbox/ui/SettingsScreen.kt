@@ -116,7 +116,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 onClick = {
                                     Sfx.pop(); kind = k; app.models.kind = k
                                     app.prefs.aiCrashed = false
-                                    if (k == ModelManager.Kind.LIGHT) { app.prefs.useAi = true; useAi = true }
+                                    if (k != ModelManager.Kind.SMART) { app.prefs.useAi = true; useAi = true }
                                 },
                                 colors = RadioButtonDefaults.colors(selectedColor = Pal.Orange, unselectedColor = Pal.Muted),
                             )
@@ -127,6 +127,12 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Text(k.about, style = MaterialTheme.typography.bodySmall)
+                                if (k != ModelManager.Kind.LIGHT && app.models.ramGb < k.needRamGb) {
+                                    Text(
+                                        "⚠️ На этом телефоне памяти впритык (%.1f ГБ). Может не поместиться: если ИИ упадёт, ворон сам его выключит, и можно вернуться к лёгкому".format(app.models.ramGb),
+                                        style = MaterialTheme.typography.bodySmall, color = Pal.Red,
+                                    )
+                                }
                             }
                         }
                     }
