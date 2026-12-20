@@ -120,6 +120,70 @@ class AiRefiner(private val app: CrowApp) {
         }
     }
 
+    /** Надписи до «Поправить надписи»: карточка → (название, описание). Чтобы вернуть как было. */
+    private val previous = java.util.concurrent.ConcurrentHashMap<Long, Pair<String, String>>()
+    fun canUndoRewrite(id: Long) = previous.containsKey(id)
+
+    /**
+     * «✨ Поправить надписи»: ИИ переписывает название и описание (папку не трогает).
+     * Одна карточка ([onlyId]) или вся папка ([category]); в папке пропускаем поправленные руками.
+     */
+    fun rewrite(onlyId: Long? = null, category: String? = null) {
+        if (!app.models.isReady) return
+        if (job?.isActive == true) return
+        job = app.scope.launch(Dispatchers.Default) {
+            val dao = app.db.cards()
+            val queue = if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId))
+            else dao.allOnce().filter { it.category == category && it.source != "manual" }
+            val cards = queue.filter { it.ocrText.isNotBlank() && !app.isLocked(it.category) }
+            if (cards.isEmpty()) {
+                _state.value = State(lastResult = "Тут нечего переписывать: нет текста со скрина")
+                return@launch
+            }
+            _state.value = State(running = true, step = "Просыпается ИИ (до минуты)…", total = cards.size)
+            var llm: LlmAnalyzer? = null
+            var changed = 0
+            try {
+                app.prefs.aiLoading = true
+                llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
+                llm.examples = app.prefs.corrections
+                cards.forEachIndexed { i, card ->
+                    coroutineContext.ensureActive()
+                    _state.value = State(running = true, step = "ИИ переписывает надписи ${i + 1} из ${cards.size}: ${card.title.take(30)}", done = i, total = cards.size)
+                    val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
+                    val cats = app.categories.value
+                    val rules = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary, category = fresh.category)
+                    val res = runCatching { llm.analyze(fresh.ocrText, rules, cats) }.getOrNull() ?: return@forEachIndexed
+                    app.prefs.aiLoading = false
+                    if (res.source != "ai" || res.title.isBlank()) return@forEachIndexed
+                    if (res.title == fresh.title && res.summary == fresh.summary) return@forEachIndexed
+                    previous.putIfAbsent(fresh.id, fresh.title to fresh.summary)
+                    dao.update(fresh.copy(title = res.title.take(90), summary = res.summary, source = if (fresh.source == "rules") "ai" else fresh.source))
+                    changed++
+                }
+                _state.value = State(lastResult = if (changed == 0) "ИИ не нашёл, что улучшить в надписях" else "ИИ переписал надписи: $changed. Если стало хуже, в карточке есть «Вернуть как было»")
+                if (changed > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _state.value = State(lastResult = "ИИ не смог запуститься: ${e.message ?: "не хватило памяти"}")
+            } finally {
+                app.prefs.aiLoading = false
+                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { runCatching { llm?.close() } }
+            }
+        }
+    }
+
+    /** Вернуть надписи, которые были до «Поправить надписи». */
+    fun undoRewrite(id: Long) {
+        val old = previous.remove(id) ?: return
+        app.scope.launch {
+            val dao = app.db.cards()
+            val c = dao.byIdOnce(id) ?: return@launch
+            dao.update(c.copy(title = old.first, summary = old.second))
+        }
+    }
+
     fun stop() {
         job?.cancel()
         _state.value = State(lastResult = "Остановлено. Можно продолжить в любой момент")

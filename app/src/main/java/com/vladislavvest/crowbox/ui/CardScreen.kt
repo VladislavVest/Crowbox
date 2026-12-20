@@ -306,12 +306,16 @@ private fun ViewCard(
         )
         val app = CrowApp.instance
         val ai by app.refiner.state.collectAsState()
-        if (c.source == "rules" && c.ocrText.isNotBlank() && app.models.isReady) {
+        if (c.ocrText.isNotBlank() && app.models.isReady) {
             Spacer(Modifier.height(10.dp))
             if (ai.running) {
                 Text("🧠 " + ai.step, style = MaterialTheme.typography.bodySmall)
             } else {
-                GhostButton("🧠  Уточнить эту карточку ИИ", Modifier.fillMaxWidth()) { app.refiner.start(onlyId = c.id) }
+                GhostButton("✨  Поправить надписи (ИИ, около минуты)", Modifier.fillMaxWidth()) { app.refiner.rewrite(onlyId = c.id) }
+                if (app.refiner.canUndoRewrite(c.id)) {
+                    Spacer(Modifier.height(8.dp))
+                    GhostButton("↩  Вернуть надписи как было", Modifier.fillMaxWidth(), color = Pal.Muted) { app.refiner.undoRewrite(c.id) }
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
