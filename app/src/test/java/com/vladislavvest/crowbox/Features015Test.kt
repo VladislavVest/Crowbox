@@ -44,7 +44,7 @@ class Features015Test {
     @Test fun reminderText() {
         assertNull(Reminder.text(listOf(Triple("🎬", "Фильмы", 0))))
         assertEquals(
-            "🎬 Фильмы: в планах 3. Загляни в Crowbox 🐦‍⬛",
+            "🎬 Фильмы: в планах 3. Загляни в Crowbox",
             Reminder.text(listOf(Triple("📚", "Книги", 1), Triple("🎬", "Фильмы", 3))),
         )
     }

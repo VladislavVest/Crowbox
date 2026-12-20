@@ -34,7 +34,7 @@ private class HelpPage(val emoji: String, val title: String, val text: String)
 
 private val pages = listOf(
     HelpPage(
-        "🐦‍⬛", "Привет! Я ворон Crowbox",
+        "crow", "Привет! Я ворон Crowbox",
         "Я нахожу твои новые скриншоты, читаю на них текст и раскладываю по папкам: фильмы, книги, музыка, покупки, реквизиты и другие.\n\n" +
             "Всё происходит прямо на телефоне. Скрины никуда не отправляются.",
     ),
@@ -71,7 +71,7 @@ private val pages = listOf(
             "• 📊 Итоги месяца: сколько наскринил и сколько сделал\n" +
             "• 🪺 Гнездо ворона: за карточки и сделанные дела ворон собирает блестяшки и сокровища\n" +
             "• 🧹 Уборка: ворон найдёт повторы и старое и спросит, можно ли убрать\n" +
-            "• 🐦‍⬛ Нажми на ворона: он каркнет и сделает круг. Какого ворона показывать (чёрный, серый, белый, новогодний) и снег выбираются в меню\n" +
+            "• Нажми на ворона: он каркнет и сделает круг. Какого ворона показывать (чёрный, серый, белый, новогодний) и снег выбираются в меню\n" +
             "• Зажми папку пальцем: переименовать, поменять порядок или убрать\n" +
             "• 🔒 Секретная папка: открой папку и нажми замочек вверху. С главного экрана она будет открываться только по паролю, каждый раз",
     ),
@@ -92,7 +92,7 @@ fun HelpScreen(onDone: () -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(p.emoji, fontSize = 72.sp)
+                    if (p.emoji == "crow") CrowPicture(androidx.compose.ui.Modifier.size(120.dp)) else Text(p.emoji, fontSize = 72.sp)
                     Spacer(Modifier.height(16.dp))
                     Text(p.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
