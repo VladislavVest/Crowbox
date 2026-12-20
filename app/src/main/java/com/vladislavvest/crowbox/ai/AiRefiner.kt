@@ -70,7 +70,7 @@ class AiRefiner(private val app: CrowApp) {
         if (job?.isActive == true) return
         job = app.scope.launch(Dispatchers.Default) {
             val dao = app.db.cards()
-            val cards = dao.allOnce().filter { it.source != "manual" && it.ocrText.isNotBlank() && (category == null || it.category == category) }
+            val cards = dao.allOnce().filter { it.source != "manual" && it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category) }
             if (cards.isEmpty()) {
                 _state.value = State(lastResult = "Перепроверять нечего: здесь только карточки, которые ты поправил сам")
                 return@launch
@@ -125,8 +125,10 @@ class AiRefiner(private val app: CrowApp) {
         _state.value = State(lastResult = "Остановлено. Можно продолжить в любой момент")
     }
 
-    private suspend fun run(queue: List<Card>, force: Boolean) {
+    private suspend fun run(all: List<Card>, force: Boolean) {
         val dao = app.db.cards()
+        // секретные папки ворон не трогает
+        val queue = all.filter { !app.isLocked(it.category) }
         if (queue.isEmpty()) {
             _state.value = State()
             return

@@ -98,6 +98,28 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("askedNotifications", false)
         set(v) = sp.edit { putBoolean("askedNotifications", v) }
 
+    /** Блестяшки в гнезде ворона. */
+    var shinies: Int
+        get() = sp.getInt("shinies", 0)
+        set(v) = sp.edit { putInt("shinies", v) }
+
+    var nestSeeded: Boolean
+        get() = sp.getBoolean("nestSeeded", false)
+        set(v) = sp.edit { putBoolean("nestSeeded", v) }
+
+    /** Секретные папки: отпечаток пароля, соль и список папок. */
+    var pinHash: String
+        get() = sp.getString("pinHash", "") ?: ""
+        set(v) = sp.edit { putString("pinHash", v) }
+
+    var pinSalt: String
+        get() = sp.getString("pinSalt", "") ?: ""
+        set(v) = sp.edit { putString("pinSalt", v) }
+
+    var lockedCats: Set<String>
+        get() = sp.getStringSet("lockedCats", emptySet()) ?: emptySet()
+        set(v) = sp.edit { putStringSet("lockedCats", v) }
+
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""
         set(v) = sp.edit { putString("skippedUpdate", v) }

@@ -250,6 +250,7 @@ class Scanner(private val app: CrowApp) {
             fresh = 2,
         )
         val id = app.db.cards().insert(card)
+        app.addShinies(com.vladislavvest.crowbox.data.Nest.PER_CARD)
         known += card.copy(id = id)
         addedByCat[result.category] = (addedByCat[result.category] ?: 0) + 1
         return true

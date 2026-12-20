@@ -54,7 +54,7 @@ object Reminder {
             ) return Result.success()
             val cats = app.db.cards().categoriesOnce()
             val counts = app.db.cards().countsOnce()
-            val rows = counts.mapNotNull { c ->
+            val rows = counts.filter { it.category !in app.prefs.lockedCats }.mapNotNull { c ->
                 val cat = cats.firstOrNull { it.key == c.category } ?: return@mapNotNull null
                 Triple(cat.emoji, cat.title, c.todo)
             }

@@ -89,6 +89,17 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
         }
     }
 
+    var lockAsk by remember { mutableStateOf<String?>(null) }
+    val lockedSet by app.lockedCats.collectAsState()
+    val isLocked = cat.key in lockedSet
+    lockAsk?.let { mode ->
+        PinDialog(mode, onDismiss = { lockAsk = null }) {
+            lockAsk = null
+            app.setLocked(cat.key, !isLocked)
+            android.widget.Toast.makeText(ctx, if (isLocked) "🔓 Папка больше не секретная" else "🔒 Папка теперь под паролем", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    SecretGate(cat.key, onBack) {
     ForestBackground(dim = 0.7f) {
         Column(Modifier.fillMaxSize()) {
             if (selected.isNotEmpty()) {
@@ -108,6 +119,10 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                 }
             } else {
                 TopBar("${cat.emoji} ${cat.title}", onBack) {
+                    Chip(if (isLocked) "🔒" else "🔓", if (isLocked) Pal.Gold else Pal.Muted) {
+                        lockAsk = if (app.prefs.pinHash.isBlank()) "set" else "check"
+                    }
+                    Spacer(Modifier.width(8.dp))
                     Chip("🔄", Pal.Amber) {
                         CrowApp.instance.refiner.recheck(cat.key)
                         android.widget.Toast.makeText(ctx, "🐦‍⬛ Ворон перепроверяет папку…", android.widget.Toast.LENGTH_SHORT).show()
@@ -143,7 +158,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                             onClick = { if (selected.isNotEmpty()) toggle(card.id) else openCard(card.id) },
                             onLongClick = { toggle(card.id) },
                             selected = card.id in selected,
-                            onToggle = { if (!card.done) Sfx.ding(); scope.launch { dao.update(card.copy(done = !card.done)) } },
+                            onToggle = { if (!card.done) Sfx.ding(); CrowApp.instance.addShinies(if (card.done) -com.vladislavvest.crowbox.data.Nest.PER_DONE else com.vladislavvest.crowbox.data.Nest.PER_DONE); scope.launch { dao.update(card.copy(done = !card.done)) } },
                             onDelete = { deleteCard(card) },
                         )
                     }
@@ -163,6 +178,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
             )
         }
     }
+    }
 
     if (selected.isNotEmpty()) androidx.activity.compose.BackHandler { selected = emptySet() }
     if (moveSelected) {
@@ -173,6 +189,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
             scope.launch {
                 cards.filter { it.id in ids }.forEach { c ->
                     CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
+                    CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
                     dao.update(c.copy(category = key, source = "manual"))
                 }
             }

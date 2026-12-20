@@ -73,6 +73,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(id) { dao.cardOpened(id) }
 
     val c = card
+    SecretGate(c?.category, onBack) {
     ForestBackground(dim = 0.78f) {
         Column(Modifier.fillMaxSize()) {
             val cc = CrowApp.instance.catOf(c?.category)
@@ -85,7 +86,10 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             if (c == null) return@Column
             if (editing) {
                 EditCard(c, onCancel = { editing = false }, onSave = { updated ->
-                    if (updated.category != c.category) CrowApp.instance.prefs.rememberCorrection(updated.title + ". " + updated.summary, updated.category)
+                    if (updated.category != c.category) {
+                        CrowApp.instance.prefs.rememberCorrection(updated.title + ". " + updated.summary, updated.category)
+                        CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
+                    }
                     scope.launch { dao.update(updated.copy(source = "manual")) }
                     editing = false
                 })
@@ -96,7 +100,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                     onChangeCategory = { changeCat = true },
                     onRemind = { remindAsk = true },
                     onFind = { url -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
-                    onToggleDone = { if (!c.done) Sfx.ding(); scope.launch { dao.update(c.copy(done = !c.done)) } },
+                    onToggleDone = { if (!c.done) Sfx.ding(); CrowApp.instance.addShinies(if (c.done) -com.vladislavvest.crowbox.data.Nest.PER_DONE else com.vladislavvest.crowbox.data.Nest.PER_DONE); scope.launch { dao.update(c.copy(done = !c.done)) } },
                     onShare = { withImage -> Share.send(ctx, c, withImage) },
                     onOpenLink = {
                         val url = if (c.link.startsWith("http")) c.link else "https://${c.link}"
@@ -105,6 +109,8 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                 )
             }
         }
+    }
+
     }
 
     // Удаление самого скрина с телефона: в корзину галереи (Android 11+) через системное подтверждение
@@ -178,6 +184,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             changeCat = false
             if (key != c.category) {
                 CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
+                CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
                 android.widget.Toast.makeText(ctx, "🐦‍⬛ Спасибо! Ворон запомнил, куда класть такие скрины", android.widget.Toast.LENGTH_SHORT).show()
                 scope.launch { dao.update(c.copy(category = key, source = "manual")) }
             }
@@ -264,6 +271,7 @@ private fun ViewCard(
             Spacer(Modifier.height(12.dp))
             Text(if (c.imageUri.isBlank()) "Добавлено $date" else "Скрин от $date", style = MaterialTheme.typography.bodySmall)
         }
+        SmartActions(c)
         Spacer(Modifier.height(14.dp))
         GlowButton(if (c.done) "Вернуть в планы" else "✓  " + doneLabel(c.category), onClick = onToggleDone)
         var findQuery by remember(c.id) { mutableStateOf<String?>(null) }

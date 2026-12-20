@@ -42,6 +42,42 @@ class CrowApp : Application() {
     /** Меняется, когда ставят или снимают напоминание — чтобы экран карточки обновился. */
     val reminderTick = MutableStateFlow(0)
 
+    /** Секретные папки открыты паролем (до ухода из приложения). */
+    val secretOpen = MutableStateFlow(false)
+    val lockedCats = MutableStateFlow(emptySet<String>())
+
+    fun isLocked(category: String?) = category != null && category in lockedCats.value
+    fun hidden(category: String?) = isLocked(category) && !secretOpen.value
+
+    fun setPin(pin: String) {
+        val salt = java.util.UUID.randomUUID().toString()
+        prefs.pinSalt = salt
+        prefs.pinHash = com.vladislavvest.crowbox.data.Secret.hash(pin, salt)
+    }
+
+    fun checkPin(pin: String) = prefs.pinHash.isNotBlank() && com.vladislavvest.crowbox.data.Secret.hash(pin, prefs.pinSalt) == prefs.pinHash
+
+    fun setLocked(key: String, locked: Boolean) {
+        prefs.lockedCats = if (locked) prefs.lockedCats + key else prefs.lockedCats - key
+        lockedCats.value = prefs.lockedCats
+    }
+
+    /** Забыли пароль: карточки секретных папок удаляются, пароль сбрасывается. */
+    suspend fun forgetPin() {
+        val dao = db.cards()
+        dao.allOnce().filter { it.category in lockedCats.value }.forEach { dao.delete(it) }
+        prefs.lockedCats = emptySet(); lockedCats.value = emptySet()
+        prefs.pinHash = ""; prefs.pinSalt = ""
+        secretOpen.value = false
+    }
+
+    /** Блестяшки в гнездо. */
+    val shinies = MutableStateFlow(0)
+    fun addShinies(n: Int) {
+        prefs.shinies = (prefs.shinies + n).coerceAtLeast(0)
+        shinies.value = prefs.shinies
+    }
+
     /** Автопроверку скринов при открытии делаем один раз за запуск. */
     var autoScanDone = false
 
@@ -50,6 +86,9 @@ class CrowApp : Application() {
         instance = this
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)
+        lockedCats.value = prefs.lockedCats
+        shinies.value = prefs.shinies
+        seedNest()
         cleanOldGarbage()
         fixFunCards()
         com.vladislavvest.crowbox.notify.Reminder.schedule(this)
@@ -95,6 +134,18 @@ class CrowApp : Application() {
                     }
                 }
                 sp.edit().putBoolean("fix8", true).apply()
+            }
+        }
+    }
+
+    /** Один раз: начислить блестяшки за то, что уже разобрано до появления гнезда. */
+    private fun seedNest() {
+        if (prefs.nestSeeded) return
+        scope.launch {
+            runCatching {
+                val all = db.cards().allOnce()
+                addShinies(all.size * com.vladislavvest.crowbox.data.Nest.PER_CARD + all.count { it.done } * com.vladislavvest.crowbox.data.Nest.PER_DONE)
+                prefs.nestSeeded = true
             }
         }
     }
