@@ -20,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -211,7 +213,7 @@ fun RenameCategoryDialog(cat: Cat, onDismiss: () -> Unit) {
     )
 }
 
-/** Порядок папок: тянешь за ☰ пальцем, на каждом шаге тихий «клик». */
+/** Порядок папок: тянешь за ☰ пальцем, соседние папки плавно уступают место, на каждом шаге тихий «клик». */
 @Composable
 fun ReorderFoldersDialog(onDismiss: () -> Unit) {
     val app = CrowApp.instance
@@ -219,46 +221,53 @@ fun ReorderFoldersDialog(onDismiss: () -> Unit) {
     var list by remember { mutableStateOf(initial) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableStateOf(0f) }
-    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 50.dp.toPx() }
+    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.toPx() }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
         title = { Text("Порядок папок", style = MaterialTheme.typography.titleMedium) },
         text = {
-            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
+            androidx.compose.foundation.layout.Column {
                 Text("Тяни за ☰ вверх или вниз", style = MaterialTheme.typography.bodySmall)
                 androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
-                list.forEach { c ->
-                    val isDrag = dragging == c.key
-                    androidx.compose.foundation.layout.Row(
-                        Modifier.fillMaxWidth().height(50.dp)
-                            .zIndex(if (isDrag) 1f else 0f)
-                            .graphicsLayer { translationY = if (isDrag) offset else 0f; scaleX = if (isDrag) 1.03f else 1f; scaleY = scaleX }
-                            .background(if (isDrag) Pal.Dusk else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        Text("${c.emoji}  ${c.title}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
-                        Text(
-                            "☰", style = MaterialTheme.typography.titleLarge, color = Pal.Amber,
-                            modifier = Modifier.padding(horizontal = 12.dp).pointerInput(c.key) {
-                                detectDragGestures(
-                                    onDragStart = { dragging = c.key; offset = 0f; Sfx.click() },
-                                    onDragEnd = { dragging = null; offset = 0f },
-                                    onDragCancel = { dragging = null; offset = 0f },
-                                ) { change, amount ->
-                                    change.consume()
-                                    offset += amount.y
-                                    val i = list.indexOfFirst { it.key == c.key }
-                                    if (offset > rowPx / 2 && i < list.size - 1) {
-                                        list = list.toMutableList().also { it.add(i + 1, it.removeAt(i)) }
-                                        offset -= rowPx; Sfx.click()
-                                    } else if (offset < -rowPx / 2 && i > 0) {
-                                        list = list.toMutableList().also { it.add(i - 1, it.removeAt(i)) }
-                                        offset += rowPx; Sfx.click()
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                    items(list, key = { it.key }) { c ->
+                        val isDrag = dragging == c.key
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth().height(52.dp)
+                                .then(if (isDrag) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                                .zIndex(if (isDrag) 1f else 0f)
+                                .graphicsLayer { translationY = if (isDrag) offset else 0f; scaleX = if (isDrag) 1.03f else 1f; scaleY = scaleX }
+                                .background(if (isDrag) Pal.Dusk else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "${c.emoji}  ${c.title}", style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                            )
+                            Text(
+                                "☰", style = MaterialTheme.typography.titleLarge, color = Pal.Amber,
+                                modifier = Modifier.padding(horizontal = 8.dp).pointerInput(c.key) {
+                                    detectDragGestures(
+                                        onDragStart = { dragging = c.key; offset = 0f; Sfx.click() },
+                                        onDragEnd = { dragging = null; offset = 0f },
+                                        onDragCancel = { dragging = null; offset = 0f },
+                                    ) { change, amount ->
+                                        change.consume()
+                                        offset += amount.y
+                                        val i = list.indexOfFirst { it.key == c.key }
+                                        if (offset > rowPx * 0.6f && i < list.size - 1) {
+                                            list = list.toMutableList().also { it.add(i + 1, it.removeAt(i)) }
+                                            offset -= rowPx; Sfx.click()
+                                        } else if (offset < -rowPx * 0.6f && i > 0) {
+                                            list = list.toMutableList().also { it.add(i - 1, it.removeAt(i)) }
+                                            offset += rowPx; Sfx.click()
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                }.padding(8.dp),
+                            )
+                        }
                     }
                 }
             }
