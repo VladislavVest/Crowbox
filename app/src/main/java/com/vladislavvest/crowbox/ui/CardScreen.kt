@@ -162,17 +162,18 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = {
+                // кнопки столбиком на всю ширину, чтобы длинные надписи не наезжали друг на друга
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GhostButton("Только карточку", Modifier.fillMaxWidth(), color = Pal.Red) {
                         askDelete = false
                         scope.launch { dao.delete(c); onBack() }
-                    }) { Text("Только карточку", color = Pal.Red) }
-                    if (canTrash) {
-                        TextButton(onClick = { askDelete = false; trashScreenshot(c) }) { Text("И скрин с телефона", color = Pal.Red) }
                     }
+                    if (canTrash) {
+                        GhostButton("И скрин с телефона", Modifier.fillMaxWidth(), color = Pal.Red) { askDelete = false; trashScreenshot(c) }
+                    }
+                    GhostButton("Отмена", Modifier.fillMaxWidth(), color = Pal.Soft) { askDelete = false }
                 }
             },
-            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Отмена", color = Pal.Soft) } },
             containerColor = Pal.Deep,
         )
     }
