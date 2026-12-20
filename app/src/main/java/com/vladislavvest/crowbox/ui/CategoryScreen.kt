@@ -96,7 +96,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
         PinDialog(mode, onDismiss = { lockAsk = null }) {
             lockAsk = null
             app.setLocked(cat.key, !isLocked)
-            android.widget.Toast.makeText(ctx, if (isLocked) "🔓 Папка больше не секретная" else "🔒 Папка теперь под паролем", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, if (isLocked) "🔓 Папка больше не секретная" else "🔒 Готово! Теперь с главного экрана папка откроется только по паролю", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     SecretGate(cat.key, onBack) {
