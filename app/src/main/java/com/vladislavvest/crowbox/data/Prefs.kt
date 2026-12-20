@@ -125,6 +125,16 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("updateRemindAt", 0L)
         set(v) = sp.edit { putLong("updateRemindAt", v) }
 
+    /** Какой ворон: black, grey, white. */
+    var crowSkin: String
+        get() = sp.getString("crowSkin", "black") ?: "black"
+        set(v) = sp.edit { putString("crowSkin", v) }
+
+    /** Снег на фоне. */
+    var snow: Boolean
+        get() = sp.getBoolean("snow", true)
+        set(v) = sp.edit { putBoolean("snow", v) }
+
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""
         set(v) = sp.edit { putString("skippedUpdate", v) }

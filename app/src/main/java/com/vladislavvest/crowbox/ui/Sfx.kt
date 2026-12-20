@@ -12,6 +12,7 @@ object Sfx {
     private var pop = 0
     private var caw = 0
     private var ding = 0
+    private var click = 0
     private var ready = false
 
     fun init(ctx: Context) {
@@ -27,6 +28,7 @@ object Sfx {
         pop = p.load(ctx, R.raw.pop, 1)
         caw = p.load(ctx, R.raw.caw, 1)
         ding = p.load(ctx, R.raw.ding, 1)
+        click = p.load(ctx, R.raw.click, 1)
         pool = p
     }
 
@@ -44,6 +46,21 @@ object Sfx {
         // события чуть громче щелчков, но всё равно тихо
         val v = (prefs.soundVolume * 3f).coerceIn(0.08f, 0.6f)
         pool?.play(id, v, v, 1, 0, 1f)
+    }
+
+    /** Тихий мягкий «клик»: перетаскивание папок. */
+    fun click() {
+        if (!ready || !CrowApp.instance.prefs.sound) return
+        val v = (CrowApp.instance.prefs.soundVolume * 2f).coerceIn(0.03f, 0.4f)
+        pool?.play(click, v, v, 1, 0, 0.95f + (Math.random() * 0.1).toFloat())
+    }
+
+    /** «Кар» на нажатие ворона: каждый раз чуть другой тон. */
+    fun cawTap() {
+        val prefs = CrowApp.instance.prefs
+        if (!ready || !prefs.sound) return
+        val v = (prefs.soundVolume * 3f).coerceIn(0.08f, 0.6f)
+        pool?.play(caw, v, v, 1, 0, 0.82f + (Math.random() * 0.36).toFloat())
     }
 
     /** «Карр» — ворон закончил разбор. */
