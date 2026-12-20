@@ -29,6 +29,21 @@ android {
         buildConfigField("String", "GITHUB_REPO", "\"VladislavVest/Crowbox\"")
     }
 
+    // github — обычная версия с обновлением из GitHub Releases; rustore — для RuStore, обновляет сам магазин
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("String", "STORE", "\"github\"")
+        }
+        create("rustore") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("String", "STORE", "\"rustore\"")
+        }
+    }
+
     signingConfigs {
         create("release") {
             val ks = System.getenv("CROWBOX_KEYSTORE")

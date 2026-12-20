@@ -48,6 +48,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
     @Volatile var lastCheckMs = 0L
 
     fun check(silent: Boolean = false) {
+        if (!BuildConfig.SELF_UPDATE) return // версию из RuStore обновляет магазин
         if (_state.value is State.Checking || _state.value is State.Downloading) return
         if (silent && (_state.value is State.Available || _state.value is State.Downloaded)) return
         lastCheckMs = System.currentTimeMillis()
@@ -87,6 +88,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     fun download(available: State.Available) {
+        if (!BuildConfig.SELF_UPDATE) return
         scope.launch(Dispatchers.IO) {
             try {
                 val dir = File(ctx.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
@@ -134,6 +136,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     fun install(file: File) {
+        if (!BuildConfig.SELF_UPDATE) return
         val pm = ctx.packageManager
         if (!pm.canRequestPackageInstalls()) {
             ctx.startActivity(

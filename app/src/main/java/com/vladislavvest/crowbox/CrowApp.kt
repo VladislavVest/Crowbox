@@ -189,5 +189,11 @@ class CrowApp : Application() {
         const val TELEGRAM_URL = "https://t.me/vestimo13"
         /** Чат для отзывов. Меняется здесь, в одном месте. */
         const val FEEDBACK_URL = "https://t.me/vestimo_studio"
+        /** Политика конфиденциальности (файл PRIVACY.md в репозитории). */
+        const val PRIVACY_URL = "https://github.com/VladislavVest/Crowbox/blob/main/PRIVACY.md"
+        const val RUSTORE_URL = "https://www.rustore.ru/catalog/app/com.vladislavvest.crowbox"
+        /** Для RuStore: кто разместил приложение. Пусто — строка не показывается. */
+        const val DEVELOPER_NAME = ""
+        const val DEVELOPER_INN = ""
     }
 }

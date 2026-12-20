@@ -277,6 +277,11 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                 Panel(Modifier.fillMaxWidth()) {
                     Text("🔄 Обновления", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
+                    if (!com.vladislavvest.crowbox.BuildConfig.SELF_UPDATE) {
+                        Text("Сейчас установлена версия ${app.updater.currentVersion}. Новые версии приходят через RuStore.", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(10.dp))
+                        GhostButton("Открыть Crowbox в RuStore") { open(CrowApp.RUSTORE_URL) }
+                    } else {
                     Text("Сейчас установлена версия ${app.updater.currentVersion}. Приложение само проверяет новые версии на GitHub при запуске.", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
                     when (val s = upd) {
@@ -297,6 +302,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         Spacer(Modifier.height(8.dp))
                         GhostButton("Проверить обновления") { app.updater.check() }
                     }
+                    }
                 }
 
                 // Сканирование
@@ -315,13 +321,24 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     GhostButton("💬  Написать отзыв", Modifier.fillMaxWidth()) { open(CrowApp.FEEDBACK_URL) }
                 }
 
-                // О приложении
+                // О разработчике
                 Panel(Modifier.fillMaxWidth()) {
+                    Text("ℹ️ О разработчике", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
                     Text("Vestimo Studio", style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(4.dp))
+                    val who = listOfNotNull(
+                        CrowApp.DEVELOPER_NAME.takeIf { it.isNotBlank() }?.let { "Разработчик: $it" },
+                        CrowApp.DEVELOPER_INN.takeIf { it.isNotBlank() }?.let { "ИНН: $it" },
+                        "Контакт: t.me/vestimo13",
+                    )
+                    Text(who.joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
                     Text("Crowbox ${app.updater.currentVersion}. Идеи, ошибки и пожелания пиши в Telegram.", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
-                    GhostButton("✈️  @vestimo13") { open(CrowApp.TELEGRAM_URL) }
+                    GhostButton("✈️  @vestimo13", Modifier.fillMaxWidth()) { open(CrowApp.TELEGRAM_URL) }
+                    Spacer(Modifier.height(8.dp))
+                    GhostButton("🔒  Политика конфиденциальности", Modifier.fillMaxWidth(), color = Pal.Muted) { open(CrowApp.PRIVACY_URL) }
                 }
                 Spacer(Modifier.height(12.dp))
             }
