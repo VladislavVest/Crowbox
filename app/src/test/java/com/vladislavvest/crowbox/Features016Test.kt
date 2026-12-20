@@ -72,4 +72,32 @@ class Features016Test {
         val body = "## Crowbox 0.1.17\n\n📥 **Как установить**\n1. Скачай\n\n✨ **Что нового**\n- 🔒 Папка закрывается\n- 🐦 **Ворон** умнее\n\n📦 **Также недавно**\n- старое"
         assertEquals("• 🔒 Папка закрывается\n• 🐦 Ворон умнее", com.vladislavvest.crowbox.update.Updater.shortNotes(body))
     }
+
+    @Test fun linkPreview() {
+        val L = com.vladislavvest.crowbox.scan.LinkPreview
+        val url = "https://youtube.com/post/Ugkxs9VJb7FOjBmj_IkKrIo5oVh_fn-6SULR?surface=shorts&si=CAKV"
+        assertEquals(url, L.onlyLink(url))
+        assertEquals(url, L.onlyLink("Смотри! $url"))
+        assertEquals(null, L.onlyLink("Купить молоко, хлеб и сыр в магазине у дома https://x.ru"))
+        assertEquals("https://youtube.com/post/Ugkxs9VJb7FOjBmj_IkKrIo5oVh_fn-6SULR", L.tidyUrl(url))
+        assertEquals("https://www.youtube.com/watch?v=abc", L.tidyUrl("https://www.youtube.com/watch?v=abc&si=zz"))
+        assertEquals("Видео с YouTube", L.placeholder(url))
+        val html = """<html><head><title>x - YouTube</title><meta property="og:title" content="Домашка для троих &amp; Гарри Поттер - YouTube">
+            <meta name="description" content="Режиссёр франшизы «Гарри Поттер» задал трём актёрам домашнюю работу.">
+            <meta property="og:image" content="https://i.ytimg.com/a.jpg"></head></html>"""
+        val p = L.parseMeta(html, url)!!
+        assertEquals("Домашка для троих & Гарри Поттер", p.title)
+        assertTrue(p.description.startsWith("Режиссёр"))
+        assertEquals("https://i.ytimg.com/a.jpg", p.image)
+        val o = L.parseOembed("""{"title":"Kukryniksy - \u0427\u0451\u0440\u043d\u0430\u044f","author_name":"Band","thumbnail_url":"https:\/\/i.ytimg.com\/b.jpg"}""", "https://youtu.be/x")!!
+        assertEquals("Kukryniksy - Чёрная", o.title)
+        assertEquals("https://i.ytimg.com/b.jpg", o.image)
+        val a = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(p.title + "\n" + p.description, emptyList(), listOf(p.title))
+        assertEquals("MOVIES", a.category)
+    }
+
+    @Test fun noDuplicateLinks() {
+        val acts = Actions.of("t", "", "https://youtube.com/post/Ugk_fn-6SUL https://youtube.com/post/Ugk_fn-6SUL?surface=shorts", "")
+        assertEquals(1, acts.count { it is Actions.Act.Link })
+    }
 }

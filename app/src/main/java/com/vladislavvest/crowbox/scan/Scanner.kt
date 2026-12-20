@@ -6,6 +6,7 @@ import com.vladislavvest.crowbox.ai.Analysis
 import com.vladislavvest.crowbox.ai.LlmAnalyzer
 import com.vladislavvest.crowbox.ai.RuleAnalyzer
 import com.vladislavvest.crowbox.data.Card
+import com.vladislavvest.crowbox.data.Category
 import com.vladislavvest.crowbox.data.Processed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -205,6 +206,7 @@ class Scanner(private val app: CrowApp) {
     /** Текст или ссылка, присланные через «Поделиться». */
     fun addText(text: String) {
         app.scope.launch(Dispatchers.IO) {
+            LinkPreview.onlyLink(text)?.let { url -> addLink(url); return@launch }
             saveLock.withLock {
                 addedByCat.clear()
                 known = app.db.cards().allOnce().toMutableList()
@@ -215,6 +217,65 @@ class Scanner(private val app: CrowApp) {
                 )
             }
             app.refiner.startIfAuto()
+        }
+    }
+
+    /** Из ссылки и её превью — готовая карточка (без id). */
+    private fun linkCard(url: String, p: LinkPreview.Preview?, base: Card): Card {
+        val link = LinkPreview.tidyUrl(url)
+        if (p == null || p.title.isBlank() && p.description.isBlank()) {
+            return base.copy(
+                category = Category.OTHER.name, title = LinkPreview.placeholder(url),
+                summary = "Название подтяну, когда появится интернет", link = link, source = "link", ocrText = "",
+            )
+        }
+        val text = listOf(p.title, p.description).filter { it.isNotBlank() }.joinToString("\n")
+        val a = RuleAnalyzer.analyze(text, app.categories.value, listOf(p.title).filter { it.isNotBlank() })
+        val title = p.title.ifBlank { a.title }.take(90)
+        val summary = p.description.takeIf { it.isNotBlank() && !it.equals(p.title, true) }
+            ?.let { if (it.length > 140) it.take(137).trimEnd() + "…" else it } ?: a.summary
+        val image = LinkPreview.downloadImage(p.image, java.io.File(app.filesDir, "manual"))
+        return base.copy(
+            category = a.category, title = title, summary = summary, action = a.action, details = a.details,
+            link = link, ocrText = text, source = "rules",
+            imageUri = image?.let { Uri.fromFile(it).toString() } ?: base.imageUri,
+        )
+    }
+
+    /** Прислали ссылку: заглядываем на страницу за названием и превью. */
+    private suspend fun addLink(url: String) {
+        _progress.value = Progress(running = true, step = "Ворон заглядывает по ссылке…", total = 1)
+        val p = LinkPreview.fetch(url)
+        saveLock.withLock {
+            addedByCat.clear()
+            val dao = app.db.cards()
+            val link = LinkPreview.tidyUrl(url)
+            if (dao.allOnce().any { it.link.isNotBlank() && LinkPreview.tidyUrl(it.link) == link }) {
+                _progress.value = Progress(lastResult = "Такая ссылка уже есть", added = false)
+                return
+            }
+            val card = linkCard(url, p, Card(takenAt = System.currentTimeMillis(), fresh = 2))
+            dao.insert(card)
+            app.addShinies(com.vladislavvest.crowbox.data.Nest.PER_CARD)
+            addedByCat[card.category] = 1
+            _progress.value = Progress(
+                lastResult = if (card.source == "link") "Ссылка сохранена в «Другое». Название подтяну, когда появится интернет"
+                else "Добавлено из «Поделиться»: ${addedSummary()}",
+                added = true,
+            )
+        }
+        app.refiner.startIfAuto()
+    }
+
+    /** Ссылки, сохранённые без интернета: пробуем ещё раз достать название. */
+    fun retryLinks() {
+        app.scope.launch(Dispatchers.IO) {
+            val dao = app.db.cards()
+            dao.allOnce().filter { it.link.isNotBlank() && (it.source == "link" || (it.source != "manual" && it.title.startsWith("http"))) }.forEach { c ->
+                val p = LinkPreview.fetch(c.link) ?: return@forEach
+                val upd = linkCard(c.link, p, c)
+                if (upd.source != "link") saveLock.withLock { dao.update(upd.copy(fresh = 2, imageUri = upd.imageUri.ifBlank { c.imageUri })) }
+            }
         }
     }
 

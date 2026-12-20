@@ -410,7 +410,11 @@ fun SecretGate(category: String?, onBack: () -> Unit, content: @Composable () ->
 @Composable
 fun SmartActions(c: Card) {
     val ctx = LocalContext.current
-    val acts = remember(c.id, c.title, c.details, c.ocrText, c.link) { Actions.of(c.title, c.details, c.ocrText, c.link) }
+    val acts = remember(c.id, c.title, c.details, c.ocrText, c.link) {
+        // ссылку карточки уже открывает своя кнопка — здесь её не повторяем
+        val own = Actions.normLink(c.link)
+        Actions.of(c.title, c.details, c.ocrText, "").filter { it !is Actions.Act.Link || Actions.normLink(it.url) != own }
+    }
     if (acts.isEmpty()) return
     Spacer(Modifier.height(10.dp))
     Text("Сразу в дело", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
