@@ -190,6 +190,9 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 ThinkingBar(check.text)
                             } else {
                                 GhostButton("🩺 Проверить ИИ", Modifier.fillMaxWidth()) { app.refiner.selfTest() }
+                                Spacer(Modifier.height(8.dp))
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
+                                GhostButton("🔋 Разрешить ИИ работать в фоне", Modifier.fillMaxWidth(), color = Pal.Muted) { openBatterySettings(ctx) }
                                 if (check.text.isNotBlank()) {
                                     Spacer(Modifier.height(6.dp))
                                     Text(

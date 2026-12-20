@@ -58,10 +58,48 @@ class AiRefiner(private val app: CrowApp) {
         if (!canRun && onlyId == null) return
         if (!app.models.isReady) return
         if (job?.isActive == true) return
-        job = app.scope.launch(Dispatchers.Default) {
+        launchJob(if (onlyId != null) "run:$onlyId" else "run") { done ->
             val dao = app.db.cards()
-            run(if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId)) else dao.pendingAi(), force = false)
+            run((if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId)) else dao.pendingAi()).filter { it.id !in done }, force = false)
         }
+    }
+
+    /** Идёт работа ИИ (или проверка ИИ). */
+    val busy: Boolean get() = job?.isActive == true || _check.value.running
+
+    private var resumed = false
+
+    /** Работа, которую прервал телефон (выгрузил свёрнутое приложение): продолжить один раз после запуска. */
+    fun resumePending() {
+        if (resumed) return
+        resumed = true
+        val tag = app.prefs.aiPending ?: return
+        if (job?.isActive == true || !app.models.isReady) { app.prefs.aiPending = null; return }
+        val p = tag.split(':')
+        when (p[0]) {
+            "run" -> start(p.getOrNull(1)?.toLongOrNull())
+            "recheck" -> recheck(p.getOrNull(1)?.takeIf { it != "*" })
+            "rewrite" -> if (p.getOrNull(1) == "id") rewrite(onlyId = p.getOrNull(2)?.toLongOrNull())
+                else rewrite(category = p.drop(2).joinToString(":"))
+            else -> app.prefs.aiPending = null
+        }
+    }
+
+    /**
+     * Запуск работы ИИ: запоминаем её (чтобы продолжить, если телефон выгрузит приложение)
+     * и держим уведомление, чтобы не выгрузил.
+     */
+    private fun launchJob(tag: String, block: suspend (done: Set<Long>) -> Unit) {
+        val resuming = app.prefs.aiPending == tag
+        val done = if (resuming) app.prefs.aiPendingDone else emptySet()
+        if (!resuming) app.prefs.aiPendingDone = emptySet()
+        app.prefs.aiPending = tag
+        val j = app.scope.launch(Dispatchers.Default) { block(done) }
+        job = j
+        j.invokeOnCompletion {
+            if (job === j) { app.prefs.aiPending = null; app.prefs.aiPendingDone = emptySet() }
+        }
+        AiWorkService.start(app)
     }
 
     /**
@@ -70,12 +108,12 @@ class AiRefiner(private val app: CrowApp) {
      */
     fun recheck(category: String?) {
         if (job?.isActive == true) return
-        job = app.scope.launch(Dispatchers.Default) {
+        launchJob("recheck:" + (category ?: "*")) { done ->
             val dao = app.db.cards()
-            val cards = dao.allOnce().filter { it.source != "manual" && it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category) }
+            val cards = dao.allOnce().filter { it.id !in done && it.source != "manual" && it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category) }
             if (cards.isEmpty()) {
                 _state.value = State(lastResult = "Перепроверять нечего: здесь только карточки, которые ты поправил сам")
-                return@launch
+                return@launchJob
             }
             if (app.models.isReady && app.prefs.useAi) {
                 run(cards, force = true)
@@ -133,14 +171,14 @@ class AiRefiner(private val app: CrowApp) {
     fun rewrite(onlyId: Long? = null, category: String? = null) {
         if (!app.models.isReady) return
         if (job?.isActive == true) return
-        job = app.scope.launch(Dispatchers.Default) {
+        launchJob(if (onlyId != null) "rewrite:id:$onlyId" else "rewrite:cat:$category") { done ->
             val dao = app.db.cards()
             val queue = if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId))
-            else dao.allOnce().filter { it.category == category && it.source != "manual" }
+            else dao.allOnce().filter { it.category == category && it.source != "manual" && it.id !in done }
             val cards = queue.filter { it.ocrText.isNotBlank() && !app.isLocked(it.category) }
             if (cards.isEmpty()) {
                 _state.value = State(lastResult = "Тут нечего переписывать: нет текста со скрина")
-                return@launch
+                return@launchJob
             }
             _state.value = State(running = true, step = "Просыпается ИИ (до минуты)…", total = cards.size)
             var llm: LlmAnalyzer? = null
@@ -155,6 +193,7 @@ class AiRefiner(private val app: CrowApp) {
                     coroutineContext.ensureActive()
                     _state.value = State(running = true, step = "Ворон думает над надписями ${i + 1} из ${cards.size}: ${card.title.take(30)}", done = i, total = cards.size)
                     val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
+                    app.prefs.markAiDone(fresh.id)
                     val cats = app.categories.value
                     val heads = headlinesOf(fresh)
                     val rules = RuleAnalyzer.analyze(fresh.ocrText, cats, heads).copy(title = fresh.title, summary = fresh.summary, category = fresh.category)
@@ -224,11 +263,18 @@ class AiRefiner(private val app: CrowApp) {
     private val _check = MutableStateFlow(Check())
     val check: StateFlow<Check> = _check
 
+    private var checkJob: Job? = null
+
+    fun stopSelfTest() {
+        if (checkJob?.isActive == true) { checkJob?.cancel(); _check.value = Check(text = "Проверка остановлена") }
+    }
+
     fun selfTest() {
         if (_check.value.running || job?.isActive == true) return
         if (!app.models.isReady) { _check.value = Check(text = "Модель не скачана. Выбери ИИ выше и нажми «Скачать»", ok = false); return }
-        app.scope.launch(Dispatchers.Default) {
-            _check.value = Check(running = true, text = "Загружаю модель…")
+        _check.value = Check(running = true, text = "Загружаю модель…")
+        AiWorkService.start(app)
+        checkJob = app.scope.launch(Dispatchers.Default) {
             val t0 = System.currentTimeMillis()
             var llm: LlmAnalyzer? = null
             try {
@@ -247,6 +293,8 @@ class AiRefiner(private val app: CrowApp) {
                     ),
                     ok = true,
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 _check.value = Check(text = "✗ ИИ не запустился: ${e.message ?: e.javaClass.simpleName}", ok = false)
             } finally {
@@ -296,6 +344,7 @@ class AiRefiner(private val app: CrowApp) {
                 )
                 // Человек мог успеть поправить или удалить карточку — перечитываем
                 val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
+                app.prefs.markAiDone(fresh.id)
                 if (fresh.source == "manual" || (!force && fresh.source != "rules")) return@forEachIndexed
                 val cats = app.categories.value
                 // название и описание из карточки: они учитывали крупный шрифт скрина
