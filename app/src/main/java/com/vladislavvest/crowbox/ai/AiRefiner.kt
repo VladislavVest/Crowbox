@@ -26,6 +26,8 @@ class AiRefiner(private val app: CrowApp) {
         val lastResult: String? = null,
         /** Что ворон переложил в последний раз: (карточка, было, стало) — чтобы можно было отменить. */
         val moved: List<Triple<Long, String, String>> = emptyList(),
+        /** Итог «Поправить надписи» для одной карточки: показываем его в самой карточке. */
+        val forCard: Long? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -143,30 +145,110 @@ class AiRefiner(private val app: CrowApp) {
             _state.value = State(running = true, step = "Просыпается ИИ (до минуты)…", total = cards.size)
             var llm: LlmAnalyzer? = null
             var changed = 0
+            var rejected = 0
+            var failure: String? = null
             try {
                 app.prefs.aiLoading = true
                 llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
                 llm.examples = app.prefs.corrections
                 cards.forEachIndexed { i, card ->
                     coroutineContext.ensureActive()
-                    _state.value = State(running = true, step = "ИИ переписывает надписи ${i + 1} из ${cards.size}: ${card.title.take(30)}", done = i, total = cards.size)
+                    _state.value = State(running = true, step = "Ворон думает над надписями ${i + 1} из ${cards.size}: ${card.title.take(30)}", done = i, total = cards.size)
                     val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
                     val cats = app.categories.value
-                    val rules = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary, category = fresh.category)
-                    val res = runCatching { llm.analyze(fresh.ocrText, rules, cats) }.getOrNull() ?: return@forEachIndexed
+                    val heads = headlinesOf(fresh)
+                    val rules = RuleAnalyzer.analyze(fresh.ocrText, cats, heads).copy(title = fresh.title, summary = fresh.summary, category = fresh.category)
+                    val res = try {
+                        llm.analyze(fresh.ocrText, rules, cats, heads)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        failure = "ИИ не запустился: ${e.message ?: e.javaClass.simpleName}"
+                        return@forEachIndexed
+                    }
                     app.prefs.aiLoading = false
-                    if (res.source != "ai" || res.title.isBlank()) return@forEachIndexed
-                    if (res.title == fresh.title && res.summary == fresh.summary) return@forEachIndexed
+                    if (res.source != "ai") {
+                        failure = "ИИ ответил непонятно" + llm.lastAnswer.trim().take(60).let { if (it.isNotEmpty()) ": «$it»" else "" }
+                        return@forEachIndexed
+                    }
+                    val titleOk = RewriteCheck.titleOk(res.title, fresh.title, fresh.ocrText)
+                    val summaryOk = res.summary != fresh.summary && RewriteCheck.summaryOk(res.summary)
+                    if (!titleOk && !summaryOk) { rejected++; return@forEachIndexed }
                     previous.putIfAbsent(fresh.id, fresh.title to fresh.summary)
-                    dao.update(fresh.copy(title = res.title.take(90), summary = res.summary, source = if (fresh.source == "rules") "ai" else fresh.source))
+                    dao.update(
+                        fresh.copy(
+                            title = if (titleOk) res.title.take(90) else fresh.title,
+                            summary = if (summaryOk) res.summary else fresh.summary,
+                            source = if (fresh.source == "rules") "ai" else fresh.source,
+                        )
+                    )
                     changed++
                 }
-                _state.value = State(lastResult = if (changed == 0) "ИИ не нашёл, что улучшить в надписях" else "ИИ переписал надписи: $changed. Если стало хуже, в карточке есть «Вернуть как было»")
+                _state.value = State(
+                    lastResult = when {
+                        changed > 0 -> "ИИ переписал надписи: $changed. Если стало хуже, в карточке есть «Вернуть как было»"
+                        failure != null -> failure
+                        rejected > 0 -> "ИИ не придумал лучше, оставил как было"
+                        else -> "ИИ не нашёл, что улучшить в надписях"
+                    },
+                    forCard = onlyId,
+                )
                 if (changed > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                _state.value = State(lastResult = "ИИ не смог запуститься: ${e.message ?: "не хватило памяти"}")
+                _state.value = State(lastResult = "ИИ не запустился: ${e.message ?: "не хватило памяти"}", forCard = onlyId)
+            } finally {
+                app.prefs.aiLoading = false
+                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { runCatching { llm?.close() } }
+            }
+        }
+    }
+
+    /** Крупные строки скрина: читаем картинку ещё раз (в карточке они не хранятся). */
+    private suspend fun headlinesOf(card: Card): List<String> {
+        if (card.imageUri.isBlank()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val ocr = com.vladislavvest.crowbox.scan.Ocr(app)
+                try {
+                    val bmp = com.vladislavvest.crowbox.scan.ScreenshotSource.loadBitmap(app, android.net.Uri.parse(card.imageUri))
+                    try { ocr.read(bmp); ocr.headlines } finally { bmp.recycle() }
+                } finally { runCatching { ocr.close() } }
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** «Проверить ИИ»: загрузить модель, задать короткий вопрос, показать ответ и время. */
+    data class Check(val running: Boolean = false, val text: String = "", val ok: Boolean? = null)
+    private val _check = MutableStateFlow(Check())
+    val check: StateFlow<Check> = _check
+
+    fun selfTest() {
+        if (_check.value.running || job?.isActive == true) return
+        if (!app.models.isReady) { _check.value = Check(text = "Модель не скачана. Скачай «Лёгкий ИИ» выше", ok = false); return }
+        app.scope.launch(Dispatchers.Default) {
+            _check.value = Check(running = true, text = "Загружаю модель…")
+            val t0 = System.currentTimeMillis()
+            var llm: LlmAnalyzer? = null
+            try {
+                app.prefs.aiLoading = true
+                llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
+                val load = (System.currentTimeMillis() - t0) / 1000.0
+                _check.value = Check(running = true, text = "Модель загружена за %.1f с. Задаю вопрос…".format(load))
+                val t1 = System.currentTimeMillis()
+                val answer = llm.ping("Как называется столица России? Ответь одним словом.")
+                app.prefs.aiLoading = false
+                val think = (System.currentTimeMillis() - t1) / 1000.0
+                val right = answer.contains("москв", ignoreCase = true)
+                _check.value = Check(
+                    text = "✓ ИИ работает (${app.models.kind.title}).\nЗагрузка: %.1f с, ответ: %.1f с.\nВопрос: столица России?\nОтвет: «%s»%s".format(
+                        load, think, answer.take(80), if (right) "" else "\nОтвет странный: лёгкая модель слабая, но она запускается",
+                    ),
+                    ok = true,
+                )
+            } catch (e: Throwable) {
+                _check.value = Check(text = "✗ ИИ не запустился: ${e.message ?: e.javaClass.simpleName}", ok = false)
             } finally {
                 app.prefs.aiLoading = false
                 withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { runCatching { llm?.close() } }
