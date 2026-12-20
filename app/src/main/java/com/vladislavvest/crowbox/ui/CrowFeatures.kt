@@ -87,6 +87,15 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
     var page by remember { mutableStateOf("menu") }
     fun close(block: () -> Unit = {}) { onDismiss(); block() }
     when (page) {
+        "rewrite" -> PickFolderDialog(onDismiss, title = "✨ В какой папке поправить надписи?") { key ->
+            close {
+                if (!app.models.isReady) toast(ctx, "Сначала скачай лёгкий ИИ: Меню ☰ → ИИ")
+                else {
+                    app.refiner.rewrite(category = key)
+                    toast(ctx, "ИИ переписывает надписи в «${app.catOf(key).title}». Около минуты на скрин, лучше на зарядке")
+                }
+            }
+        }
         "folder" -> PickFolderDialog(onDismiss) { key ->
             close { app.refiner.recheck(key); toast(ctx, "Ворон перепроверяет «${app.catOf(key).title}»…") }
         }
@@ -112,6 +121,7 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
                         }
                     }
                 }
+                GhostButton("✨  Поправить надписи в папке…", Modifier.fillMaxWidth()) { page = "rewrite" }
                 GhostButton("🧹  Уборка", Modifier.fillMaxWidth()) { page = "clean" }
                 Spacer(Modifier.height(4.dp))
                 Text("Для души", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
@@ -130,11 +140,11 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PickFolderDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun PickFolderDialog(onDismiss: () -> Unit, title: String = "📂 Какую папку перепроверить?", onPick: (String) -> Unit) {
     val app = CrowApp.instance
     val cats by app.categories.collectAsState()
     val locked by app.lockedCats.collectAsState()
-    CrowDialog("📂 Какую папку перепроверить?", onDismiss, dismissText = "Отмена") {
+    CrowDialog(title, onDismiss, dismissText = "Отмена") {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             cats.filter { it.key !in locked }.forEach { c -> Chip("${c.emoji} ${c.title}") { onPick(c.key) } }
         }
