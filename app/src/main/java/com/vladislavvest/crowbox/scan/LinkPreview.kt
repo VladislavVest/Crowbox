@@ -15,11 +15,19 @@ object LinkPreview {
     private val urlRe = Regex("""(?i)https?://\S+""")
 
     /** Присланный текст — это по сути одна ссылка (без своих слов рядом)? Тогда вернём её. */
-    fun onlyLink(text: String): String? {
+    fun onlyLink(text: String): String? = sharedLink(text)?.first
+
+    /**
+     * Ссылка и короткая подпись рядом с ней (многие приложения присылают название ролика вместе со ссылкой).
+     * null — это обычный текст, а не ссылка.
+     */
+    fun sharedLink(text: String): Pair<String, String>? {
         val urls = urlRe.findAll(text).map { it.value.trimEnd('.', ',', ')') }.toList()
         if (urls.isEmpty()) return null
-        val rest = urlRe.replace(text, " ").split(Regex("\\s+")).filter { w -> w.count { it.isLetter() } >= 2 }
-        return if (rest.size <= 3) urls.first() else null
+        val rest = urlRe.replace(text, " ").replace(Regex("\\s+"), " ").trim()
+        if (rest.length > 160) return null
+        val hint = rest.trim(' ', '-', '|', ':', '—').takeIf { h -> h.count { it.isLetter() } >= 3 }.orEmpty()
+        return urls.first() to hint
     }
 
     fun host(url: String): String =
@@ -84,7 +92,8 @@ object LinkPreview {
         val desc = meta("og:description", "twitter:description", "description")
         val image = meta("og:image", "twitter:image", "thumbnailUrl")
         val clean = cleanTitle(title, url)
-        if (clean.isBlank() && desc.isBlank()) return null
+        // без названия страница ничего толком не рассказала (часто это общая заглушка сайта или окно согласия)
+        if (clean.isBlank() || clean.contains("Before you continue", true) || clean.startsWith("Прежде чем перейти")) return null
         return Preview(clean, desc, image, siteName(url))
     }
 
@@ -139,8 +148,10 @@ object LinkPreview {
     /** Сходить за превью. null — нет интернета или страница ничего не рассказала. */
     fun fetch(url: String): Preview? {
         if (isYoutube(url) && !url.contains("/post/")) {
-            get("https://www.youtube.com/oembed?format=json&url=" + URLEncoder.encode(url, "UTF-8"), 64_000)
-                ?.let { parseOembed(it, url) }?.let { return it }
+            val u = URLEncoder.encode(tidyUrl(url), "UTF-8")
+            get("https://www.youtube.com/oembed?format=json&url=$u", 64_000)?.let { parseOembed(it, url) }?.let { return it }
+            // запасной путь, если сам YouTube не ответил
+            get("https://noembed.com/embed?url=$u", 64_000)?.let { parseOembed(it, url) }?.let { return it }
         }
         return get(url, 600_000)?.let { parseMeta(it, url) }
     }

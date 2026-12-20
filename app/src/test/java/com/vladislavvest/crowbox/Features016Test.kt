@@ -78,7 +78,7 @@ class Features016Test {
         val url = "https://youtube.com/post/Ugkxs9VJb7FOjBmj_IkKrIo5oVh_fn-6SULR?surface=shorts&si=CAKV"
         assertEquals(url, L.onlyLink(url))
         assertEquals(url, L.onlyLink("Смотри! $url"))
-        assertEquals(null, L.onlyLink("Купить молоко, хлеб и сыр в магазине у дома https://x.ru"))
+        assertEquals(null, L.onlyLink("Купить молоко, хлеб и сыр в магазине у дома. " + "Не забыть ещё зайти на почту, забрать посылку и оплатить интернет за месяц вперёд, потом позвонить маме и узнать как дела https://x.ru"))
         assertEquals("https://youtube.com/post/Ugkxs9VJb7FOjBmj_IkKrIo5oVh_fn-6SULR", L.tidyUrl(url))
         assertEquals("https://www.youtube.com/watch?v=abc", L.tidyUrl("https://www.youtube.com/watch?v=abc&si=zz"))
         assertEquals("Видео с YouTube", L.placeholder(url))
@@ -99,5 +99,13 @@ class Features016Test {
     @Test fun noDuplicateLinks() {
         val acts = Actions.of("t", "", "https://youtube.com/post/Ugk_fn-6SUL https://youtube.com/post/Ugk_fn-6SUL?surface=shorts", "")
         assertEquals(1, acts.count { it is Actions.Act.Link })
+    }
+
+    @Test fun sharedCaption() {
+        val L = com.vladislavvest.crowbox.scan.LinkPreview
+        assertEquals("https://youtu.be/abc" to "Kukryniksy - Чёрная невеста", L.sharedLink("Kukryniksy - Чёрная невеста\nhttps://youtu.be/abc"))
+        assertEquals("https://youtube.com/shorts/x?si=1" to "", L.sharedLink("https://youtube.com/shorts/x?si=1"))
+        // общая заглушка YouTube без названия ролика — не превью
+        assertEquals(null, L.parseMeta("<meta property=\"og:title\" content=\"YouTube\"><meta property=\"og:description\" content=\"Смотрите любимые видео\">", "https://youtube.com/shorts/x"))
     }
 }
