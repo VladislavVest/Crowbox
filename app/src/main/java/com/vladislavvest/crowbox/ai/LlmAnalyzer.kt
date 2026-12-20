@@ -28,9 +28,17 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
         return "\nТак раскладывает хозяин телефона, следуй этому:\n" + ok.joinToString("\n") { (t, k) -> "«$t» → $k" }
     }
 
-    fun analyze(ocrText: String, fallback: Analysis, cats: List<Cat>): Analysis {
-        val text = RuleAnalyzer.cleanForAi(ocrText).take(1200)
-        if (text.isBlank()) return fallback
+    /** Последний сырой ответ модели: для «Проверить ИИ» и честных сообщений об ошибке. */
+    @Volatile var lastAnswer: String = ""
+        private set
+
+    fun analyze(ocrText: String, fallback: Analysis, cats: List<Cat>, headlines: List<String> = emptyList()): Analysis {
+        val body = RuleAnalyzer.cleanForAi(ocrText).take(1200)
+        if (body.isBlank()) return fallback
+        val heads = headlines.map(RuleAnalyzer::tidy).filter { it.count(Char::isLetter) >= 3 }.take(3)
+        // крупные строки — почти всегда название; модели так проще не промахнуться
+        val text = if (heads.isEmpty()) body
+            else "Крупный шрифт (обычно это название, бери title отсюда): " + heads.joinToString(" / ") + "\n\n" + body
         val config = ConversationConfig(
             systemInstruction = Contents.of(system(cats) + examplesBlock(cats)),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1, seed = 1),
@@ -40,6 +48,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
             val msg = conv.sendMessage(userPrompt(text))
             msg.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
         }
+        lastAnswer = answer
         val res = parse(answer, fallback, cats) ?: return fallback
         val key = pickCategory(res.category, fallback.category, fallback.confidence)
         // переписку ИИ не переименовывает
@@ -69,6 +78,19 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
         val key = pickCategory(ai, fallback.category, fallback.confidence)
         val action = cats.firstOrNull { it.key == key }?.action ?: fallback.action
         return fallback.copy(category = key, action = action, source = "ai")
+    }
+
+    /** Короткий тестовый вопрос: жив ли ИИ и что он отвечает. */
+    fun ping(question: String): String {
+        val config = ConversationConfig(
+            systemInstruction = Contents.of("Отвечай по-русски, коротко, одной фразой."),
+            samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 1),
+            maxOutputToken = 40,
+        )
+        return engine.createConversation(config).use { conv ->
+            val msg = conv.sendMessage(question)
+            msg.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
+        }.trim()
     }
 
     override fun close() = engine.close()

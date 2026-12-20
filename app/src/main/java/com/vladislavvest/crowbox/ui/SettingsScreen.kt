@@ -179,6 +179,20 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
+                            val check by app.refiner.check.collectAsState()
+                            if (check.running) {
+                                ThinkingBar(check.text)
+                            } else {
+                                GhostButton("🩺 Проверить ИИ", Modifier.fillMaxWidth()) { app.refiner.selfTest() }
+                                if (check.text.isNotBlank()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        check.text, style = MaterialTheme.typography.bodySmall,
+                                        color = when (check.ok) { true -> Pal.Green; false -> Pal.Red; else -> Pal.Muted },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
                             GhostButton("Удалить модель (освободить место)", color = Pal.Muted) { app.models.cancelOrDelete() }
                         }
                         is ModelManager.State.Failed -> {
