@@ -111,6 +111,8 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // вернулись на главный — секретные папки снова под замком
+    LaunchedEffect(Unit) { app.secretOpen.value = false }
     LaunchedEffect(Unit) {
         // сами проверяем новые скрины при открытии (один раз за запуск), если доступ уже есть
         val granted = photoPermissions().any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
