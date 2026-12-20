@@ -93,6 +93,7 @@ fun ForestBackground(dim: Float = 0.55f, content: @Composable BoxScope.() -> Uni
             )
         )
         Fireflies()
+        Snow()
         content()
     }
 }

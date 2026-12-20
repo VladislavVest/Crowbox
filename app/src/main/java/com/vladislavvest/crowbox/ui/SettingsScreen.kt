@@ -31,6 +31,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.vladislavvest.crowbox.CrowApp
@@ -223,6 +228,44 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             )
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Твой ворон", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(6.dp))
+                    val skin by app.crowSkin.collectAsState()
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        CrowSkins.all.forEach { (key, name) ->
+                            val sel = key == skin
+                            Column(
+                                Modifier.weight(1f)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                    .background(if (sel) Pal.Orange.copy(alpha = 0.18f) else Pal.Night.copy(alpha = 0.3f))
+                                    .border(1.dp, if (sel) Pal.Orange else Pal.PanelBorder, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                    .clickable { app.prefs.crowSkin = key; app.crowSkin.value = key; Sfx.cawTap() }
+                                    .padding(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                CrowPicture(Modifier.size(60.dp), skin = key)
+                                Text(name, style = MaterialTheme.typography.labelSmall, color = if (sel) Pal.Orange else Pal.Muted, maxLines = 1)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val snowOn by app.snow.collectAsState()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("❄️ Снег", style = MaterialTheme.typography.bodyMedium)
+                            Text("Падает снег на фоне. На слабом телефоне снежинок меньше", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = snowOn,
+                            onCheckedChange = { app.prefs.snow = it; app.snow.value = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    var reorderOpen by remember { mutableStateOf(false) }
+                    GhostButton("↕️  Порядок папок", Modifier.fillMaxWidth()) { reorderOpen = true }
+                    if (reorderOpen) ReorderFoldersDialog(onDismiss = { reorderOpen = false })
                     Spacer(Modifier.height(12.dp))
                     Text("Обои: ${if (wallpaper > 0) "твоя картинка" else "ночной лес"}", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))

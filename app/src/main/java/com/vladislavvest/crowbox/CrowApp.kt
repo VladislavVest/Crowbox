@@ -71,11 +71,17 @@ class CrowApp : Application() {
         secretOpen.value = false
     }
 
+    /** Выбранный ворон и снег — чтобы экраны сразу менялись. */
+    val crowSkin = MutableStateFlow("black")
+    val snow = MutableStateFlow(true)
+
     /** Блестяшки в гнездо. */
     val shinies = MutableStateFlow(0)
     fun addShinies(n: Int) {
         prefs.shinies = (prefs.shinies + n).coerceAtLeast(0)
         shinies.value = prefs.shinies
+        crowSkin.value = prefs.crowSkin
+        snow.value = prefs.snow
     }
 
     /** Автопроверку скринов при открытии делаем один раз за запуск. */
@@ -88,6 +94,8 @@ class CrowApp : Application() {
         Sfx.init(this)
         lockedCats.value = prefs.lockedCats
         shinies.value = prefs.shinies
+        crowSkin.value = prefs.crowSkin
+        snow.value = prefs.snow
         seedNest()
         cleanOldGarbage()
         fixFunCards()
