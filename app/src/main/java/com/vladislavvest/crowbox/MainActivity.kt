@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation.NavType
@@ -20,12 +21,15 @@ import androidx.navigation.navArgument
 import com.vladislavvest.crowbox.ui.CardScreen
 import com.vladislavvest.crowbox.ui.CategoryScreen
 import com.vladislavvest.crowbox.ui.CrowTheme
+import com.vladislavvest.crowbox.ui.HelpScreen
 import com.vladislavvest.crowbox.ui.HomeScreen
 import com.vladislavvest.crowbox.ui.SettingsScreen
 import com.vladislavvest.crowbox.ui.SplashScreen
 import com.vladislavvest.crowbox.ui.UpdateDialog
 
 class MainActivity : ComponentActivity() {
+    private val pendingCard = androidx.compose.runtime.mutableStateOf<Long?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -42,12 +46,20 @@ class MainActivity : ComponentActivity() {
                     return@CrowTheme
                 }
                 val nav = rememberNavController()
-                NavHost(navController = nav, startDestination = "home") {
+                val start = remember { if (app.prefs.helpShown) "home" else "help" }
+                NavHost(navController = nav, startDestination = start) {
+                    composable("help") {
+                        HelpScreen(onDone = {
+                            if (!nav.popBackStack()) nav.navigate("home") { popUpTo("help") { inclusive = true } }
+                            else if (nav.currentDestination == null) nav.navigate("home")
+                        })
+                    }
                     composable("home") {
                         HomeScreen(
                             openCategory = { nav.navigate("cat/$it") },
                             openCard = { nav.navigate("card/$it") },
                             openSettings = { nav.navigate("settings") },
+                            openHelp = { nav.navigate("help") },
                         )
                     }
                     composable("cat/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) {
@@ -61,8 +73,14 @@ class MainActivity : ComponentActivity() {
                         CardScreen(id = it.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
                     }
                     composable("settings") {
-                        SettingsScreen(onBack = { nav.popBackStack() })
+                        SettingsScreen(onBack = { nav.popBackStack() }, openHelp = { nav.navigate("help") })
                     }
+                }
+                // Открыли из напоминания — сразу к карточке
+                val openCardId by pendingCard
+                androidx.compose.runtime.LaunchedEffect(openCardId) {
+                    openCardId?.let { if (it > 0) nav.navigate("card/$it") }
+                    pendingCard.value = null
                 }
                 UpdateDialog()
             }
@@ -71,11 +89,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleShare(intent)
     }
 
     /** Кто-то поделился с Crowbox картинкой или текстом. */
     private fun handleShare(intent: Intent?) {
+        intent?.getLongExtra(EXTRA_CARD, -1L)?.takeIf { it > 0 }?.let { pendingCard.value = it; intent.removeExtra(EXTRA_CARD) }
         val app = application as CrowApp
         if (intent?.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris: List<Uri> = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -101,5 +121,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         intent.action = null
+    }
+
+    companion object {
+        const val EXTRA_CARD = "cardId"
     }
 }

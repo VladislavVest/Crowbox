@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -52,7 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val model by app.models.state.collectAsState()
@@ -61,6 +62,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var supportSoon by remember { mutableStateOf(false) }
     var sound by remember { mutableStateOf(app.prefs.sound) }
     var volume by remember { mutableStateOf(app.prefs.soundVolume) }
+    var eventSounds by remember { mutableStateOf(app.prefs.eventSounds) }
     var autoScan by remember { mutableStateOf(app.prefs.autoScan) }
     var weekly by remember { mutableStateOf(app.prefs.weeklyReminder) }
     val wallpaper by app.wallpaper.collectAsState()
@@ -79,7 +81,10 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("Меню", onBack)
+            TopBar("Меню", onBack) {
+                Chip("❓ Справка", Pal.Amber, onClick = openHelp)
+                Spacer(Modifier.width(8.dp))
+            }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -206,6 +211,17 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 thumbColor = Pal.Orange, activeTrackColor = Pal.Orange, inactiveTrackColor = Pal.Dusk,
                             ),
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("«Карр» и «дзынь»", style = MaterialTheme.typography.bodyMedium)
+                                Text("Ворон каркает, когда закончил разбор, и звенит, когда отмечаешь «Готово»", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(
+                                checked = eventSounds,
+                                onCheckedChange = { eventSounds = it; app.prefs.eventSounds = it; if (it) Sfx.ding() },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Text("Обои: ${if (wallpaper > 0) "твоя картинка" else "ночной лес"}", style = MaterialTheme.typography.bodyMedium)

@@ -71,6 +71,16 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("aiCrashed", false)
         set(v) = sp.edit { putBoolean("aiCrashed", v) }
 
+    /** «Карр» по окончании разбора и «дзынь» на «Готово». */
+    var eventSounds: Boolean
+        get() = sp.getBoolean("eventSounds", true)
+        set(v) = sp.edit { putBoolean("eventSounds", v) }
+
+    /** Справку уже показывали при первом запуске. */
+    var helpShown: Boolean
+        get() = sp.getBoolean("helpShown", false)
+        set(v) = sp.edit { putBoolean("helpShown", v) }
+
     var soundVolume: Float
         get() = sp.getFloat("soundVolume", 0.07f)
         set(v) = sp.edit { putFloat("soundVolume", v) }

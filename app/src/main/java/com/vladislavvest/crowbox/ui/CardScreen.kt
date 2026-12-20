@@ -65,6 +65,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf(false) }
+    var remindAsk by remember { mutableStateOf(false) }
     var fullImage by remember { mutableStateOf(false) }
 
     var changeCat by remember { mutableStateOf(false) }
@@ -93,8 +94,9 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                     c,
                     onImage = { fullImage = true },
                     onChangeCategory = { changeCat = true },
+                    onRemind = { remindAsk = true },
                     onFind = { url -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
-                    onToggleDone = { scope.launch { dao.update(c.copy(done = !c.done)) } },
+                    onToggleDone = { if (!c.done) Sfx.ding(); scope.launch { dao.update(c.copy(done = !c.done)) } },
                     onShare = { withImage -> Share.send(ctx, c, withImage) },
                     onOpenLink = {
                         val url = if (c.link.startsWith("http")) c.link else "https://${c.link}"
@@ -105,26 +107,78 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
         }
     }
 
+    // Удаление самого скрина с телефона: в корзину галереи (Android 11+) через системное подтверждение
+    val trashLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
+    ) { res ->
+        val cc = card
+        if (res.resultCode == android.app.Activity.RESULT_OK && cc != null) {
+            android.widget.Toast.makeText(ctx, "🗑 Скрин в корзине телефона, его можно вернуть 30 дней", android.widget.Toast.LENGTH_LONG).show()
+            scope.launch { dao.delete(cc); onBack() }
+        }
+    }
+    fun trashScreenshot(cc: com.vladislavvest.crowbox.data.Card) {
+        val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cc.mediaId)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val pi = android.provider.MediaStore.createTrashRequest(ctx.contentResolver, listOf(uri), true)
+                trashLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build())
+            } else {
+                ctx.contentResolver.delete(uri, null, null)
+                scope.launch { dao.delete(cc); onBack() }
+            }
+        } catch (e: SecurityException) {
+            val rse = e as? android.app.RecoverableSecurityException
+            if (rse != null) trashLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(rse.userAction.actionIntent.intentSender).build())
+            else android.widget.Toast.makeText(ctx, "Телефон не дал удалить скрин", android.widget.Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(ctx, "Не получилось удалить скрин: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     if (askDelete && c != null) {
+        val canTrash = c.mediaId > 0
         AlertDialog(
             onDismissRequest = { askDelete = false },
-            title = { Text("Удалить карточку?", style = MaterialTheme.typography.titleMedium) },
-            text = { Text("Сам скриншот в галерее останется.", style = MaterialTheme.typography.bodyMedium) },
+            title = { Text("Что удалить?", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column {
+                    Text("«Только карточку»: скриншот в галерее останется.", style = MaterialTheme.typography.bodyMedium)
+                    if (canTrash) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "⚠️ «И скрин с телефона»: удалится и карточка, и сам скриншот из галереи. " +
+                                if (android.os.Build.VERSION.SDK_INT >= 30) "Он попадёт в корзину галереи, оттуда его можно вернуть 30 дней."
+                                else "На этой версии Android корзины нет, скрин удалится насовсем.",
+                            style = MaterialTheme.typography.bodyMedium, color = Pal.Gold,
+                        )
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    askDelete = false
-                    scope.launch { dao.delete(c); onBack() }
-                }) { Text("Удалить", color = Pal.Red) }
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        askDelete = false
+                        scope.launch { dao.delete(c); onBack() }
+                    }) { Text("Только карточку", color = Pal.Red) }
+                    if (canTrash) {
+                        TextButton(onClick = { askDelete = false; trashScreenshot(c) }) { Text("И скрин с телефона", color = Pal.Red) }
+                    }
+                }
             },
             dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Отмена", color = Pal.Soft) } },
             containerColor = Pal.Deep,
         )
+    }
+    if (remindAsk && c != null) {
+        ReminderDialog(c, onDismiss = { remindAsk = false })
     }
     if (changeCat && c != null) {
         ChangeCategoryDialog(c.category, onDismiss = { changeCat = false }) { key ->
             changeCat = false
             if (key != c.category) {
                 CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
+                android.widget.Toast.makeText(ctx, "🐦‍⬛ Спасибо! Ворон запомнил, куда класть такие скрины", android.widget.Toast.LENGTH_SHORT).show()
                 scope.launch { dao.update(c.copy(category = key, source = "manual")) }
             }
         }
@@ -144,6 +198,7 @@ private fun ViewCard(
     c: Card,
     onImage: () -> Unit,
     onChangeCategory: () -> Unit,
+    onRemind: () -> Unit,
     onFind: (String) -> Unit,
     onToggleDone: () -> Unit,
     onShare: (Boolean) -> Unit,
@@ -210,7 +265,7 @@ private fun ViewCard(
             Text(if (c.imageUri.isBlank()) "Добавлено $date" else "Скрин от $date", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(14.dp))
-        GlowButton(if (c.done) "Вернуть в планы" else "✓  Отметить: готово", onClick = onToggleDone)
+        GlowButton(if (c.done) "Вернуть в планы" else "✓  " + doneLabel(c.category), onClick = onToggleDone)
         var findQuery by remember(c.id) { mutableStateOf<String?>(null) }
         if (c.category != "FINANCE") {
             Spacer(Modifier.height(10.dp))
@@ -226,6 +281,13 @@ private fun ViewCard(
         }
         Spacer(Modifier.height(10.dp))
         GhostButton("🗂  Не та категория? Сменить", Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onChangeCategory)
+        Spacer(Modifier.height(10.dp))
+        val remindAt = remember(c.id, CrowApp.instance.reminderTick.collectAsState().value) { com.vladislavvest.crowbox.notify.CardReminder.at(c.id) }
+        GhostButton(
+            if (remindAt > System.currentTimeMillis()) "⏰  Напомню " + SimpleDateFormat("d MMMM, HH:mm", Locale("ru")).format(Date(remindAt))
+            else "⏰  Напомнить про эту карточку",
+            Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onRemind,
+        )
         val app = CrowApp.instance
         val ai by app.refiner.state.collectAsState()
         if (c.source == "rules" && c.ocrText.isNotBlank() && app.models.isReady) {
@@ -318,5 +380,84 @@ private fun FindDialog(initial: String, onDismiss: () -> Unit, onSearch: (String
             TextButton(enabled = text.isNotBlank(), onClick = { Sfx.pop(); onSearch(text) }) { Text("🔍 Искать", color = Pal.Orange) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+    )
+}
+
+/** «Посмотрел», «Прочитал», «Послушал»… вместо безликого «Готово». */
+fun doneLabel(category: String) = when (category) {
+    "MOVIES" -> "Посмотрел"
+    "BOOKS" -> "Прочитал"
+    "MUSIC" -> "Послушал"
+    "FOOD" -> "Сходил / приготовил"
+    "SHOPPING" -> "Купил"
+    "WORK" -> "Откликнулся"
+    "FINANCE" -> "Оплатил"
+    else -> "Готово"
+}
+
+/** Когда напомнить про карточку. */
+@Composable
+private fun ReminderDialog(c: com.vladislavvest.crowbox.data.Card, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    fun at(daysFromNow: Int, hour: Int): Long = java.util.Calendar.getInstance().apply {
+        add(java.util.Calendar.DAY_OF_YEAR, daysFromNow)
+        set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0)
+    }.timeInMillis
+    fun set(t: Long) {
+        com.vladislavvest.crowbox.notify.CardReminder.schedule(ctx, c, t)
+        val noNotif = android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(
+            ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        android.widget.Toast.makeText(
+            ctx,
+            if (noNotif) "⏰ Запомнил, но уведомления для Crowbox выключены. Включи их в настройках телефона, иначе напоминание не придёт"
+            else "⏰ Напомню " + SimpleDateFormat("d MMMM в HH:mm", Locale("ru")).format(Date(t)),
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+        onDismiss()
+    }
+    val friday = run {
+        val cal = java.util.Calendar.getInstance()
+        var d = (java.util.Calendar.FRIDAY - cal.get(java.util.Calendar.DAY_OF_WEEK) + 7) % 7
+        if (d == 0) d = 7
+        d
+    }
+    val tonight = at(0, 20).let { if (it > System.currentTimeMillis() + 10 * 60_000) it else null }
+    val current = com.vladislavvest.crowbox.notify.CardReminder.at(c.id)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("⏰ Когда напомнить?", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (tonight != null) GhostButton("Сегодня вечером, в 20:00", Modifier.fillMaxWidth()) { set(tonight) }
+                GhostButton("Завтра вечером", Modifier.fillMaxWidth()) { set(at(1, 19)) }
+                GhostButton("В пятницу вечером", Modifier.fillMaxWidth()) { set(at(friday, 19)) }
+                GhostButton("В выходные", Modifier.fillMaxWidth()) {
+                    val cal = java.util.Calendar.getInstance()
+                    var d = (java.util.Calendar.SATURDAY - cal.get(java.util.Calendar.DAY_OF_WEEK) + 7) % 7
+                    if (d == 0) d = 7
+                    set(at(d, 12))
+                }
+                GhostButton("Через неделю", Modifier.fillMaxWidth()) { set(at(7, 19)) }
+                GhostButton("📅  Выбрать день…", Modifier.fillMaxWidth(), color = Pal.Muted) {
+                    val now = java.util.Calendar.getInstance()
+                    android.app.DatePickerDialog(ctx, { _, y, m, d ->
+                        android.app.TimePickerDialog(ctx, { _, h, min ->
+                            val t = java.util.Calendar.getInstance().apply { set(y, m, d, h, min, 0) }.timeInMillis
+                            if (t > System.currentTimeMillis()) set(t)
+                        }, 19, 0, true).show()
+                    }, now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH)).apply {
+                        datePicker.minDate = System.currentTimeMillis()
+                    }.show()
+                }
+                if (current > System.currentTimeMillis()) {
+                    GhostButton("Не напоминать", Modifier.fillMaxWidth(), color = Pal.Red) {
+                        com.vladislavvest.crowbox.notify.CardReminder.cancel(ctx, c.id)
+                        onDismiss()
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть", color = Pal.Soft) } },
     )
 }

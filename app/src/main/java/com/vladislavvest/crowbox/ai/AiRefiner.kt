@@ -2,6 +2,7 @@ package com.vladislavvest.crowbox.ai
 
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.data.Card
+import com.vladislavvest.crowbox.data.Category
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -23,6 +24,8 @@ class AiRefiner(private val app: CrowApp) {
         val done: Int = 0,
         val total: Int = 0,
         val lastResult: String? = null,
+        /** Что ворон переложил в последний раз: (карточка, было, стало) — чтобы можно было отменить. */
+        val moved: List<Triple<Long, String, String>> = emptyList(),
     )
 
     private val _state = MutableStateFlow(State())
@@ -53,7 +56,46 @@ class AiRefiner(private val app: CrowApp) {
         if (!canRun && onlyId == null) return
         if (!app.models.isReady) return
         if (job?.isActive == true) return
-        job = app.scope.launch(Dispatchers.Default) { run(onlyId) }
+        job = app.scope.launch(Dispatchers.Default) {
+            val dao = app.db.cards()
+            run(if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId)) else dao.pendingAi(), force = false)
+        }
+    }
+
+    /**
+     * Команда ворону «перепроверь папку» ([category] = null — все папки).
+     * Карточки, поправленные руками, не трогаем. Без ИИ перепроверяем по правилам.
+     */
+    fun recheck(category: String?) {
+        if (job?.isActive == true) return
+        job = app.scope.launch(Dispatchers.Default) {
+            val dao = app.db.cards()
+            val cards = dao.allOnce().filter { it.source != "manual" && it.ocrText.isNotBlank() && (category == null || it.category == category) }
+            if (cards.isEmpty()) {
+                _state.value = State(lastResult = "Перепроверять нечего: здесь только карточки, которые ты поправил сам")
+                return@launch
+            }
+            if (app.models.isReady && app.prefs.useAi) {
+                run(cards, force = true)
+            } else {
+                _state.value = State(running = true, step = "Ворон перепроверяет по правилам…", total = cards.size)
+                val cats = app.categories.value
+                val moved = ArrayList<Triple<Long, String, String>>()
+                cards.forEach { c ->
+                    val r = RuleAnalyzer.analyze(c.ocrText, cats)
+                    if (r.category != c.category && r.category != Category.OTHER.name) {
+                        dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
+                        moved += Triple(c.id, c.category, r.category)
+                    }
+                }
+                _state.value = State(
+                    lastResult = "Ворон перепроверил карточек: ${cards.size}" +
+                        if (moved.isEmpty()) ". Все лежат на своих местах" else ". Переложил: ${moved.size}",
+                    moved = moved,
+                )
+                com.vladislavvest.crowbox.ui.Sfx.caw()
+            }
+        }
     }
 
     /** Остановить (например, на время сканирования). */
@@ -64,14 +106,27 @@ class AiRefiner(private val app: CrowApp) {
         }
     }
 
+    /** Вернуть карточки, которые ворон переложил, на прежние места. */
+    fun undoMoves() {
+        val moves = _state.value.moved
+        if (moves.isEmpty()) return
+        app.scope.launch {
+            val dao = app.db.cards()
+            moves.forEach { (id, from, to) ->
+                val c = dao.byIdOnce(id) ?: return@forEach
+                if (c.category == to) dao.update(c.copy(category = from, source = "manual"))
+            }
+            _state.value = State(lastResult = "Вернул на место: ${moves.size}")
+        }
+    }
+
     fun stop() {
         job?.cancel()
         _state.value = State(lastResult = "Остановлено. Можно продолжить в любой момент")
     }
 
-    private suspend fun run(onlyId: Long?) {
+    private suspend fun run(queue: List<Card>, force: Boolean) {
         val dao = app.db.cards()
-        val queue: List<Card> = if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId)) else dao.pendingAi()
         if (queue.isEmpty()) {
             _state.value = State()
             return
@@ -79,6 +134,7 @@ class AiRefiner(private val app: CrowApp) {
         _state.value = State(running = true, step = "Просыпается ИИ (до минуты)…", total = queue.size)
         var llm: LlmAnalyzer? = null
         var improved = 0
+        val moved = ArrayList<Triple<Long, String, String>>()
         try {
             app.prefs.aiLoading = true
             llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
@@ -92,7 +148,7 @@ class AiRefiner(private val app: CrowApp) {
                 )
                 // Человек мог успеть поправить или удалить карточку — перечитываем
                 val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
-                if (fresh.source != "rules") return@forEachIndexed
+                if (fresh.source == "manual" || (!force && fresh.source != "rules")) return@forEachIndexed
                 val cats = app.categories.value
                 // название и описание из карточки: они учитывали крупный шрифт скрина
                 val rules = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary)
@@ -113,10 +169,16 @@ class AiRefiner(private val app: CrowApp) {
                     )
                 )
                 improved++
+                if (res.category != fresh.category) moved += Triple(fresh.id, fresh.category, res.category)
                 // Первая карточка прошла — значит памяти хватает, флаг «упало» больше не нужен
                 app.prefs.aiLoading = false
             }
-            _state.value = State(lastResult = (if (fastMode) "ИИ проверил папки у карточек: " else "ИИ уточнил карточек: ") + improved)
+            _state.value = State(
+                lastResult = (if (fastMode) "Ворон проверил карточек: $improved" else "ИИ уточнил карточек: $improved") +
+                    if (moved.isNotEmpty()) ". Переложил в другие папки: ${moved.size}" else ". Все лежали на своих местах",
+                moved = moved,
+            )
+            if (improved > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {

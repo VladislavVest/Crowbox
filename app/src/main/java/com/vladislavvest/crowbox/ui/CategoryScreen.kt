@@ -68,6 +68,11 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val list = cards.filter { it.done == showDone }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    var moveSelected by remember { mutableStateOf(false) }
+    var deleteSelected by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun toggle(id: Long) { selected = if (id in selected) selected - id else selected + id }
     // категорию открыли: зелёный «+N» на плитке пропадает
     androidx.compose.runtime.LaunchedEffect(cat.key) {
         dao.categoryOpened(cat.key)
@@ -86,10 +91,32 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
 
     ForestBackground(dim = 0.7f) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("${cat.emoji} ${cat.title}", onBack) {
-                if (cat.key != Category.OTHER.name) {
-                    Chip("🗑 Убрать", Pal.Muted) { askDeleteCategory = true }
+            if (selected.isNotEmpty()) {
+                TopBar("Выбрано: ${selected.size}", onBack = { selected = emptySet() })
+                Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("🗂 Перенести", Pal.Amber) { moveSelected = true }
+                    Chip("📤 Поделиться", Pal.Amber) {
+                        val chosen = cards.filter { it.id in selected }
+                        val text = chosen.joinToString("\n") { c -> "• " + c.title + (if (c.link.isNotBlank()) " " + c.link else "") }
+                        ctx.startActivity(android.content.Intent.createChooser(
+                            android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(android.content.Intent.EXTRA_TEXT, "${cat.emoji} ${cat.title}:\n$text\n\nСобрано в Crowbox 🐦‍⬛"),
+                            "Поделиться списком",
+                        ))
+                    }
+                    Chip("🗑 Удалить", Pal.Red) { deleteSelected = true }
+                }
+            } else {
+                TopBar("${cat.emoji} ${cat.title}", onBack) {
+                    Chip("🔄", Pal.Amber) {
+                        CrowApp.instance.refiner.recheck(cat.key)
+                        android.widget.Toast.makeText(ctx, "🐦‍⬛ Ворон перепроверяет папку…", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                     Spacer(Modifier.width(8.dp))
+                    if (cat.key != Category.OTHER.name) {
+                        Chip("🗑 Убрать", Pal.Muted) { askDeleteCategory = true }
+                        Spacer(Modifier.width(8.dp))
+                    }
                 }
             }
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,8 +140,10 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     items(list, key = { it.id }) { card ->
                         CardRow(
                             card,
-                            onClick = { openCard(card.id) },
-                            onToggle = { scope.launch { dao.update(card.copy(done = !card.done)) } },
+                            onClick = { if (selected.isNotEmpty()) toggle(card.id) else openCard(card.id) },
+                            onLongClick = { toggle(card.id) },
+                            selected = card.id in selected,
+                            onToggle = { if (!card.done) Sfx.ding(); scope.launch { dao.update(card.copy(done = !card.done)) } },
                             onDelete = { deleteCard(card) },
                         )
                     }
@@ -135,6 +164,39 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
         }
     }
 
+    if (selected.isNotEmpty()) androidx.activity.compose.BackHandler { selected = emptySet() }
+    if (moveSelected) {
+        ChangeCategoryDialog(cat.key, onDismiss = { moveSelected = false }) { key ->
+            moveSelected = false
+            val ids = selected
+            selected = emptySet()
+            scope.launch {
+                cards.filter { it.id in ids }.forEach { c ->
+                    CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
+                    dao.update(c.copy(category = key, source = "manual"))
+                }
+            }
+            android.widget.Toast.makeText(ctx, "🐦‍⬛ Перенёс: ${ids.size}. Спасибо, ворон запомнил!", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    if (deleteSelected) {
+        AlertDialog(
+            onDismissRequest = { deleteSelected = false },
+            containerColor = Pal.Deep,
+            title = { Text("Удалить карточки: ${selected.size}?", style = MaterialTheme.typography.titleMedium) },
+            text = { Text("Сами скриншоты в галерее останутся.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteSelected = false
+                    val ids = selected
+                    selected = emptySet()
+                    scope.launch { cards.filter { it.id in ids }.forEach { dao.delete(it) } }
+                }) { Text("Удалить", color = Pal.Red) }
+            },
+            dismissButton = { TextButton(onClick = { deleteSelected = false }) { Text("Отмена", color = Pal.Soft) } },
+        )
+    }
+
     if (askDeleteCategory) {
         DeleteCategoryDialog(cat, cards.size, onDismiss = { askDeleteCategory = false }, onDeleted = onBack)
     }
@@ -146,8 +208,18 @@ private fun Tab(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun CardRow(card: Card, onClick: () -> Unit, onToggle: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
-    Panel(Modifier.fillMaxWidth(), onClick = onClick, padding = PaddingValues(10.dp)) {
+fun CardRow(
+    card: Card,
+    onClick: () -> Unit,
+    onToggle: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
+) {
+    Panel(
+        Modifier.fillMaxWidth().then(if (selected) Modifier.background(Pal.Orange.copy(alpha = 0.25f), RoundedCornerShape(20.dp)) else Modifier),
+        onClick = onClick, onLongClick = onLongClick, padding = PaddingValues(10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Thumb(card, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Pal.Dusk))
             Spacer(Modifier.width(12.dp))
@@ -165,7 +237,9 @@ fun CardRow(card: Card, onClick: () -> Unit, onToggle: (() -> Unit)? = null, onD
                 Spacer(Modifier.height(4.dp))
                 Text(card.summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            if (onToggle != null || onDelete != null) {
+            if (selected) {
+                Icon(Icons.Filled.CheckCircle, contentDescription = "Выбрано", tint = Pal.Orange, modifier = Modifier.padding(8.dp))
+            } else if (onToggle != null || onDelete != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (onToggle != null) {
                         IconButton(onClick = { Sfx.pop(); onToggle() }) {

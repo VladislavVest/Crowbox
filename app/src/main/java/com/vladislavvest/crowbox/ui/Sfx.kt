@@ -10,6 +10,8 @@ import com.vladislavvest.crowbox.R
 object Sfx {
     private var pool: SoundPool? = null
     private var pop = 0
+    private var caw = 0
+    private var ding = 0
     private var ready = false
 
     fun init(ctx: Context) {
@@ -23,6 +25,8 @@ object Sfx {
             ).build()
         p.setOnLoadCompleteListener { _, _, status -> ready = status == 0 }
         pop = p.load(ctx, R.raw.pop, 1)
+        caw = p.load(ctx, R.raw.caw, 1)
+        ding = p.load(ctx, R.raw.ding, 1)
         pool = p
     }
 
@@ -33,4 +37,18 @@ object Sfx {
         if (v <= 0.01f) return
         pool?.play(pop, v, v, 1, 0, rate)
     }
+
+    private fun event(id: Int) {
+        val prefs = CrowApp.instance.prefs
+        if (!ready || !prefs.sound || !prefs.eventSounds) return
+        // события чуть громче щелчков, но всё равно тихо
+        val v = (prefs.soundVolume * 3f).coerceIn(0.08f, 0.6f)
+        pool?.play(id, v, v, 1, 0, 1f)
+    }
+
+    /** «Карр» — ворон закончил разбор. */
+    fun caw() = event(caw)
+
+    /** «Дзынь» — отметил «Готово». */
+    fun ding() = event(ding)
 }

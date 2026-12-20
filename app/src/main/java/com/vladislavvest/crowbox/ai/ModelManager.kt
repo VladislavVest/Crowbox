@@ -57,9 +57,35 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
     val modelFile: File
         get() = fileOf(kind)
 
-    fun fileOf(k: Kind) = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "models/${k.fileName}")
+    /**
+     * Модель хранится во внутренней памяти приложения: её не стирает чистка кеша и «Очистка» Xiaomi.
+     * Скачивается во внешнюю папку (так умеет DownloadManager) и после скачивания переносится сюда.
+     */
+    fun fileOf(k: Kind) = File(ctx.filesDir, "models/${k.fileName}")
 
-    fun isDownloaded(k: Kind): Boolean { val f = fileOf(k); return f.exists() && f.length() > k.approxMb * MB * 9 / 10 }
+    /** Куда качает DownloadManager (и где лежали модели до 0.1.14). */
+    private fun downloadFileOf(k: Kind) = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "models/${k.fileName}")
+
+    private fun complete(f: File, k: Kind) = f.exists() && f.length() > k.approxMb * MB * 9 / 10
+
+    fun isDownloaded(k: Kind): Boolean = complete(fileOf(k), k)
+
+    /** Переносим скачанный файл во внутреннюю память. */
+    private suspend fun moveInside(k: Kind): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val from = downloadFileOf(k)
+        val to = fileOf(k)
+        if (from == to || !complete(from, k)) return@withContext isDownloaded(k)
+        runCatching {
+            to.parentFile?.mkdirs()
+            val tmp = File(to.parentFile, to.name + ".part")
+            if (!from.renameTo(to)) {
+                from.inputStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
+                tmp.renameTo(to)
+                from.delete()
+            }
+        }
+        isDownloaded(k)
+    }
 
     val isReady: Boolean get() = isDownloaded(kind)
 
@@ -77,6 +103,12 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
 
     fun refresh() {
         val prefs = CrowApp.instance.prefs
+        // модель из старой версии лежит во внешней папке — переносим внутрь
+        if (!isReady && prefs.modelDownloadId < 0 && complete(downloadFileOf(kind), kind)) {
+            _state.value = State.Downloading(100, kind.approxMb, kind.approxMb)
+            scope.launch { _state.value = if (moveInside(kind)) State.Ready else State.Missing }
+            return
+        }
         when {
             isReady -> _state.value = State.Ready
             prefs.modelDownloadId >= 0 -> watch(prefs.modelDownloadId)
@@ -87,14 +119,15 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
     fun download() {
         if (isReady) return
         val dm = ctx.getSystemService(DownloadManager::class.java)
-        modelFile.parentFile?.mkdirs()
-        modelFile.delete()
         val k = kind
+        val dest = downloadFileOf(k)
+        dest.parentFile?.mkdirs()
+        dest.delete()
         val req = DownloadManager.Request(Uri.parse(k.url))
             .setTitle("Crowbox: ${k.title}")
             .setDescription("Скачивается один раз, около ${k.approxMb} МБ")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-            .setDestinationUri(Uri.fromFile(modelFile))
+            .setDestinationUri(Uri.fromFile(dest))
             .setAllowedOverMetered(true)
         val id = dm.enqueue(req)
         CrowApp.instance.prefs.modelDownloadId = id
@@ -109,6 +142,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
         }
         watcher?.cancel()
         modelFile.delete()
+        downloadFileOf(kind).delete()
         _state.value = State.Missing
     }
 
@@ -121,7 +155,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
                 if (cursor == null || !cursor.moveToFirst()) {
                     cursor?.close()
                     CrowApp.instance.prefs.modelDownloadId = -1
-                    _state.value = if (isReady) State.Ready else State.Missing
+                    _state.value = if (moveInside(kind)) State.Ready else State.Missing
                     return@launch
                 }
                 val status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
@@ -133,7 +167,8 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         CrowApp.instance.prefs.modelDownloadId = -1
-                        _state.value = if (isReady) State.Ready else State.Failed("Файл модели повреждён, попробуй ещё раз")
+                        _state.value = State.Downloading(100, kind.approxMb, kind.approxMb)
+                        _state.value = if (moveInside(kind)) State.Ready else State.Failed("Файл модели повреждён, попробуй ещё раз")
                         return@launch
                     }
                     DownloadManager.STATUS_FAILED -> {

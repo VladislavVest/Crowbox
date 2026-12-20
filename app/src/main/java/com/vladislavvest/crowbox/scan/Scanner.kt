@@ -167,6 +167,7 @@ class Scanner(private val app: CrowApp) {
                     if (dupes > 0) "\nЕщё $dupes скринов оказались повторами того, что уже есть, их пропустил" else "",
                 added = created > 0,
             )
+            if (created > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {
             _progress.value = Progress(lastResult = "Остановлено")
             throw e
