@@ -24,13 +24,22 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
     }
 
     /** Какую модель использовать. */
-    enum class Kind(val title: String, val about: String, val fileName: String, val url: String, val approxMb: Long) {
+    enum class Kind(val title: String, val about: String, val fileName: String, val url: String, val approxMb: Long, val needRamGb: Double) {
         LIGHT(
             "Лёгкий ИИ (Qwen3 0.6B)",
             "около 350 МБ, нужно ~1 ГБ памяти. Быстрый, подходит слабым телефонам, но по-русски пишет попроще",
             "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
             "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
             347,
+            2.0,
+        ),
+        MEDIUM(
+            "Средний ИИ (Qwen3.5 0.8B)",
+            "около 970 МБ, нужно ~1,5–2 ГБ памяти. Заметно умнее лёгкого и лучше пишет по-русски, думает подольше",
+            "Qwen3.5-0.8B_int8.litertlm",
+            "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/Qwen3.5-0.8B_int8.litertlm",
+            965,
+            3.4,
         ),
         SMART(
             "Умный ИИ (Gemma 4 E2B)",
@@ -38,6 +47,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
             "gemma-4-E2B-it.litertlm",
             "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
             2590,
+            6.0,
         ),
     }
 

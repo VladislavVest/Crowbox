@@ -185,7 +185,9 @@ $list
             else -> ai
         }
 
-        fun parse(answer: String, fallback: Analysis, cats: List<Cat>): Analysis? {
+        fun parse(rawAnswer: String, fallback: Analysis, cats: List<Cat>): Analysis? {
+            // у Qwen3.5 в начале ответа бывает пустой блок <think></think>
+            val answer = rawAnswer.replace(Regex("(?s)<think>.*?</think>"), "")
             val start = answer.indexOf('{')
             val end = answer.lastIndexOf('}')
             if (start < 0 || end <= start) return null

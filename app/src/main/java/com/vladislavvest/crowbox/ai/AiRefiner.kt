@@ -41,7 +41,7 @@ class AiRefiner(private val app: CrowApp) {
     val fastMode: Boolean get() = app.models.ramGb < 6.0
 
     /** Быстрый режим с лёгкой моделью: запускается сам после проверки скринов (своя настройка, по умолчанию включено). */
-    private val fastLight: Boolean get() = fastMode && app.models.kind == ModelManager.Kind.LIGHT
+    private val fastLight: Boolean get() = fastMode && app.models.kind != ModelManager.Kind.SMART
 
     var auto: Boolean
         get() = if (fastLight) app.prefs.autoAiFast else app.prefs.autoAi(!weakPhone)
@@ -226,7 +226,7 @@ class AiRefiner(private val app: CrowApp) {
 
     fun selfTest() {
         if (_check.value.running || job?.isActive == true) return
-        if (!app.models.isReady) { _check.value = Check(text = "Модель не скачана. Скачай «Лёгкий ИИ» выше", ok = false); return }
+        if (!app.models.isReady) { _check.value = Check(text = "Модель не скачана. Выбери ИИ выше и нажми «Скачать»", ok = false); return }
         app.scope.launch(Dispatchers.Default) {
             _check.value = Check(running = true, text = "Загружаю модель…")
             val t0 = System.currentTimeMillis()
