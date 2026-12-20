@@ -25,18 +25,24 @@ object Dedup {
         return na == nb
     }
 
-    /** Удаляет уже существующие повторы: оставляет самую раннюю карточку. @return сколько удалено. */
-    suspend fun removeExisting(app: CrowApp): Int {
-        val dao = app.db.cards()
-        val all = dao.allOnce().sortedBy { it.createdAt }
+    /** Повторы: все карточки, кроме самой ранней, и кроме поправленных руками. */
+    fun duplicates(cards: List<com.vladislavvest.crowbox.data.Card>): List<com.vladislavvest.crowbox.data.Card> {
         val keep = ArrayList<com.vladislavvest.crowbox.data.Card>()
-        var removed = 0
-        for (c in all) {
+        val dups = ArrayList<com.vladislavvest.crowbox.data.Card>()
+        for (c in cards.sortedBy { it.createdAt }) {
             val dup = keep.any { k ->
                 sameText(k.ocrText, c.ocrText) || (sameTitle(k.title, c.title) && k.category == c.category)
             }
-            if (dup && c.source != "manual") { dao.delete(c); removed++ } else keep += c
+            if (dup && c.source != "manual") dups += c else keep += c
         }
-        return removed
+        return dups
+    }
+
+    /** Удаляет уже существующие повторы: оставляет самую раннюю карточку. @return сколько удалено. */
+    suspend fun removeExisting(app: CrowApp): Int {
+        val dao = app.db.cards()
+        val dups = duplicates(dao.allOnce())
+        dups.forEach { dao.delete(it) }
+        return dups.size
     }
 }

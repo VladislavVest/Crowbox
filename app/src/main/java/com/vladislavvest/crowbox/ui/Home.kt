@@ -83,8 +83,14 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val pendingAi by dao.pendingAiCount().collectAsState(initial = 0)
     var query by rememberSaveable { mutableStateOf("") }
     val allCards by remember { dao.all() }.collectAsState(initial = emptyList<Card>())
-    val found = remember(query, allCards, cats) { SmartSearch.filter(allCards, query, cats) }
+    
     var permissionNote by remember { mutableStateOf<String?>(null) }
+    var pinFor by remember { mutableStateOf<String?>(null) }
+    val locked by app.lockedCats.collectAsState()
+    val secretOpen by app.secretOpen.collectAsState()
+    val found = remember(query, allCards, cats, locked, secretOpen) {
+        SmartSearch.filter(allCards.filter { secretOpen || it.category !in locked }, query, cats)
+    }
     var crowMenu by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -290,10 +296,12 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     // карточки из удалённых/неизвестных категорий показываем в «Другом»
                     val keys = cats.map { it.key }.toSet()
                     val mine = counts.filter { it.category == cat.key || (cat.key == Category.OTHER.name && it.category !in keys) }
+                    val isLocked = cat.key in locked
                     CategoryTile(
                         cat, todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }, fresh = mine.sumOf { it.fresh },
+                        locked = isLocked && !secretOpen,
                         onLongClick = { if (cat.key != Category.OTHER.name) deleteCat = cat },
-                    ) { openCategory(cat.key) }
+                    ) { if (isLocked && !secretOpen) pinFor = cat.key else openCategory(cat.key) }
                 }
                 item(key = "new") {
                     Panel(Modifier.fillMaxWidth().height(118.dp), onClick = { newCategory = true }) {
@@ -322,7 +330,8 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             }
         }
     }
-    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp)
+    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard)
+    pinFor?.let { key -> PinDialog("check", onDismiss = { pinFor = null }) { pinFor = null; openCategory(key) } }
     if (newCategory) NewCategoryDialog(onDismiss = { newCategory = false })
     deleteCat?.let { c ->
         val n = counts.filter { it.category == c.key }.sumOf { it.total }
@@ -331,12 +340,13 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
 }
 
 @Composable
-private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, onLongClick: () -> Unit, onClick: () -> Unit) {
+private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, locked: Boolean = false, onLongClick: () -> Unit, onClick: () -> Unit) {
     Panel(Modifier.fillMaxWidth().height(118.dp), onClick = onClick, onLongClick = onLongClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Text(cat.emoji, fontSize = 30.sp)
             Spacer(Modifier.weight(1f))
-            if (fresh > 0) {
+            if (locked) Text("🔒", fontSize = 20.sp)
+            else if (fresh > 0) {
                 Text(
                     "+$fresh",
                     style = MaterialTheme.typography.labelMedium,
@@ -351,7 +361,8 @@ private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, onLongClic
         Spacer(Modifier.height(6.dp))
         Text(cat.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
         Spacer(Modifier.weight(1f))
-        Row {
+        if (locked) Text("секретная папка", style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
+        else Row {
             Text(
                 if (total == 0) "пусто" else "в планах: $todo",
                 style = MaterialTheme.typography.labelSmall,
@@ -361,39 +372,4 @@ private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, onLongClic
             if (total > 0) Text("всего: $total", style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
         }
     }
-}
-
-/** Задания ворону: готовые команды, которые маленький ИИ точно поймёт. */
-@Composable
-private fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit) {
-    val ctx = LocalContext.current
-    val app = CrowApp.instance
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    fun run(block: () -> Unit) { Sfx.pop(); onDismiss(); block() }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Pal.Deep,
-        title = { Text("🐦‍⬛ Что сделать?", style = MaterialTheme.typography.titleMedium) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GhostButton("🔄  Перепроверь «Другое»", Modifier.fillMaxWidth()) { run { app.refiner.recheck(Category.OTHER.name) } }
-                GhostButton("🔄  Перепроверь «Приколы»", Modifier.fillMaxWidth()) { run { app.refiner.recheck(Category.FUN.name) } }
-                GhostButton("🔄  Перепроверь все папки", Modifier.fillMaxWidth()) { run { app.refiner.recheck(null) } }
-                GhostButton("🧹  Найди повторы", Modifier.fillMaxWidth()) {
-                    run {
-                        scope.launch {
-                            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.vladislavvest.crowbox.scan.Dedup.removeExisting(app) }
-                            android.widget.Toast.makeText(ctx, if (n == 0) "Повторов нет 👍" else "Убрал повторов: $n", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-                GhostButton("❓  Как это работает", Modifier.fillMaxWidth(), color = Pal.Muted) { run(openHelp) }
-                Text(
-                    "Перепроверка идёт в фоне. Карточки, которые ты поправил сам, ворон не трогает.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Закрыть", color = Pal.Soft) } },
-    )
 }

@@ -87,6 +87,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // ушли из приложения — секретные папки снова закрыты
+        if (!isChangingConfigurations) (application as CrowApp).secretOpen.value = false
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

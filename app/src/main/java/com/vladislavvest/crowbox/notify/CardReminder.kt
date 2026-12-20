@@ -55,6 +55,7 @@ object CardReminder {
             val id = inputData.getLong("id", -1L)
             prefs(app).edit().remove("r$id").apply()
             val card = app.db.cards().byIdOnce(id) ?: return Result.success()
+            val secret = card.category in app.prefs.lockedCats
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return Result.success()
@@ -72,8 +73,8 @@ object CardReminder {
             val n = NotificationCompat.Builder(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
                 .setContentTitle("${cat.emoji} Ты просил напомнить")
-                .setContentText(card.title)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(card.title + if (card.summary.isNotBlank()) "\n" + card.summary else ""))
+                .setContentText(if (secret) "🔒 Карточка из секретной папки" else card.title)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(if (secret) "🔒 Карточка из секретной папки" else card.title + if (card.summary.isNotBlank()) "\n" + card.summary else ""))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()
