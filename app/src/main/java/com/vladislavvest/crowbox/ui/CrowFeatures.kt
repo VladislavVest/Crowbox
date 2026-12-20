@@ -102,10 +102,13 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
                 }
                 GhostButton("📂  Перепроверь папку…", Modifier.fillMaxWidth()) { page = "folder" }
                 GhostButton("🔁  Найди повторы", Modifier.fillMaxWidth()) {
+                    // окно сразу закрывается, поэтому работаем в общем потоке приложения, а не в окне
+                    val appCtx = ctx.applicationContext
+                    toast(appCtx, "Ищу повторы…")
                     close {
-                        scope.launch {
+                        app.scope.launch {
                             val n = withContext(Dispatchers.IO) { Dedup.removeExisting(app) }
-                            toast(ctx, if (n == 0) "Повторов нет 👍" else "Убрал повторов: $n")
+                            withContext(Dispatchers.Main) { toast(appCtx, if (n == 0) "Повторов не нашёл 👍" else "Убрал повторов: $n") }
                         }
                     }
                 }
@@ -170,7 +173,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
 
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         if (res.resultCode == android.app.Activity.RESULT_OK) {
-            scope.launch { chosen.forEach { dao.delete(it) } }
+            app.scope.launch { chosen.forEach { dao.delete(it) } }
             toast(ctx, "🧹 Убрано: ${chosen.size}. Скрины в корзине галереи, их можно вернуть 30 дней")
         }
         onDismiss()
@@ -185,7 +188,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
                 trash.launch(IntentSenderRequest.Builder(pi.intentSender).build())
             }.onFailure { toast(ctx, "Телефон не дал удалить скрины"); onDismiss() }
         } else {
-            scope.launch { chosen.forEach { dao.delete(it) } }
+            app.scope.launch { chosen.forEach { dao.delete(it) } }
             toast(ctx, "🧹 Убрано карточек: ${chosen.size}")
             onDismiss()
         }
@@ -344,7 +347,7 @@ fun PinDialog(mode: String, onDismiss: () -> Unit, onOk: () -> Unit) {
             "⚠️ Забыл пароль?", onDismiss = { forgot = false }, dismissText = "Отмена",
             confirm = {
                 TextButton(onClick = {
-                    scope.launch { app.forgetPin(); toast(ctx, "Пароль сброшен, секретные карточки удалены") }
+                    app.scope.launch { app.forgetPin(); withContext(Dispatchers.Main) { toast(ctx.applicationContext, "Пароль сброшен, секретные карточки удалены") } }
                     onDismiss()
                 }) { Text("Сбросить и удалить", color = Pal.Red) }
             },

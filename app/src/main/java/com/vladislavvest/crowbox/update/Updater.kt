@@ -87,48 +87,51 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * Качаем через системный DownloadManager: он не обрывается, если свернуть приложение
+     * (раньше на Xiaomi было «Software caused connection abort»).
+     */
     fun download(available: State.Available) {
         if (!BuildConfig.SELF_UPDATE) return
+        if (_state.value is State.Downloading) return
         scope.launch(Dispatchers.IO) {
             try {
-                val dir = File(ctx.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-                val out = File(dir, "Crowbox-${available.version}.apk")
-                var url = URL(available.apkUrl)
-                var conn: HttpURLConnection
-                // GitHub отдаёт файл через перенаправление
-                var hops = 0
+                val dm = ctx.getSystemService(android.app.DownloadManager::class.java)
+                val dir = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+                dir?.listFiles()?.filter { it.name.endsWith(".apk") }?.forEach { it.delete() }
+                val name = "Crowbox-${available.version}.apk"
+                val req = android.app.DownloadManager.Request(Uri.parse(available.apkUrl))
+                    .setTitle("Crowbox ${available.version}")
+                    .setDescription("Скачиваю обновление")
+                    .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
+                    .setDestinationInExternalFilesDir(ctx, android.os.Environment.DIRECTORY_DOWNLOADS, name)
+                val id = dm.enqueue(req)
+                _state.value = State.Downloading(available.version, 0)
                 while (true) {
-                    conn = (url.openConnection() as HttpURLConnection).apply {
-                        instanceFollowRedirects = false
-                        setRequestProperty("User-Agent", "Crowbox-Android")
-                        connectTimeout = 20_000
-                        readTimeout = 30_000
-                    }
-                    val code = conn.responseCode
-                    if (code in 300..399 && hops++ < 5) {
-                        url = URL(url, conn.getHeaderField("Location"))
-                        conn.disconnect()
-                        continue
-                    }
-                    break
-                }
-                val total = conn.contentLengthLong
-                var done = 0L
-                conn.inputStream.use { input ->
-                    out.outputStream().use { output ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            output.write(buf, 0, n)
-                            done += n
-                            val pct = if (total > 0) ((done * 100) / total).toInt() else 0
-                            _state.value = State.Downloading(available.version, pct)
+                    kotlinx.coroutines.delay(500)
+                    val c = dm.query(android.app.DownloadManager.Query().setFilterById(id)) ?: break
+                    c.use {
+                        if (!it.moveToFirst()) {
+                            _state.value = State.Error("Скачивание обновления отменено"); return@launch
+                        }
+                        val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                        val done = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        val total = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        when (status) {
+                            android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                                val out = File(dir, name)
+                                _state.value = State.Downloaded(available.version, out)
+                                runCatching { install(out) }
+                                return@launch
+                            }
+                            android.app.DownloadManager.STATUS_FAILED -> {
+                                _state.value = State.Error("Не удалось скачать обновление. Проверь интернет и попробуй ещё раз")
+                                return@launch
+                            }
+                            else -> _state.value = State.Downloading(available.version, if (total > 0) ((done * 100) / total).toInt() else 0)
                         }
                     }
                 }
-                _state.value = State.Downloaded(available.version, out)
-                install(out)
             } catch (e: Exception) {
                 _state.value = State.Error("Не удалось скачать обновление: ${e.message}")
             }
