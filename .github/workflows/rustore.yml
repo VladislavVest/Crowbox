@@ -59,4 +59,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           prerelease: true
           make_latest: false
-          files: dist/*.apk
+          files: |
+            dist/*.apk
+            store/rustore-icon-512.png
