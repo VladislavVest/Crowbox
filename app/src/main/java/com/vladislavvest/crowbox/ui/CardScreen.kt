@@ -193,9 +193,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     }
     if (fullImage && c != null && c.imageUri.isNotBlank()) {
         Dialog(onDismissRequest = { fullImage = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(Pal.Night).clickable { fullImage = false }, contentAlignment = Alignment.Center) {
-                AsyncImage(model = c.imageUri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-            }
+            ZoomImage(c.imageUri, onClose = { fullImage = false })
         }
     }
 }
@@ -310,8 +308,12 @@ private fun ViewCard(
         if (c.ocrText.isNotBlank() && app.models.isReady) {
             Spacer(Modifier.height(10.dp))
             if (ai.running) {
-                Text("🧠 " + ai.step, style = MaterialTheme.typography.bodySmall)
+                ThinkingBar(ai.step)
             } else {
+                ai.lastResult?.takeIf { ai.forCard == c.id }?.let {
+                    Text("🧠 $it", style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                    Spacer(Modifier.height(8.dp))
+                }
                 GhostButton("✨  Поправить надписи (ИИ, около минуты)", Modifier.fillMaxWidth()) { app.refiner.rewrite(onlyId = c.id) }
                 if (app.refiner.canUndoRewrite(c.id)) {
                     Spacer(Modifier.height(8.dp))
