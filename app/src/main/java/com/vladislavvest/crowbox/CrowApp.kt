@@ -39,6 +39,9 @@ class CrowApp : Application() {
     val wallpaperFile: File get() = File(filesDir, "wallpaper.img")
     val wallpaper = MutableStateFlow(0L)
 
+    /** Меняется, когда ставят или снимают напоминание — чтобы экран карточки обновился. */
+    val reminderTick = MutableStateFlow(0)
+
     /** Автопроверку скринов при открытии делаем один раз за запуск. */
     var autoScanDone = false
 

@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +58,7 @@ import com.vladislavvest.crowbox.data.Card
 import com.vladislavvest.crowbox.data.Cat
 import com.vladislavvest.crowbox.data.Category
 import com.vladislavvest.crowbox.data.SmartSearch
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 
 private fun photoPermissions(): Array<String> = when {
@@ -67,7 +69,7 @@ private fun photoPermissions(): Array<String> = when {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit) {
+fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit, openHelp: () -> Unit = {}) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val dao = app.db.cards()
@@ -83,6 +85,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val allCards by remember { dao.all() }.collectAsState(initial = emptyList<Card>())
     val found = remember(query, allCards, cats) { SmartSearch.filter(allCards, query, cats) }
     var permissionNote by remember { mutableStateOf<String?>(null) }
+    var crowMenu by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res.values.any { it }) {
@@ -128,9 +131,14 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
         ) {
             item(span = { GridItemSpan(2) }) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    Text(
+                        "🐦‍⬛", fontSize = 36.sp,
+                        modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50))
+                            .clickable { Sfx.pop(); crowMenu = true }.padding(4.dp),
+                    )
+                    Column(Modifier.weight(1f).clickable { crowMenu = true }) {
                         Text("Crowbox", style = MaterialTheme.typography.displaySmall)
-                        Text("Ворон собирает всё, что ты заскринил", style = MaterialTheme.typography.bodySmall)
+                        Text("Нажми на ворона, чтобы дать задание", style = MaterialTheme.typography.bodySmall)
                     }
                     IconButton(onClick = openSettings) {
                         Icon(Icons.Filled.Menu, contentDescription = "Меню", tint = Pal.Amber)
@@ -190,7 +198,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             }
                         }
                     }
-                    if (model is ModelManager.State.Ready && app.prefs.useAi && !progress.running) {
+                    if (!progress.running && (ai.running || ai.lastResult != null || (model is ModelManager.State.Ready && app.prefs.useAi))) {
                         Spacer(Modifier.height(12.dp))
                         if (ai.running) {
                             Text("🧠 " + ai.step, style = MaterialTheme.typography.bodyMedium)
@@ -203,15 +211,24 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text("Карточками уже можно пользоваться, ИИ делает их точнее.", style = MaterialTheme.typography.bodySmall)
+                            Text("Карточками уже можно пользоваться, ворон делает их точнее.", style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(8.dp))
-                            GhostButton("Остановить ИИ", color = Pal.Muted) { app.refiner.stop() }
+                            GhostButton("Остановить", color = Pal.Muted) { app.refiner.stop() }
                         } else {
                             ai.lastResult?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = Pal.Gold)
                                 Spacer(Modifier.height(8.dp))
                             }
-                            if (pendingAi > 0) {
+                            if (ai.moved.isNotEmpty()) {
+                                Text(
+                                    ai.moved.take(4).joinToString("\n") { (_, from, to) -> "${app.catOf(from).emoji} → ${app.catOf(to).emoji} ${app.catOf(to).title}" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                GhostButton("↩  Вернуть как было", color = Pal.Muted) { app.refiner.undoMoves() }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (pendingAi > 0 && model is ModelManager.State.Ready && app.prefs.useAi) {
                                 GhostButton("🧠  Уточнить с ИИ: $pendingAi карт.", Modifier.fillMaxWidth()) { app.refiner.start() }
                                 if (app.refiner.weakPhone) {
                                     Spacer(Modifier.height(4.dp))
@@ -305,6 +322,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             }
         }
     }
+    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp)
     if (newCategory) NewCategoryDialog(onDismiss = { newCategory = false })
     deleteCat?.let { c ->
         val n = counts.filter { it.category == c.key }.sumOf { it.total }
@@ -343,4 +361,39 @@ private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, onLongClic
             if (total > 0) Text("всего: $total", style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
         }
     }
+}
+
+/** Задания ворону: готовые команды, которые маленький ИИ точно поймёт. */
+@Composable
+private fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit) {
+    val ctx = LocalContext.current
+    val app = CrowApp.instance
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun run(block: () -> Unit) { Sfx.pop(); onDismiss(); block() }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("🐦‍⬛ Что сделать?", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GhostButton("🔄  Перепроверь «Другое»", Modifier.fillMaxWidth()) { run { app.refiner.recheck(Category.OTHER.name) } }
+                GhostButton("🔄  Перепроверь «Приколы»", Modifier.fillMaxWidth()) { run { app.refiner.recheck(Category.FUN.name) } }
+                GhostButton("🔄  Перепроверь все папки", Modifier.fillMaxWidth()) { run { app.refiner.recheck(null) } }
+                GhostButton("🧹  Найди повторы", Modifier.fillMaxWidth()) {
+                    run {
+                        scope.launch {
+                            val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.vladislavvest.crowbox.scan.Dedup.removeExisting(app) }
+                            android.widget.Toast.makeText(ctx, if (n == 0) "Повторов нет 👍" else "Убрал повторов: $n", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                GhostButton("❓  Как это работает", Modifier.fillMaxWidth(), color = Pal.Muted) { run(openHelp) }
+                Text(
+                    "Перепроверка идёт в фоне. Карточки, которые ты поправил сам, ворон не трогает.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Закрыть", color = Pal.Soft) } },
+    )
 }
