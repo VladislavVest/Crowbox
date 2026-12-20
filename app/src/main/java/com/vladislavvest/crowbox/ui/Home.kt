@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val cats by app.categories.collectAsState()
     var newCategory by remember { mutableStateOf(false) }
     var deleteCat by remember { mutableStateOf<Cat?>(null) }
+    var folderMenu by remember { mutableStateOf<Cat?>(null) }
+    var renameCat by remember { mutableStateOf<Cat?>(null) }
+    var reorder by remember { mutableStateOf(false) }
     val progress by app.scanner.progress.collectAsState()
     val model by app.models.state.collectAsState()
     val ai by app.refiner.state.collectAsState()
@@ -138,12 +142,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(2) }) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "🐦‍⬛", fontSize = 36.sp,
-                        modifier = Modifier.padding(end = 8.dp).clip(RoundedCornerShape(50))
-                            .clickable { Sfx.pop(); crowMenu = true }.padding(4.dp),
-                    )
+                Row(Modifier.fillMaxWidth().statusBarsPadding().zIndex(5f), verticalAlignment = Alignment.CenterVertically) {
+                    FlyingCrow(56.dp) { crowMenu = true }
+                    Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f).clickable { crowMenu = true }) {
                         Text("Crowbox", style = MaterialTheme.typography.displaySmall)
                         Text("Нажми на ворона, чтобы дать задание", style = MaterialTheme.typography.bodySmall)
@@ -302,7 +303,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     CategoryTile(
                         cat, todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }, fresh = mine.sumOf { it.fresh },
                         locked = isLocked && !secretOpen,
-                        onLongClick = { if (cat.key != Category.OTHER.name) deleteCat = cat },
+                        onLongClick = { Sfx.click(); folderMenu = cat },
                     ) { if (isLocked && !secretOpen) pinFor = cat.key else openCategory(cat.key) }
                 }
                 item(key = "new") {
@@ -315,7 +316,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                 }
                 item(span = { GridItemSpan(2) }) {
                     Text(
-                        "Чтобы убрать ненужную категорию, зажми её плитку пальцем.",
+                        "Зажми папку пальцем, чтобы переименовать её, поменять порядок или убрать.",
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -335,6 +336,16 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard)
     pinFor?.let { key -> PinDialog("check", onDismiss = { pinFor = null }) { pinFor = null; openCategory(key) } }
     if (newCategory) NewCategoryDialog(onDismiss = { newCategory = false })
+    folderMenu?.let { c ->
+        FolderMenuDialog(
+            c, onDismiss = { folderMenu = null },
+            onRename = { folderMenu = null; renameCat = c },
+            onReorder = { folderMenu = null; reorder = true },
+            onDelete = { folderMenu = null; deleteCat = c },
+        )
+    }
+    renameCat?.let { c -> RenameCategoryDialog(c, onDismiss = { renameCat = null }) }
+    if (reorder) ReorderFoldersDialog(onDismiss = { reorder = false })
     deleteCat?.let { c ->
         val n = counts.filter { it.category == c.key }.sumOf { it.total }
         DeleteCategoryDialog(c, n, onDismiss = { deleteCat = null }, onDeleted = {})

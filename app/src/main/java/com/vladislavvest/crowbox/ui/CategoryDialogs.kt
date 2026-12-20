@@ -20,6 +20,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.data.Cat
@@ -150,5 +156,121 @@ fun ChangeCategoryDialog(current: String, onDismiss: () -> Unit, onPick: (String
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+    )
+}
+
+/** Долгое нажатие на папку: переименовать, поменять порядок, убрать. */
+@Composable
+fun FolderMenuDialog(cat: Cat, onDismiss: () -> Unit, onRename: () -> Unit, onReorder: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("${cat.emoji} ${cat.title}", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                GhostButton("✏️  Переименовать", Modifier.fillMaxWidth()) { onRename() }
+                GhostButton("↕️  Поменять порядок папок", Modifier.fillMaxWidth()) { onReorder() }
+                if (cat.key != com.vladislavvest.crowbox.data.Category.OTHER.name) {
+                    GhostButton("🗑  Убрать папку", Modifier.fillMaxWidth(), color = Pal.Red) { onDelete() }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть", color = Pal.Soft) } },
+    )
+}
+
+/** Новое имя и значок папки. */
+@Composable
+fun RenameCategoryDialog(cat: Cat, onDismiss: () -> Unit) {
+    val app = CrowApp.instance
+    var title by remember { mutableStateOf(cat.title) }
+    var emoji by remember { mutableStateOf(cat.emoji) }
+    val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.PanelBorder, cursorColor = Pal.Orange)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("Переименовать папку", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                OutlinedTextField(title, { title = it.take(30) }, label = { Text("Название") }, singleLine = true, colors = colors)
+                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Значок (эмодзи)") }, singleLine = true, colors = colors)
+                androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
+                Text("Карточки останутся на месте, ворон будет класть сюда то же, что и раньше.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = title.isNotBlank(), onClick = {
+                Sfx.pop()
+                val upd = cat.copy(title = title.trim(), emoji = emoji.trim().ifBlank { cat.emoji })
+                app.scope.launch { app.db.cards().saveCategory(upd) }
+                onDismiss()
+            }) { Text("Сохранить", color = Pal.Orange) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+    )
+}
+
+/** Порядок папок: тянешь за ☰ пальцем, на каждом шаге тихий «клик». */
+@Composable
+fun ReorderFoldersDialog(onDismiss: () -> Unit) {
+    val app = CrowApp.instance
+    val initial = remember { app.categories.value }
+    var list by remember { mutableStateOf(initial) }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var offset by remember { mutableStateOf(0f) }
+    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 50.dp.toPx() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text("Порядок папок", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Тяни за ☰ вверх или вниз", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                list.forEach { c ->
+                    val isDrag = dragging == c.key
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.fillMaxWidth().height(50.dp)
+                            .zIndex(if (isDrag) 1f else 0f)
+                            .graphicsLayer { translationY = if (isDrag) offset else 0f; scaleX = if (isDrag) 1.03f else 1f; scaleY = scaleX }
+                            .background(if (isDrag) Pal.Dusk else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Text("${c.emoji}  ${c.title}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        Text(
+                            "☰", style = MaterialTheme.typography.titleLarge, color = Pal.Amber,
+                            modifier = Modifier.padding(horizontal = 12.dp).pointerInput(c.key) {
+                                detectDragGestures(
+                                    onDragStart = { dragging = c.key; offset = 0f; Sfx.click() },
+                                    onDragEnd = { dragging = null; offset = 0f },
+                                    onDragCancel = { dragging = null; offset = 0f },
+                                ) { change, amount ->
+                                    change.consume()
+                                    offset += amount.y
+                                    val i = list.indexOfFirst { it.key == c.key }
+                                    if (offset > rowPx / 2 && i < list.size - 1) {
+                                        list = list.toMutableList().also { it.add(i + 1, it.removeAt(i)) }
+                                        offset -= rowPx; Sfx.click()
+                                    } else if (offset < -rowPx / 2 && i > 0) {
+                                        list = list.toMutableList().also { it.add(i - 1, it.removeAt(i)) }
+                                        offset += rowPx; Sfx.click()
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                Sfx.pop()
+                val order = list
+                app.scope.launch { order.forEachIndexed { i, c -> app.db.cards().saveCategory(c.copy(sort = i)) } }
+                onDismiss()
+            }) { Text("Готово", color = Pal.Orange) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
     )
 }
