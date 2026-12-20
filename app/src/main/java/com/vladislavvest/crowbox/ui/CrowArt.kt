@@ -19,6 +19,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -61,12 +63,18 @@ fun CrowPicture(modifier: Modifier = Modifier, skin: String? = null) {
 fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
     val angle = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val r = with(LocalDensity.current) { 70.dp.toPx() }
+    val density = LocalDensity.current
+    // траектория каждый раз новая: размах, направление и фигура (овал, восьмёрка, волна)
+    var path by remember { mutableStateOf(FlightPath()) }
     val a = angle.value
-    // круг: вправо-вниз, потом поверху обратно на место
-    val dx = r * (1 - cos(a))
-    val dy = r * sin(a) * 0.6f
-    val facingLeft = a > 0f && sin(a) < 0f
+    val rx = with(density) { path.rx.dp.toPx() }
+    val ry = with(density) { path.ry.dp.toPx() }
+    val dx = rx * (1 - cos(a))
+    val dy = ry * path.dir * sin(path.k * a) / if (path.k == 1) 1f else 1.4f
+    // куда летит сейчас: вправо или влево, вверх или вниз
+    val vx = sin(a)
+    val vy = path.dir * path.k * cos(path.k * a)
+    val flying = a > 0f
     CrowPicture(
         Modifier
             .zIndex(10f)
@@ -74,20 +82,36 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
             .graphicsLayer {
                 translationX = dx
                 translationY = dy
-                scaleX = if (facingLeft) -1f else 1f
-                rotationZ = if (a > 0f && a < 2 * PI.toFloat()) 8f * sin(a) else 0f
+                scaleX = if (flying && vx < 0f) -1f else 1f
+                rotationZ = if (flying) (vy * 10f * if (vx < 0f) -1f else 1f).coerceIn(-18f, 18f) else 0f
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                if (angle.isRunning) return@clickable
                 Sfx.cawTap()
-                scope.launch {
+                // задания открываются сразу, а ворон в это время летает
+                onLanded()
+                if (!angle.isRunning) scope.launch {
+                    path = FlightPath.random()
                     angle.snapTo(0f)
-                    angle.animateTo(2 * PI.toFloat(), tween(1300, easing = FastOutSlowInEasing))
+                    angle.animateTo(2 * PI.toFloat(), tween(path.ms, easing = FastOutSlowInEasing))
                     angle.snapTo(0f)
-                    onLanded()
                 }
             },
     )
+}
+
+private class FlightPath(val rx: Float = 70f, val ry: Float = 40f, val dir: Float = 1f, val k: Int = 1, val ms: Int = 1500) {
+    companion object {
+        fun random(): FlightPath {
+            val r = Random.Default
+            return FlightPath(
+                rx = 45f + r.nextFloat() * 70f,
+                ry = 20f + r.nextFloat() * 45f,
+                dir = if (r.nextBoolean()) 1f else -1f,
+                k = listOf(1, 1, 2, 3).random(r),
+                ms = 1300 + r.nextInt(900),
+            )
+        }
+    }
 }
 
 /** Снег поверх фона. На слабом телефоне снежинок меньше. */
