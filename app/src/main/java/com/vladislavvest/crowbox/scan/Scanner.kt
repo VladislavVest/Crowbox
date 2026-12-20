@@ -206,7 +206,7 @@ class Scanner(private val app: CrowApp) {
     /** Текст или ссылка, присланные через «Поделиться». */
     fun addText(text: String) {
         app.scope.launch(Dispatchers.IO) {
-            LinkPreview.onlyLink(text)?.let { url -> addLink(url); return@launch }
+            LinkPreview.sharedLink(text)?.let { (url, hint) -> addLink(url, hint); return@launch }
             saveLock.withLock {
                 addedByCat.clear()
                 known = app.db.cards().allOnce().toMutableList()
@@ -221,9 +221,20 @@ class Scanner(private val app: CrowApp) {
     }
 
     /** Из ссылки и её превью — готовая карточка (без id). */
-    private fun linkCard(url: String, p: LinkPreview.Preview?, base: Card): Card {
+    private fun linkCard(url: String, fetched: LinkPreview.Preview?, base: Card, hint: String = ""): Card {
         val link = LinkPreview.tidyUrl(url)
-        if (p == null || p.title.isBlank() && p.description.isBlank()) {
+        // со страницы ничего не пришло, но приложение прислало подпись — берём её
+        // подпись от приложения (обычно точное название ролика) важнее заголовка страницы
+        val f = fetched?.takeIf { it.title.isNotBlank() }
+        val p = when {
+            hint.isNotBlank() -> LinkPreview.Preview(
+                hint,
+                listOfNotNull(f?.title?.takeIf { !it.equals(hint, true) }, f?.description).filter { it.isNotBlank() }.joinToString(". "),
+                f?.image.orEmpty(), LinkPreview.siteName(url),
+            )
+            else -> f
+        }
+        if (p == null) {
             return base.copy(
                 category = Category.OTHER.name, title = LinkPreview.placeholder(url),
                 summary = "Название подтяну, когда появится интернет", link = link, source = "link", ocrText = "",
@@ -243,7 +254,7 @@ class Scanner(private val app: CrowApp) {
     }
 
     /** Прислали ссылку: заглядываем на страницу за названием и превью. */
-    private suspend fun addLink(url: String) {
+    private suspend fun addLink(url: String, hint: String = "") {
         _progress.value = Progress(running = true, step = "Ворон заглядывает по ссылке…", total = 1)
         val p = LinkPreview.fetch(url)
         saveLock.withLock {
@@ -254,7 +265,7 @@ class Scanner(private val app: CrowApp) {
                 _progress.value = Progress(lastResult = "Такая ссылка уже есть", added = false)
                 return
             }
-            val card = linkCard(url, p, Card(takenAt = System.currentTimeMillis(), fresh = 2))
+            val card = linkCard(url, p, Card(takenAt = System.currentTimeMillis(), fresh = 2), hint)
             dao.insert(card)
             app.addShinies(com.vladislavvest.crowbox.data.Nest.PER_CARD)
             addedByCat[card.category] = 1
@@ -271,7 +282,7 @@ class Scanner(private val app: CrowApp) {
     fun retryLinks() {
         app.scope.launch(Dispatchers.IO) {
             val dao = app.db.cards()
-            dao.allOnce().filter { it.link.isNotBlank() && (it.source == "link" || (it.source != "manual" && it.title.startsWith("http"))) }.forEach { c ->
+            dao.allOnce().filter { it.link.isNotBlank() && (it.source == "link" || (it.source != "manual" && (it.title.startsWith("http") || (it.title.endsWith("Скриншот") && it.mediaId == 0L && it.imageUri.isBlank())))) }.forEach { c ->
                 val p = LinkPreview.fetch(c.link) ?: return@forEach
                 val upd = linkCard(c.link, p, c)
                 if (upd.source != "link") saveLock.withLock { dao.update(upd.copy(fresh = 2, imageUri = upd.imageUri.ifBlank { c.imageUri })) }
