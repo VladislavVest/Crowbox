@@ -67,6 +67,31 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("aiLoading", false)
         set(v) = sp.edit(commit = true) { putBoolean("aiLoading", v) }
 
+    /** Когда приложение ушло с экрана (0 — сейчас на экране). Отличает «телефон выгрузил в фоне» от настоящего падения. */
+    var bgSince: Long
+        get() = sp.getLong("bgSince", 0L)
+        set(v) = sp.edit(commit = true) { putLong("bgSince", v) }
+
+    /** Незаконченная работа ИИ: «run», «recheck:<папка|*>», «rewrite:id:<n>», «rewrite:cat:<папка>». */
+    var aiPending: String?
+        get() = sp.getString("aiPending", null)
+        set(v) = sp.edit(commit = true) { if (v == null) remove("aiPending") else putString("aiPending", v) }
+
+    /** Карточки, которые незаконченная работа уже сделала. */
+    var aiPendingDone: Set<Long>
+        get() = sp.getString("aiPendingDone", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.toSet()
+        set(v) = sp.edit { putString("aiPendingDone", v.joinToString(",")) }
+
+    fun markAiDone(id: Long) {
+        val cur = sp.getString("aiPendingDone", "").orEmpty()
+        sp.edit { putString("aiPendingDone", if (cur.isEmpty()) "$id" else "$cur,$id") }
+    }
+
+    /** Один раз предлагали снять ограничения батареи. */
+    var batteryAsked: Boolean
+        get() = sp.getBoolean("batteryAsked", false)
+        set(v) = sp.edit { putBoolean("batteryAsked", v) }
+
     var aiCrashed: Boolean
         get() = sp.getBoolean("aiCrashed", false)
         set(v) = sp.edit { putBoolean("aiCrashed", v) }
