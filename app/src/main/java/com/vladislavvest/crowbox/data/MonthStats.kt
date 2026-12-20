@@ -24,7 +24,7 @@ object MonthStats {
         val done = rows.sumOf { it.done }
         val movies = rows.firstOrNull { it.key == Category.MOVIES.name }
         return when {
-            added == 0 -> "В этом месяце скринов не было. Ворон скучает 🐦‍⬛"
+            added == 0 -> "В этом месяце скринов не было. Ворон скучает"
             movies != null && movies.added >= 5 && movies.done * 3 < movies.added ->
                 "Наскринил ${movies.added} фильмов, посмотрел ${movies.done}. Не стыдно? 😄"
             done == 0 -> "Всё отложено на потом. Ворон верит, что «потом» наступит 😏"

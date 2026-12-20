@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
             val uris: List<Uri> = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
             uris.forEach { app.scanner.addManual(it) }
-            if (uris.isNotEmpty()) Toast.makeText(this, "🐦‍⬛ Ворон разбирает картинки: ${uris.size}", Toast.LENGTH_SHORT).show()
+            if (uris.isNotEmpty()) Toast.makeText(this, "Ворон разбирает картинки: ${uris.size}", Toast.LENGTH_SHORT).show()
             intent.action = null
             return
         }
@@ -126,11 +126,11 @@ class MainActivity : ComponentActivity() {
         when {
             uri != null && intent.type?.startsWith("image/") == true -> {
                 app.scanner.addManual(uri)
-                Toast.makeText(this, "🐦‍⬛ Ворон разбирает картинку…", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Ворон разбирает картинку…", Toast.LENGTH_SHORT).show()
             }
             text.isNotBlank() -> {
                 app.scanner.addText(text)
-                Toast.makeText(this, "🐦‍⬛ Карточка добавлена", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Карточка добавлена", Toast.LENGTH_SHORT).show()
             }
         }
         intent.action = null

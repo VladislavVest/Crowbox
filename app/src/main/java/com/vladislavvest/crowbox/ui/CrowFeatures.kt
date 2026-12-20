@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -61,11 +62,16 @@ import kotlinx.coroutines.withContext
 private fun toast(ctx: android.content.Context, s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
 
 @Composable
-private fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composable () -> Unit = {}, dismissText: String = "Закрыть", body: @Composable () -> Unit) {
+private fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composable () -> Unit = {}, dismissText: String = "Закрыть", crow: Boolean = false, body: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (crow) { CrowPicture(Modifier.size(40.dp)); Spacer(Modifier.width(8.dp)) }
+                Text(title, style = MaterialTheme.typography.titleMedium)
+            }
+        },
         text = { Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) { body() } },
         confirmButton = confirm,
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText, color = Pal.Soft) } },
@@ -82,17 +88,17 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
     fun close(block: () -> Unit = {}) { onDismiss(); block() }
     when (page) {
         "folder" -> PickFolderDialog(onDismiss) { key ->
-            close { app.refiner.recheck(key); toast(ctx, "🐦‍⬛ Ворон перепроверяет «${app.catOf(key).title}»…") }
+            close { app.refiner.recheck(key); toast(ctx, "Ворон перепроверяет «${app.catOf(key).title}»…") }
         }
         "clean" -> CleanupDialog(onDismiss)
         "tonight" -> TonightDialog(onDismiss) { id -> close { openCard(id) } }
         "month" -> MonthDialog(onDismiss)
         "nest" -> NestDialog(onDismiss)
-        else -> CrowDialog("🐦‍⬛ Что сделать?", onDismiss) {
+        else -> CrowDialog("Что сделать?", onDismiss, crow = true) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Разобрать", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                 GhostButton("🔄  Перепроверь все папки", Modifier.fillMaxWidth()) {
-                    close { app.refiner.recheck(null); toast(ctx, "🐦‍⬛ Ворон перепроверяет все папки…") }
+                    close { app.refiner.recheck(null); toast(ctx, "Ворон перепроверяет все папки…") }
                 }
                 GhostButton("📂  Перепроверь папку…", Modifier.fillMaxWidth()) { page = "folder" }
                 GhostButton("🔁  Найди повторы", Modifier.fillMaxWidth()) {
@@ -428,7 +434,7 @@ fun SmartActions(c: Card) {
                     is Actions.Act.Link -> Intent(Intent.ACTION_VIEW, Uri.parse(a.url))
                     is Actions.Act.Event -> Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
                         .putExtra(CalendarContract.Events.TITLE, c.title)
-                        .putExtra(CalendarContract.Events.DESCRIPTION, c.summary + "\n\nИз Crowbox 🐦‍⬛")
+                        .putExtra(CalendarContract.Events.DESCRIPTION, c.summary + "\n\nИз Crowbox")
                         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, a.atMs)
                         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, a.atMs + if (a.allDay) 86_400_000L else 3_600_000L)
                         .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, a.allDay)

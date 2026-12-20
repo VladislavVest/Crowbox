@@ -410,7 +410,7 @@ fun UpdateDialog() {
             val notes = remember(st.notes) { Updater.shortNotes(st.notes) }
             AlertDialog(
                 onDismissRequest = { },
-                title = { Text("Вышел Crowbox ${st.version} 🐦‍⬛", style = MaterialTheme.typography.titleMedium) },
+                title = { Row(verticalAlignment = Alignment.CenterVertically) { CrowPicture(Modifier.size(40.dp)); Spacer(Modifier.width(8.dp)); Text("Вышел Crowbox ${st.version}", style = MaterialTheme.typography.titleMedium) } },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         if (notes.isNotBlank()) {
