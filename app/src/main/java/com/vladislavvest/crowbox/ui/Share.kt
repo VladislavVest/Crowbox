@@ -13,7 +13,7 @@ object Share {
         if (card.summary.isNotBlank()) append(card.summary).append('\n')
         if (card.details.isNotBlank()) append('\n').append(card.details).append('\n')
         if (card.link.isNotBlank()) append('\n').append(card.link).append('\n')
-        append("\nСохранено в Crowbox 🐦‍⬛")
+        append("\nСохранено в Crowbox")
     }
 
     fun send(ctx: Context, card: Card, withImage: Boolean) {

@@ -185,7 +185,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             if (key != c.category) {
                 CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
                 CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
-                android.widget.Toast.makeText(ctx, "🐦‍⬛ Спасибо! Ворон запомнил, куда класть такие скрины", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(ctx, "Спасибо! Ворон запомнил, куда класть такие скрины", android.widget.Toast.LENGTH_SHORT).show()
                 scope.launch { dao.update(c.copy(category = key, source = "manual")) }
             }
         }

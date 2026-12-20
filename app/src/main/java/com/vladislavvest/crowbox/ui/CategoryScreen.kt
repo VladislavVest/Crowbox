@@ -111,7 +111,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                         val text = chosen.joinToString("\n") { c -> "• " + c.title + (if (c.link.isNotBlank()) " " + c.link else "") }
                         ctx.startActivity(android.content.Intent.createChooser(
                             android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(android.content.Intent.EXTRA_TEXT, "${cat.emoji} ${cat.title}:\n$text\n\nСобрано в Crowbox 🐦‍⬛"),
+                                .putExtra(android.content.Intent.EXTRA_TEXT, "${cat.emoji} ${cat.title}:\n$text\n\nСобрано в Crowbox"),
                             "Поделиться списком",
                         ))
                     }
@@ -125,7 +125,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Chip("🔄", Pal.Amber) {
                         CrowApp.instance.refiner.recheck(cat.key)
-                        android.widget.Toast.makeText(ctx, "🐦‍⬛ Ворон перепроверяет папку…", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, "Ворон перепроверяет папку…", android.widget.Toast.LENGTH_SHORT).show()
                     }
                     Spacer(Modifier.width(8.dp))
                     if (cat.key != Category.OTHER.name) {
@@ -193,7 +193,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     dao.update(c.copy(category = key, source = "manual"))
                 }
             }
-            android.widget.Toast.makeText(ctx, "🐦‍⬛ Перенёс: ${ids.size}. Спасибо, ворон запомнил!", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, "Перенёс: ${ids.size}. Спасибо, ворон запомнил!", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     if (deleteSelected) {

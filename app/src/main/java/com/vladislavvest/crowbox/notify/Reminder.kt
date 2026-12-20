@@ -42,7 +42,7 @@ object Reminder {
     fun text(todoByCat: List<Triple<String, String, Int>>): String? {
         val top = todoByCat.filter { it.third > 0 }.maxByOrNull { it.third } ?: return null
         val (emoji, title, n) = top
-        return "$emoji $title: в планах $n. Загляни в Crowbox 🐦‍⬛"
+        return "$emoji $title: в планах $n. Загляни в Crowbox"
     }
 
     class Worker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
