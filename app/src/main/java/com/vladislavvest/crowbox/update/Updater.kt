@@ -41,8 +41,16 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
 
     val currentVersion: String get() = BuildConfig.VERSION_NAME
 
+    /** Скачивание запущено из окошка «Вышла новая версия» — показываем прогресс там же. */
+    @Volatile var fromPrompt = false
+
+    /** Когда проверяли последний раз (для проверки при возвращении в приложение). */
+    @Volatile var lastCheckMs = 0L
+
     fun check(silent: Boolean = false) {
         if (_state.value is State.Checking || _state.value is State.Downloading) return
+        if (silent && (_state.value is State.Available || _state.value is State.Downloaded)) return
+        lastCheckMs = System.currentTimeMillis()
         scope.launch(Dispatchers.IO) {
             if (!silent) _state.value = State.Checking
             try {
@@ -147,6 +155,18 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     companion object {
+        /** Из описания релиза — только «Что нового», без разметки, несколько строк. */
+        fun shortNotes(body: String, maxLines: Int = 6): String {
+            val lines = body.lines()
+            val start = lines.indexOfFirst { it.contains("Что нового") }
+            val section = if (start >= 0) lines.drop(start + 1).takeWhile { l -> !(l.contains("**") && !l.trimStart().startsWith("-")) && !l.startsWith("#") }
+            else lines
+            return section.map { it.trim().removePrefix("-").removePrefix("*").trim().replace("**", "") }
+                .filter { it.isNotBlank() }
+                .take(maxLines)
+                .joinToString("\n") { "• " + if (it.length > 140) it.take(137).trimEnd() + "…" else it }
+        }
+
         /** «v.0.1.2», «V0.1.2», «0.1.2» → «0.1.2». */
         fun cleanVersion(raw: String): String =
             Regex("""\d+""").findAll(raw).map { it.value.trimStart('0').ifEmpty { "0" } }.take(3).joinToString(".")
