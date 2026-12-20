@@ -344,27 +344,74 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
 fun UpdateDialog() {
     val app = CrowApp.instance
     val s by app.updater.state.collectAsState()
-    val available = s as? Updater.State.Available ?: return
-    if (app.prefs.skippedUpdate == available.version) return
-    AlertDialog(
-        onDismissRequest = { app.updater.dismiss() },
-        title = { Text("Вышла версия ${available.version}", style = MaterialTheme.typography.titleMedium) },
-        text = {
-            Text(
-                available.notes.ifBlank { "Обновить Crowbox сейчас?" }.take(600),
-                style = MaterialTheme.typography.bodyMedium,
+    when (val st = s) {
+        is Updater.State.Available -> {
+            if (System.currentTimeMillis() < app.prefs.updateRemindAt) return
+            val notes = remember(st.notes) { Updater.shortNotes(st.notes) }
+            AlertDialog(
+                onDismissRequest = { },
+                title = { Text("Вышел Crowbox ${st.version} 🐦‍⬛", style = MaterialTheme.typography.titleMedium) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        if (notes.isNotBlank()) {
+                            Text("Что нового:", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                            Spacer(Modifier.height(4.dp))
+                            Text(notes, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        Text("Ворон сам скачает обновление, тебе останется нажать «Установить». Карточки и настройки сохранятся.", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { app.updater.fromPrompt = true; app.updater.download(st) }) { Text("Обновить", color = Pal.Orange) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        app.prefs.updateRemindAt = System.currentTimeMillis() + 24L * 3_600_000
+                        app.updater.dismiss()
+                    }) { Text("Позже", color = Pal.Soft) }
+                },
+                containerColor = Pal.Deep,
             )
-        },
-        confirmButton = {
-            TextButton(onClick = { app.updater.download(available) }) { Text("Обновить", color = Pal.Orange) }
-        },
-        dismissButton = {
-            TextButton(onClick = { app.prefs.skippedUpdate = available.version; app.updater.dismiss() }) {
-                Text("Позже", color = Pal.Soft)
-            }
-        },
-        containerColor = Pal.Deep,
-    )
+        }
+        is Updater.State.Downloading -> if (app.updater.fromPrompt) AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Скачиваю Crowbox ${st.version}…", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { st.percent / 100f }, modifier = Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text("${st.percent}%", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {},
+            containerColor = Pal.Deep,
+        )
+        is Updater.State.Downloaded -> if (app.updater.fromPrompt) AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Обновление скачано ✓", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    "Нажми «Установить». Если телефон попросит разрешение «Установка неизвестных приложений», включи его для Crowbox, вернись сюда и нажми «Установить» ещё раз.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = { TextButton(onClick = { app.updater.install(st.file) }) { Text("Установить", color = Pal.Orange) } },
+            dismissButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.dismiss() }) { Text("Позже", color = Pal.Soft) } },
+            containerColor = Pal.Deep,
+        )
+        is Updater.State.Error -> if (app.updater.fromPrompt) AlertDialog(
+            onDismissRequest = { app.updater.fromPrompt = false; app.updater.dismiss() },
+            title = { Text("Не получилось обновиться", style = MaterialTheme.typography.titleMedium) },
+            text = { Text(st.message + "\nПроверь интернет и попробуй ещё раз.", style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.check() }) { Text("Ещё раз", color = Pal.Orange) } },
+            dismissButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.dismiss() }) { Text("Закрыть", color = Pal.Soft) } },
+            containerColor = Pal.Deep,
+        )
+        else -> {}
+    }
 }
 
 

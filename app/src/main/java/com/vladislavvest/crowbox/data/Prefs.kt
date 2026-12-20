@@ -120,6 +120,11 @@ class Prefs(ctx: Context) {
         get() = sp.getStringSet("lockedCats", emptySet()) ?: emptySet()
         set(v) = sp.edit { putStringSet("lockedCats", v) }
 
+    /** «Позже» в окошке обновления: не напоминать до этого времени. */
+    var updateRemindAt: Long
+        get() = sp.getLong("updateRemindAt", 0L)
+        set(v) = sp.edit { putLong("updateRemindAt", v) }
+
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""
         set(v) = sp.edit { putString("skippedUpdate", v) }

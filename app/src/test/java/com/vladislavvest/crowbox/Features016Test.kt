@@ -67,4 +67,9 @@ class Features016Test {
         assertEquals(Secret.hash("1234", "s"), Secret.hash("1234", "s"))
         assertNotEquals(Secret.hash("1234", "s"), Secret.hash("1234", "t"))
     }
+
+    @Test fun updateNotes() {
+        val body = "## Crowbox 0.1.17\n\n📥 **Как установить**\n1. Скачай\n\n✨ **Что нового**\n- 🔒 Папка закрывается\n- 🐦 **Ворон** умнее\n\n📦 **Также недавно**\n- старое"
+        assertEquals("• 🔒 Папка закрывается\n• 🐦 Ворон умнее", com.vladislavvest.crowbox.update.Updater.shortNotes(body))
+    }
 }

@@ -87,6 +87,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // приложение долго висело в памяти — раз в 6 часов тихо проверяем новую версию
+        val u = (application as CrowApp).updater
+        if (System.currentTimeMillis() - u.lastCheckMs > 6L * 3_600_000) u.check(silent = true)
+    }
+
     override fun onStop() {
         super.onStop()
         // ушли из приложения — секретные папки снова закрыты
