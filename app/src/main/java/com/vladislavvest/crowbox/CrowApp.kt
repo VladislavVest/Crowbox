@@ -193,7 +193,7 @@ class CrowApp : Application() {
         const val PRIVACY_URL = "https://github.com/VladislavVest/Crowbox/blob/main/PRIVACY.md"
         const val RUSTORE_URL = "https://www.rustore.ru/catalog/app/com.vladislavvest.crowbox"
         /** Для RuStore: кто разместил приложение. Пусто — строка не показывается. */
-        const val DEVELOPER_NAME = ""
+        const val DEVELOPER_NAME = "Vestimo Studio"
         const val DEVELOPER_INN = ""
     }
 }
