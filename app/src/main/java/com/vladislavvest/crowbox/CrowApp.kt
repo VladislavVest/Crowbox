@@ -101,10 +101,14 @@ class CrowApp : Application() {
         fixFunCards()
         com.vladislavvest.crowbox.notify.Reminder.schedule(this)
         // Прошлый запуск ИИ уронил приложение (не хватило памяти) — выключаем ИИ, будут правила
+        // Если приложение было свёрнуто, его просто выгрузил телефон: это не падение, работу продолжим.
         if (prefs.aiLoading) {
             prefs.aiLoading = false
-            prefs.aiCrashed = true
-            prefs.useAi = false
+            if (prefs.bgSince == 0L) {
+                prefs.aiCrashed = true
+                prefs.useAi = false
+                prefs.aiPending = null
+            }
         }
     }
 

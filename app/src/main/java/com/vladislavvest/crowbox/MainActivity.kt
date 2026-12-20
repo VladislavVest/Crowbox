@@ -83,12 +83,20 @@ class MainActivity : ComponentActivity() {
                     pendingCard.value = null
                 }
                 UpdateDialog()
+                com.vladislavvest.crowbox.ui.BatteryHint()
             }
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as CrowApp).prefs.bgSince = 0L
+    }
+
     override fun onResume() {
         super.onResume()
+        // телефон выгрузил приложение посреди работы ИИ — продолжаем с того же места
+        (application as CrowApp).refiner.resumePending()
         // приложение долго висело в памяти — раз в 6 часов тихо проверяем новую версию
         val u = (application as CrowApp).updater
         if (System.currentTimeMillis() - u.lastCheckMs > 6L * 3_600_000) u.check(silent = true)
@@ -96,6 +104,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (!isChangingConfigurations) (application as CrowApp).prefs.bgSince = System.currentTimeMillis()
         // ушли из приложения — секретные папки снова закрыты
         if (!isChangingConfigurations) (application as CrowApp).secretOpen.value = false
     }
