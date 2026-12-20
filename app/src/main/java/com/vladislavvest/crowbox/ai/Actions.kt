@@ -29,11 +29,16 @@ object Actions {
     fun phones(text: String): List<String> =
         phoneRe.findAll(text).map { it.value.trim() }.filter { it.count(Char::isDigit) == 11 }.distinct().take(3).toList()
 
+    /** Ссылка без протокола, www, хвоста с метками и «/» в конце — чтобы сравнивать. */
+    fun normLink(url: String): String =
+        url.lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").removePrefix("m.")
+            .substringBefore('?').substringBefore('#').trimEnd('/')
+
     fun links(text: String, cardLink: String = ""): List<String> {
         val raw = (listOf(cardLink) + urlRe.findAll(text).map { it.value }).map { it.trim().trimEnd('.', ',', ')', '!', '?') }
         return raw.filter { it.length >= 5 && !it.contains('@') }
             .map { if (it.startsWith("http", true)) it else "https://$it" }
-            .distinctBy { it.lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/') }
+            .distinctBy { normLink(it) }
             .take(2)
     }
 

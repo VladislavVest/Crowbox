@@ -265,11 +265,19 @@ private fun ViewCard(
             }
             if (c.link.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
-                Text("Ссылка", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
-                Text(c.link, style = MaterialTheme.typography.bodyLarge, color = Pal.Gold, modifier = Modifier.clickable(onClick = onOpenLink))
+                val full = if (c.link.startsWith("http")) c.link else "https://${c.link}"
+                val site = com.vladislavvest.crowbox.scan.LinkPreview.siteName(full)
+                GhostButton(
+                    if (site == "YouTube") "▶  Открыть в YouTube" else "🔗  Открыть " + site.ifBlank { "ссылку" },
+                    Modifier.fillMaxWidth(), onClick = onOpenLink,
+                )
             }
             Spacer(Modifier.height(12.dp))
             Text(if (c.imageUri.isBlank()) "Добавлено $date" else "Скрин от $date", style = MaterialTheme.typography.bodySmall)
+        }
+        if (c.source == "link") {
+            Spacer(Modifier.height(10.dp))
+            Text("🌐 Нет интернета: название и картинку ворон подтянет позже сам", style = MaterialTheme.typography.bodySmall)
         }
         SmartActions(c)
         Spacer(Modifier.height(14.dp))
