@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.notify
 
+import com.vladislavvest.crowbox.tr
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -61,7 +63,7 @@ object CardReminder {
             ) return Result.success()
             val nm = app.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Напоминания о карточках", NotificationManager.IMPORTANCE_HIGH))
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("Напоминания о карточках", "Card reminders"), NotificationManager.IMPORTANCE_HIGH))
             }
             val cat = app.catOf(card.category)
             val open = PendingIntent.getActivity(
@@ -72,9 +74,9 @@ object CardReminder {
             )
             val n = NotificationCompat.Builder(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle("${cat.emoji} Ты просил напомнить")
-                .setContentText(if (secret) "🔒 Карточка из секретной папки" else card.title)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(if (secret) "🔒 Карточка из секретной папки" else card.title + if (card.summary.isNotBlank()) "\n" + card.summary else ""))
+                .setContentTitle(tr("${cat.emoji} Ты просил напомнить", "${cat.emoji} You asked for a reminder"))
+                .setContentText(if (secret) tr("🔒 Карточка из секретной папки", "🔒 A card from a secret folder") else card.title)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(if (secret) tr("🔒 Карточка из секретной папки", "🔒 A card from a secret folder") else card.title + if (card.summary.isNotBlank()) "\n" + card.summary else ""))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

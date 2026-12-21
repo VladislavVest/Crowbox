@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ai
 
+import com.vladislavvest.crowbox.tr
+
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.data.Card
 import com.vladislavvest.crowbox.data.Category
@@ -112,13 +114,13 @@ class AiRefiner(private val app: CrowApp) {
             val dao = app.db.cards()
             val cards = dao.allOnce().filter { it.id !in done && it.source != "manual" && it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category) }
             if (cards.isEmpty()) {
-                _state.value = State(lastResult = "Перепроверять нечего: здесь только карточки, которые ты поправил сам")
+                _state.value = State(lastResult = tr("Перепроверять нечего: здесь только карточки, которые ты поправил сам", "Nothing to recheck: there are only cards you edited yourself"))
                 return@launchJob
             }
             if (app.models.isReady && app.prefs.useAi) {
                 run(cards, force = true)
             } else {
-                _state.value = State(running = true, step = "Ворон перепроверяет по правилам…", total = cards.size)
+                _state.value = State(running = true, step = tr("Ворон перепроверяет по правилам…", "The crow is rechecking by rules…"), total = cards.size)
                 val cats = app.categories.value
                 val moved = ArrayList<Triple<Long, String, String>>()
                 cards.forEach { c ->
@@ -129,8 +131,8 @@ class AiRefiner(private val app: CrowApp) {
                     }
                 }
                 _state.value = State(
-                    lastResult = "Ворон перепроверил карточек: ${cards.size}" +
-                        if (moved.isEmpty()) ". Все лежат на своих местах" else ". Переложил: ${moved.size}",
+                    lastResult = tr("Ворон перепроверил карточек: ${cards.size}", "Cards rechecked: ${cards.size}") +
+                        if (moved.isEmpty()) tr(". Все лежат на своих местах", ". Everything is in its place") else tr(". Переложил: ${moved.size}", ". Moved: ${moved.size}"),
                     moved = moved,
                 )
                 com.vladislavvest.crowbox.ui.Sfx.caw()
@@ -142,7 +144,7 @@ class AiRefiner(private val app: CrowApp) {
     fun pause() {
         if (job?.isActive == true) {
             job?.cancel()
-            _state.value = State(lastResult = "ИИ на паузе")
+            _state.value = State(lastResult = tr("ИИ на паузе", "AI paused"))
         }
     }
 
@@ -156,7 +158,7 @@ class AiRefiner(private val app: CrowApp) {
                 val c = dao.byIdOnce(id) ?: return@forEach
                 if (c.category == to) dao.update(c.copy(category = from, source = "manual"))
             }
-            _state.value = State(lastResult = "Вернул на место: ${moves.size}")
+            _state.value = State(lastResult = tr("Вернул на место: ${moves.size}", "Moved back: ${moves.size}"))
         }
     }
 
@@ -177,10 +179,10 @@ class AiRefiner(private val app: CrowApp) {
             else dao.allOnce().filter { it.category == category && it.source != "manual" && it.id !in done }
             val cards = queue.filter { it.ocrText.isNotBlank() && !app.isLocked(it.category) }
             if (cards.isEmpty()) {
-                _state.value = State(lastResult = "Тут нечего переписывать: нет текста со скрина")
+                _state.value = State(lastResult = tr("Тут нечего переписывать: нет текста со скрина", "Nothing to rewrite: no text from the screenshot"))
                 return@launchJob
             }
-            _state.value = State(running = true, step = "Просыпается ИИ (до минуты)…", total = cards.size)
+            _state.value = State(running = true, step = tr("Просыпается ИИ (до минуты)…", "AI is waking up (up to a minute)…"), total = cards.size)
             var llm: LlmAnalyzer? = null
             var changed = 0
             var rejected = 0
@@ -189,9 +191,10 @@ class AiRefiner(private val app: CrowApp) {
                 app.prefs.aiLoading = true
                 llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
                 llm.examples = app.prefs.corrections
+                llm.titleExamples = app.prefs.titleExamples
                 cards.forEachIndexed { i, card ->
                     coroutineContext.ensureActive()
-                    _state.value = State(running = true, step = "Ворон думает над надписями ${i + 1} из ${cards.size}: ${card.title.take(30)}", done = i, total = cards.size)
+                    _state.value = State(running = true, step = tr("Ворон думает над надписями ${i + 1} из ${cards.size}: ${card.title.take(30)}", "The crow is working on texts ${i + 1} of ${cards.size}: ${card.title.take(30)}"), done = i, total = cards.size)
                     val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
                     app.prefs.markAiDone(fresh.id)
                     val cats = app.categories.value
@@ -202,12 +205,12 @@ class AiRefiner(private val app: CrowApp) {
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Throwable) {
-                        failure = "ИИ не запустился: ${e.message ?: e.javaClass.simpleName}"
+                        failure = tr("ИИ не запустился: ${e.message ?: e.javaClass.simpleName}", "AI didn't start: ${e.message ?: e.javaClass.simpleName}")
                         return@forEachIndexed
                     }
                     app.prefs.aiLoading = false
                     if (res.source != "ai") {
-                        failure = "ИИ ответил непонятно" + llm.lastAnswer.trim().take(60).let { if (it.isNotEmpty()) ": «$it»" else "" }
+                        failure = tr("ИИ ответил непонятно", "AI gave an unclear answer") + llm.lastAnswer.trim().take(60).let { if (it.isNotEmpty()) ": «$it»" else "" }
                         return@forEachIndexed
                     }
                     val titleOk = RewriteCheck.titleOk(res.title, fresh.title, fresh.ocrText)
@@ -225,10 +228,10 @@ class AiRefiner(private val app: CrowApp) {
                 }
                 _state.value = State(
                     lastResult = when {
-                        changed > 0 -> "ИИ переписал надписи: $changed. Если стало хуже, в карточке есть «Вернуть как было»"
+                        changed > 0 -> tr("ИИ переписал надписи: $changed. Если стало хуже, в карточке есть «Вернуть как было»", "AI rewrote texts: $changed. If it got worse, the card has «Restore previous texts»")
                         failure != null -> failure
-                        rejected > 0 -> "ИИ не придумал лучше, оставил как было"
-                        else -> "ИИ не нашёл, что улучшить в надписях"
+                        rejected > 0 -> tr("ИИ не придумал лучше, оставил как было", "AI didn't come up with anything better, kept it as is")
+                        else -> tr("ИИ не нашёл, что улучшить в надписях", "AI found nothing to improve in the texts")
                     },
                     forCard = onlyId,
                 )
@@ -236,7 +239,7 @@ class AiRefiner(private val app: CrowApp) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                _state.value = State(lastResult = "ИИ не запустился: ${e.message ?: "не хватило памяти"}", forCard = onlyId)
+                _state.value = State(lastResult = tr("ИИ не запустился: ${e.message ?: "не хватило памяти"}", "AI didn't start: ${e.message ?: "not enough memory"}"), forCard = onlyId)
             } finally {
                 app.prefs.aiLoading = false
                 withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { runCatching { llm?.close() } }
@@ -266,13 +269,13 @@ class AiRefiner(private val app: CrowApp) {
     private var checkJob: Job? = null
 
     fun stopSelfTest() {
-        if (checkJob?.isActive == true) { checkJob?.cancel(); _check.value = Check(text = "Проверка остановлена") }
+        if (checkJob?.isActive == true) { checkJob?.cancel(); _check.value = Check(text = tr("Проверка остановлена", "Test stopped")) }
     }
 
     fun selfTest() {
         if (_check.value.running || job?.isActive == true) return
-        if (!app.models.isReady) { _check.value = Check(text = "Модель не скачана. Выбери ИИ выше и нажми «Скачать»", ok = false); return }
-        _check.value = Check(running = true, text = "Загружаю модель…")
+        if (!app.models.isReady) { _check.value = Check(text = tr("Модель не скачана. Выбери ИИ выше и нажми «Скачать»", "The model isn't downloaded. Choose an AI above and tap «Download»"), ok = false); return }
+        _check.value = Check(running = true, text = tr("Загружаю модель…", "Loading the model…"))
         AiWorkService.start(app)
         checkJob = app.scope.launch(Dispatchers.Default) {
             val t0 = System.currentTimeMillis()
@@ -281,22 +284,22 @@ class AiRefiner(private val app: CrowApp) {
                 app.prefs.aiLoading = true
                 llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
                 val load = (System.currentTimeMillis() - t0) / 1000.0
-                _check.value = Check(running = true, text = "Модель загружена за %.1f с. Задаю вопрос…".format(load))
+                _check.value = Check(running = true, text = tr("Модель загружена за %.1f с. Задаю вопрос…", "Model loaded in %.1f s. Asking a question…").format(load))
                 val t1 = System.currentTimeMillis()
-                val answer = llm.ping("Как называется столица России? Ответь одним словом.")
+                val answer = llm.ping(tr("Как называется столица России? Ответь одним словом.", "What is the capital of Russia? Answer with one word."))
                 app.prefs.aiLoading = false
                 val think = (System.currentTimeMillis() - t1) / 1000.0
-                val right = answer.contains("москв", ignoreCase = true)
+                val right = (answer.contains("москв", ignoreCase = true) || answer.contains("moscow", ignoreCase = true))
                 _check.value = Check(
-                    text = "✓ ИИ работает (${app.models.kind.title}).\nЗагрузка: %.1f с, ответ: %.1f с.\nВопрос: столица России?\nОтвет: «%s»%s".format(
-                        load, think, answer.take(80), if (right) "" else "\nОтвет странный: лёгкая модель слабая, но она запускается",
+                    text = tr("✓ ИИ работает (${app.models.kind.title}).\nЗагрузка: %.1f с, ответ: %.1f с.\nВопрос: столица России?\nОтвет: «%s»%s", "✓ AI works (${app.models.kind.title}).\nLoading: %.1f s, answer: %.1f s.\nQuestion: capital of Russia?\nAnswer: «%s»%s").format(
+                        load, think, answer.take(80), if (right) "" else tr("\nОтвет странный: лёгкая модель слабая, но она запускается", "\nOdd answer: the light model is weak, but it runs"),
                     ),
                     ok = true,
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                _check.value = Check(text = "✗ ИИ не запустился: ${e.message ?: e.javaClass.simpleName}", ok = false)
+                _check.value = Check(text = tr("✗ ИИ не запустился: ${e.message ?: e.javaClass.simpleName}", "✗ AI didn't start: ${e.message ?: e.javaClass.simpleName}"), ok = false)
             } finally {
                 app.prefs.aiLoading = false
                 withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { runCatching { llm?.close() } }
@@ -316,7 +319,7 @@ class AiRefiner(private val app: CrowApp) {
 
     fun stop() {
         job?.cancel()
-        _state.value = State(lastResult = "Остановлено. Можно продолжить в любой момент")
+        _state.value = State(lastResult = tr("Остановлено. Можно продолжить в любой момент", "Stopped. You can continue any time"))
     }
 
     private suspend fun run(all: List<Card>, force: Boolean) {
@@ -327,7 +330,7 @@ class AiRefiner(private val app: CrowApp) {
             _state.value = State()
             return
         }
-        _state.value = State(running = true, step = "Просыпается ИИ (до минуты)…", total = queue.size)
+        _state.value = State(running = true, step = tr("Просыпается ИИ (до минуты)…", "AI is waking up (up to a minute)…"), total = queue.size)
         var llm: LlmAnalyzer? = null
         var improved = 0
         val moved = ArrayList<Triple<Long, String, String>>()
@@ -335,11 +338,12 @@ class AiRefiner(private val app: CrowApp) {
             app.prefs.aiLoading = true
             llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
             llm.examples = app.prefs.corrections
+                llm.titleExamples = app.prefs.titleExamples
             queue.forEachIndexed { i, card ->
                 coroutineContext.ensureActive()
                 _state.value = State(
                     running = true,
-                    step = (if (fastMode) "ИИ выбирает папку" else "ИИ уточняет карточку") + " ${i + 1} из ${queue.size}: ${card.title.take(30)}",
+                    step = (if (fastMode) tr("ИИ выбирает папку", "AI is picking a folder") else tr("ИИ уточняет карточку", "AI is refining a card")) + tr(" ${i + 1} из ${queue.size}: ${card.title.take(30)}", " ${i + 1} of ${queue.size}: ${card.title.take(30)}"),
                     done = i, total = queue.size,
                 )
                 // Человек мог успеть поправить или удалить карточку — перечитываем
@@ -371,15 +375,15 @@ class AiRefiner(private val app: CrowApp) {
                 app.prefs.aiLoading = false
             }
             _state.value = State(
-                lastResult = (if (fastMode) "Ворон проверил карточек: $improved" else "ИИ уточнил карточек: $improved") +
-                    if (moved.isNotEmpty()) ". Переложил в другие папки: ${moved.size}" else ". Все лежали на своих местах",
+                lastResult = (if (fastMode) tr("Ворон проверил карточек: $improved", "Cards checked by the crow: $improved") else tr("ИИ уточнил карточек: $improved", "Cards refined by AI: $improved")) +
+                    if (moved.isNotEmpty()) tr(". Переложил в другие папки: ${moved.size}", ". Moved to other folders: ${moved.size}") else tr(". Все лежали на своих местах", ". Everything was in its place"),
                 moved = moved,
             )
             if (improved > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            _state.value = State(lastResult = "ИИ не смог запуститься: ${e.message ?: "не хватило памяти"}")
+            _state.value = State(lastResult = tr("ИИ не смог запуститься: ${e.message ?: "не хватило памяти"}", "AI couldn't start: ${e.message ?: "not enough memory"}"))
         } finally {
             app.prefs.aiLoading = false
             withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) { runCatching { llm?.close() } }

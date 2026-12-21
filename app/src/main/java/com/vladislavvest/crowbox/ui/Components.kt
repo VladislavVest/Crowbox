@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -222,7 +224,7 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
     ) {
         if (onBack != null) {
             IconButton(onClick = { Sfx.pop(); onBack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад", tint = Pal.Amber)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад", "Back"), tint = Pal.Amber)
             }
         } else {
             Box(Modifier.padding(start = 12.dp))

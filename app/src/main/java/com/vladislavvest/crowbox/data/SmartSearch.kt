@@ -15,13 +15,16 @@ object SmartSearch {
         "реквизит" to "FINANCE", "деньг" to "FINANCE", "карт" to "FINANCE", "счет" to "FINANCE", "счёт" to "FINANCE",
         "идея" to "IDEAS", "идеи" to "IDEAS",
         "прикол" to "FUN", "мем" to "FUN", "смешн" to "FUN",
+        "movie" to "MOVIES", "film" to "MOVIES", "series" to "MOVIES", "book" to "BOOKS", "music" to "MUSIC", "song" to "MUSIC",
+        "food" to "FOOD", "recipe" to "FOOD", "cafe" to "FOOD", "restaurant" to "FOOD", "shop" to "SHOPPING", "buy" to "SHOPPING",
+        "job" to "WORK", "work" to "WORK", "bank" to "FINANCE", "money" to "FINANCE", "idea" to "IDEAS", "funny" to "FUN", "meme" to "FUN",
     )
 
     fun filter(cards: List<Card>, query: String, cats: List<Cat>): List<Card> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
-        if (q == "в планах" || q == "планы" || q == "в план") return cards.filter { !it.done }
-        if (q == "готово" || q == "сделано" || q == "готовые") return cards.filter { it.done }
+        if (q == "в планах" || q == "планы" || q == "в план" || q == "to do" || q == "todo") return cards.filter { !it.done }
+        if (q == "готово" || q == "сделано" || q == "готовые" || q == "done") return cards.filter { it.done }
 
         val catKeys = mutableSetOf<String>()
         synonyms.forEach { (stem, key) -> if (q.startsWith(stem)) catKeys += key }

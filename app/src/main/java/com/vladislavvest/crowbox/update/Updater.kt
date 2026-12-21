@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.update
 
+import com.vladislavvest.crowbox.tr
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -82,7 +84,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
                     if (silent) State.Idle else State.UpToDate
                 }
             } catch (e: Exception) {
-                _state.value = if (silent) State.Idle else State.Error("Не удалось проверить: ${e.message}")
+                _state.value = if (silent) State.Idle else State.Error(tr("Не удалось проверить: ${e.message}", "Couldn't check: ${e.message}"))
             }
         }
     }
@@ -102,7 +104,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
                 val name = "Crowbox-${available.version}.apk"
                 val req = android.app.DownloadManager.Request(Uri.parse(available.apkUrl))
                     .setTitle("Crowbox ${available.version}")
-                    .setDescription("Скачиваю обновление")
+                    .setDescription(tr("Скачиваю обновление", "Downloading the update"))
                     .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
                     .setDestinationInExternalFilesDir(ctx, android.os.Environment.DIRECTORY_DOWNLOADS, name)
                 val id = dm.enqueue(req)
@@ -112,7 +114,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
                     val c = dm.query(android.app.DownloadManager.Query().setFilterById(id)) ?: break
                     c.use {
                         if (!it.moveToFirst()) {
-                            _state.value = State.Error("Скачивание обновления отменено"); return@launch
+                            _state.value = State.Error(tr("Скачивание обновления отменено", "Update download canceled")); return@launch
                         }
                         val status = it.getInt(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
                         val done = it.getLong(it.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
@@ -125,7 +127,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
                                 return@launch
                             }
                             android.app.DownloadManager.STATUS_FAILED -> {
-                                _state.value = State.Error("Не удалось скачать обновление. Проверь интернет и попробуй ещё раз")
+                                _state.value = State.Error(tr("Не удалось скачать обновление. Проверь интернет и попробуй ещё раз", "Couldn't download the update. Check the internet and try again"))
                                 return@launch
                             }
                             else -> _state.value = State.Downloading(available.version, if (total > 0) ((done * 100) / total).toInt() else 0)
@@ -133,7 +135,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
                     }
                 }
             } catch (e: Exception) {
-                _state.value = State.Error("Не удалось скачать обновление: ${e.message}")
+                _state.value = State.Error(tr("Не удалось скачать обновление: ${e.message}", "Couldn't download the update: ${e.message}"))
             }
         }
     }

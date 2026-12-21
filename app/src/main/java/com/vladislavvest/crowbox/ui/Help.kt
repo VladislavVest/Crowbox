@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,48 +34,48 @@ import kotlinx.coroutines.launch
 
 private class HelpPage(val emoji: String, val title: String, val text: String)
 
-private val pages = listOf(
+private val pages get() = listOf(
     HelpPage(
-        "crow", "Привет! Я ворон Crowbox",
-        "Я нахожу твои новые скриншоты, читаю на них текст и раскладываю по папкам: фильмы, книги, музыка, покупки, реквизиты и другие.\n\n" +
-            "Всё происходит прямо на телефоне. Скрины никуда не отправляются.",
+        "crow", tr("Привет! Я ворон Crowbox", "Hi! I'm Crowbox the crow"),
+        tr("Я нахожу твои новые скриншоты, читаю на них текст и раскладываю по папкам: фильмы, книги, музыка, покупки, реквизиты и другие.\n\n", "I find your new screenshots, read the text on them and sort them into folders: movies, books, music, shopping, bank details and more.\n\n") +
+            tr("Всё происходит прямо на телефоне. Скрины никуда не отправляются.", "Everything happens right on your phone. Screenshots are never sent anywhere."),
     ),
     HelpPage(
-        "🔍", "Как добавить скрины",
-        "Нажми «Проверить новые скрины», и я разберу всё новое. Если включено в меню, я проверяю сам при каждом открытии.\n\n" +
-            "Хочешь разобрать старые скрины? Кнопки «неделю, месяц, год, всё время» на главном.\n\n" +
-            "Картинку, текст или ссылку можно прислать и из любого приложения через «Поделиться» → Crowbox.",
+        "🔍", tr("Как добавить скрины", "How to add screenshots"),
+        tr("Нажми «Проверить новые скрины», и я разберу всё новое. Если включено в меню, я проверяю сам при каждом открытии.\n\n", "Tap «Check new screenshots» and I'll sort everything new. If it's on in the menu, I check by myself every time you open the app.\n\n") +
+            tr("Хочешь разобрать старые скрины? Кнопки «неделю, месяц, год, всё время» на главном.\n\n", "Want to sort old screenshots? Use the «week, month, year, all time» buttons on the home screen.\n\n") +
+            tr("Картинку, текст или ссылку можно прислать и из любого приложения через «Поделиться» → Crowbox.", "You can also send a picture, text or link from any app via «Share» → Crowbox."),
     ),
     HelpPage(
-        "🧠", "Сначала быстро, потом точнее",
-        "Сначала я раскладываю скрины по простым правилам: это мгновенно.\n\n" +
-            "Если скачан ИИ (Меню → ИИ), он потом в фоне проверяет каждую карточку и сам перекладывает, если я ошибся. " +
-            "На главном видно, что он переложил, и это можно отменить.",
+        "🧠", tr("Сначала быстро, потом точнее", "Fast first, then more precise"),
+        tr("Сначала я раскладываю скрины по простым правилам: это мгновенно.\n\n", "First I sort screenshots by simple rules: it's instant.\n\n") +
+            tr("Если скачан ИИ (Меню → ИИ), он потом в фоне проверяет каждую карточку и сам перекладывает, если я ошибся. ", "If the AI is downloaded (Menu → AI), it then checks every card in the background and moves it if I got it wrong. ") +
+            tr("На главном видно, что он переложил, и это можно отменить.", "The home screen shows what it moved, and you can undo it."),
     ),
     HelpPage(
-        "🎓", "Научи ворона",
-        "Карточка не в той папке? Открой её и нажми «Сменить» или на название папки под заголовком.\n\n" +
-            "Я запоминаю твои исправления, и ИИ дальше раскладывает похожие скрины так же. Чем больше поправишь, тем умнее я становлюсь.",
+        "🎓", tr("Научи ворона", "Teach the crow"),
+        tr("Карточка не в той папке? Открой её и нажми «Сменить» или на название папки под заголовком.\n\n", "Card in the wrong folder? Open it and tap «Change» or the folder name under the title.\n\n") +
+            tr("Я запоминаю твои исправления, и ИИ дальше раскладывает похожие скрины так же. Чем больше поправишь, тем умнее я становлюсь.", "I remember your fixes, and the AI then sorts similar screenshots the same way. The more you fix, the smarter I get."),
     ),
     HelpPage(
-        "✅", "Что ещё умею",
-        "• «Посмотрел», «Прочитал»: карточка уходит во вкладку «Готово»\n" +
-            "• Зажми карточку пальцем, чтобы выбрать несколько: перенести, удалить или поделиться списком\n" +
-            "• ⏰ Напомнить про карточку в нужный день\n" +
-            "• 🔍 Найти фильм или книгу в интернете\n" +
-            "• Свои папки: плитка «＋ Своя категория» на главном\n" +
-            "• Нажми на ворона на главном, чтобы дать ему задание",
+        "✅", tr("Что ещё умею", "What else I can do"),
+        tr("• «Посмотрел», «Прочитал»: карточка уходит во вкладку «Готово»\n", "• «Watched», «Read»: the card goes to the «Done» tab\n") +
+            tr("• Зажми карточку пальцем, чтобы выбрать несколько: перенести, удалить или поделиться списком\n", "• Long-press a card to select several: move, delete or share as a list\n") +
+            tr("• ⏰ Напомнить про карточку в нужный день\n", "• ⏰ Remind you about a card on the right day\n") +
+            tr("• 🔍 Найти фильм или книгу в интернете\n", "• 🔍 Find a movie or book online\n") +
+            tr("• Свои папки: плитка «＋ Своя категория» на главном\n", "• Your own folders: the «＋ New folder» tile on the home screen\n") +
+            tr("• Нажми на ворона на главном, чтобы дать ему задание", "• Tap the crow on the home screen to give it a task"),
     ),
     HelpPage(
-        "🎲", "Для души и для дела",
-        "• В карточке есть кнопки «Сразу в дело»: позвонить по номеру со скрина, открыть адрес на карте, добавить дату в календарь, открыть ссылку\n" +
-            "• 🎲 «Что посмотреть сегодня?»: ворон сам выберет фильм, книгу или музыку из твоих планов\n" +
-            "• 📊 Итоги месяца: сколько наскринил и сколько сделал\n" +
-            "• 🪺 Гнездо ворона: за карточки и сделанные дела ворон собирает блестяшки и сокровища\n" +
-            "• 🧹 Уборка: ворон найдёт повторы и старое и спросит, можно ли убрать\n" +
-            "• Нажми на ворона: он каркнет и сделает круг. Какого ворона показывать (чёрный, серый, белый, новогодний) и снег выбираются в меню\n" +
-            "• Зажми папку пальцем: переименовать, поменять порядок или убрать\n" +
-            "• 🔒 Секретная папка: открой папку и нажми замочек вверху. С главного экрана она будет открываться только по паролю, каждый раз",
+        "🎲", tr("Для души и для дела", "For fun and for business"),
+        tr("• В карточке есть кнопки «Сразу в дело»: позвонить по номеру со скрина, открыть адрес на карте, добавить дату в календарь, открыть ссылку\n", "• Cards have «Act on it» buttons: call a number from the screenshot, open an address on the map, add a date to the calendar, open a link\n") +
+            tr("• 🎲 «Что посмотреть сегодня?»: ворон сам выберет фильм, книгу или музыку из твоих планов\n", "• 🎲 «What to watch tonight?»: the crow picks a movie, book or music from your to-do list\n") +
+            tr("• 📊 Итоги месяца: сколько наскринил и сколько сделал\n", "• 📊 Month in review: how much you saved and how much you did\n") +
+            tr("• 🪺 Гнездо ворона: за карточки и сделанные дела ворон собирает блестяшки и сокровища\n", "• 🪺 Crow's nest: for cards and finished things the crow collects shinies and treasures\n") +
+            tr("• 🧹 Уборка: ворон найдёт повторы и старое и спросит, можно ли убрать\n", "• 🧹 Clean up: the crow finds duplicates and old stuff and asks if it can remove them\n") +
+            tr("• Нажми на ворона: он каркнет и сделает круг. Какого ворона показывать (чёрный, серый, белый, новогодний) и снег выбираются в меню\n", "• Tap the crow: it caws and flies a circle. Which crow to show (black, grey, white, New Year) and snow are in the menu\n") +
+            tr("• Зажми папку пальцем: переименовать, поменять порядок или убрать\n", "• Long-press a folder: rename, reorder or remove\n") +
+            tr("• 🔒 Секретная папка: открой папку и нажми замочек вверху. С главного экрана она будет открываться только по паролю, каждый раз", "• 🔒 Secret folder: open a folder and tap the lock at the top. From the home screen it will open only with the PIN, every time"),
     ),
 )
 
@@ -84,7 +86,7 @@ fun HelpScreen(onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            TopBar("Как это работает", onBack = { CrowApp.instance.prefs.helpShown = true; onDone() })
+            TopBar(tr("Как это работает", "How it works"), onBack = { CrowApp.instance.prefs.helpShown = true; onDone() })
             HorizontalPager(pager, Modifier.weight(1f)) { i ->
                 val p = pages[i]
                 Column(
@@ -110,7 +112,7 @@ fun HelpScreen(onDone: () -> Unit) {
                 }
             }
             val last = pager.currentPage == pages.size - 1
-            GlowButton(if (last) "Понятно!" else "Дальше", Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
+            GlowButton(if (last) tr("Понятно!", "Got it!") else tr("Дальше", "Next"), Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
                 if (last) {
                     CrowApp.instance.prefs.helpShown = true
                     onDone()

@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -91,7 +93,7 @@ fun ZoomImage(uri: String, onClose: () -> Unit) {
     ) {
         AsyncImage(
             model = uri,
-            contentDescription = "Скриншот",
+            contentDescription = tr("Скриншот", "Screenshot"),
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = scale; scaleY = scale
@@ -99,7 +101,7 @@ fun ZoomImage(uri: String, onClose: () -> Unit) {
             },
         )
         Text(
-            if (scale > 1.05f) "Двойной тап — вернуть" else "Раздвинь двумя пальцами, чтобы увеличить · тап — закрыть",
+            if (scale > 1.05f) tr("Двойной тап — вернуть", "Double tap to reset") else tr("Раздвинь двумя пальцами, чтобы увеличить · тап — закрыть", "Pinch with two fingers to zoom · tap to close"),
             style = MaterialTheme.typography.bodySmall,
             color = Pal.Muted,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp)
@@ -130,7 +132,7 @@ fun ThinkingBar(step: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Pal.Amber, strokeWidth = 2.dp)
             Spacer(Modifier.width(10.dp))
-            Text("Ворон думает…", style = MaterialTheme.typography.labelLarge, color = Pal.Amber.copy(alpha = alpha))
+            Text(tr("Ворон думает…", "The crow is thinking…"), style = MaterialTheme.typography.labelLarge, color = Pal.Amber.copy(alpha = alpha))
         }
         if (step.isNotBlank()) {
             Spacer(Modifier.height(6.dp))

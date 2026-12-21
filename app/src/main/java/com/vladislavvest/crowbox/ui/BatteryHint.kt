@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -45,20 +47,20 @@ fun BatteryHint() {
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CrowPicture(Modifier.size(40.dp)); Spacer(Modifier.width(8.dp))
-                Text("Чтобы ворон не засыпал", style = MaterialTheme.typography.titleMedium)
+                Text(tr("Чтобы ворон не засыпал", "Keep the crow awake"), style = MaterialTheme.typography.titleMedium)
             }
         },
         text = {
             Text(
-                "ИИ думает долго. Если свернуть Crowbox, телефон может его выгрузить, и работа прервётся " +
-                    "(потом ворон продолжит с того же места, но дольше).\n\n" +
-                    if (isXiaomi()) "Открой настройки → «Контроль активности» (или «Экономия энергии») → выбери «Нет ограничений»."
-                    else "Открой настройки и разреши Crowbox работать в фоне без ограничений батареи.",
+                tr("ИИ думает долго. Если свернуть Crowbox, телефон может его выгрузить, и работа прервётся ", "AI takes a while. If you minimize Crowbox, the phone may unload it and the work will stop ") +
+                    tr("(потом ворон продолжит с того же места, но дольше).\n\n", "(the crow will pick up where it left off later, but it takes longer).\n\n") +
+                    if (isXiaomi()) tr("Открой настройки → «Контроль активности» (или «Экономия энергии») → выбери «Нет ограничений».", "Open settings → «Battery saver» (or «Activity control») → choose «No restrictions».")
+                    else tr("Открой настройки и разреши Crowbox работать в фоне без ограничений батареи.", "Open settings and let Crowbox run in the background without battery restrictions."),
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
-        confirmButton = { TextButton(onClick = { close(); openBatterySettings(ctx) }) { Text("Открыть настройки", color = Pal.Amber) } },
-        dismissButton = { TextButton(onClick = { close() }) { Text("Не сейчас", color = Pal.Soft) } },
+        confirmButton = { TextButton(onClick = { close(); openBatterySettings(ctx) }) { Text(tr("Открыть настройки", "Open settings"), color = Pal.Amber) } },
+        dismissButton = { TextButton(onClick = { close() }) { Text(tr("Не сейчас", "Not now"), color = Pal.Soft) } },
     )
 }
 

@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
@@ -62,7 +64,7 @@ import kotlinx.coroutines.withContext
 private fun toast(ctx: android.content.Context, s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
 
 @Composable
-private fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composable () -> Unit = {}, dismissText: String = "Закрыть", crow: Boolean = false, body: @Composable () -> Unit) {
+private fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composable () -> Unit = {}, dismissText: String = tr("Закрыть", "Close"), crow: Boolean = false, body: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
@@ -87,50 +89,50 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
     var page by remember { mutableStateOf("menu") }
     fun close(block: () -> Unit = {}) { onDismiss(); block() }
     when (page) {
-        "rewrite" -> PickFolderDialog(onDismiss, title = "✨ В какой папке поправить надписи?") { key ->
+        "rewrite" -> PickFolderDialog(onDismiss, title = tr("✨ В какой папке поправить надписи?", "✨ Which folder should get new texts?")) { key ->
             close {
-                if (!app.models.isReady) toast(ctx, "Сначала скачай лёгкий ИИ: Меню ☰ → ИИ")
+                if (!app.models.isReady) toast(ctx, tr("Сначала скачай лёгкий ИИ: Меню ☰ → ИИ", "First download the light AI: Menu ☰ → AI"))
                 else {
                     app.refiner.rewrite(category = key)
-                    toast(ctx, "ИИ переписывает надписи в «${app.catOf(key).title}». Около минуты на скрин, лучше на зарядке")
+                    toast(ctx, tr("ИИ переписывает надписи в «${app.catOf(key).title}». Около минуты на скрин, лучше на зарядке", "AI is rewriting texts in «${app.catOf(key).title}». About a minute per screenshot, better on a charger"))
                 }
             }
         }
         "folder" -> PickFolderDialog(onDismiss) { key ->
-            close { app.refiner.recheck(key); toast(ctx, "Ворон перепроверяет «${app.catOf(key).title}»…") }
+            close { app.refiner.recheck(key); toast(ctx, tr("Ворон перепроверяет «${app.catOf(key).title}»…", "The crow is rechecking «${app.catOf(key).title}»…")) }
         }
         "clean" -> CleanupDialog(onDismiss)
         "tonight" -> TonightDialog(onDismiss) { id -> close { openCard(id) } }
         "month" -> MonthDialog(onDismiss)
         "nest" -> NestDialog(onDismiss)
-        else -> CrowDialog("Что сделать?", onDismiss, crow = true) {
+        else -> CrowDialog(tr("Что сделать?", "What should I do?"), onDismiss, crow = true) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Разобрать", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
-                GhostButton("🔄  Перепроверь все папки", Modifier.fillMaxWidth()) {
-                    close { app.refiner.recheck(null); toast(ctx, "Ворон перепроверяет все папки…") }
+                Text(tr("Разобрать", "Sorting"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                GhostButton(tr("🔄  Перепроверь все папки", "🔄  Recheck all folders"), Modifier.fillMaxWidth()) {
+                    close { app.refiner.recheck(null); toast(ctx, tr("Ворон перепроверяет все папки…", "The crow is rechecking all folders…")) }
                 }
-                GhostButton("📂  Перепроверь папку…", Modifier.fillMaxWidth()) { page = "folder" }
-                GhostButton("🔁  Найди повторы", Modifier.fillMaxWidth()) {
+                GhostButton(tr("📂  Перепроверь папку…", "📂  Recheck a folder…"), Modifier.fillMaxWidth()) { page = "folder" }
+                GhostButton(tr("🔁  Найди повторы", "🔁  Find duplicates"), Modifier.fillMaxWidth()) {
                     // окно сразу закрывается, поэтому работаем в общем потоке приложения, а не в окне
                     val appCtx = ctx.applicationContext
-                    toast(appCtx, "Ищу повторы…")
+                    toast(appCtx, tr("Ищу повторы…", "Looking for duplicates…"))
                     close {
                         app.scope.launch {
                             val n = withContext(Dispatchers.IO) { Dedup.removeExisting(app) }
-                            withContext(Dispatchers.Main) { toast(appCtx, if (n == 0) "Повторов не нашёл 👍" else "Убрал повторов: $n") }
+                            withContext(Dispatchers.Main) { toast(appCtx, if (n == 0) tr("Повторов не нашёл 👍", "No duplicates found 👍") else tr("Убрал повторов: $n", "Duplicates removed: $n")) }
                         }
                     }
                 }
-                GhostButton("✨  Поправить надписи в папке…", Modifier.fillMaxWidth()) { page = "rewrite" }
-                GhostButton("🧹  Уборка", Modifier.fillMaxWidth()) { page = "clean" }
+                GhostButton(tr("✨  Поправить надписи в папке…", "✨  Fix texts in a folder…"), Modifier.fillMaxWidth()) { page = "rewrite" }
+                GhostButton(tr("🧹  Уборка", "🧹  Clean up"), Modifier.fillMaxWidth()) { page = "clean" }
                 Spacer(Modifier.height(4.dp))
-                Text("Для души", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
-                GhostButton("🎲  Что посмотреть сегодня?", Modifier.fillMaxWidth()) { page = "tonight" }
-                GhostButton("📊  Итоги месяца", Modifier.fillMaxWidth()) { page = "month" }
-                GhostButton("🪺  Гнездо ворона", Modifier.fillMaxWidth()) { page = "nest" }
-                GhostButton("❓  Как это работает", Modifier.fillMaxWidth(), color = Pal.Muted) { close(openHelp) }
+                Text(tr("Для души", "Just for fun"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                GhostButton(tr("🎲  Что посмотреть сегодня?", "🎲  What to watch tonight?"), Modifier.fillMaxWidth()) { page = "tonight" }
+                GhostButton(tr("📊  Итоги месяца", "📊  Month in review"), Modifier.fillMaxWidth()) { page = "month" }
+                GhostButton(tr("🪺  Гнездо ворона", "🪺  Crow's nest"), Modifier.fillMaxWidth()) { page = "nest" }
+                GhostButton(tr("❓  Как это работает", "❓  How it works"), Modifier.fillMaxWidth(), color = Pal.Muted) { close(openHelp) }
                 Text(
-                    "Перепроверка идёт в фоне. Карточки, которые ты поправил сам, и секретные папки ворон не трогает.",
+                    tr("Перепроверка идёт в фоне. Карточки, которые ты поправил сам, и секретные папки ворон не трогает.", "Rechecking runs in the background. The crow won't touch cards you edited yourself or secret folders."),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -140,11 +142,11 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PickFolderDialog(onDismiss: () -> Unit, title: String = "📂 Какую папку перепроверить?", onPick: (String) -> Unit) {
+private fun PickFolderDialog(onDismiss: () -> Unit, title: String = tr("📂 Какую папку перепроверить?", "📂 Which folder to recheck?"), onPick: (String) -> Unit) {
     val app = CrowApp.instance
     val cats by app.categories.collectAsState()
     val locked by app.lockedCats.collectAsState()
-    CrowDialog(title, onDismiss, dismissText = "Отмена") {
+    CrowDialog(title, onDismiss, dismissText = tr("Отмена", "Cancel")) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             cats.filter { it.key !in locked }.forEach { c -> Chip("${c.emoji} ${c.title}") { onPick(c.key) } }
         }
@@ -162,7 +164,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { all = withContext(Dispatchers.IO) { dao.allOnce() } }
     val cards = all
     if (cards == null) {
-        CrowDialog("🧹 Уборка", onDismiss) { Text("Ворон осматривает гнездо…", style = MaterialTheme.typography.bodyMedium) }
+        CrowDialog(tr("🧹 Уборка", "🧹 Clean up"), onDismiss) { Text(tr("Ворон осматривает гнездо…", "The crow is inspecting the nest…"), style = MaterialTheme.typography.bodyMedium) }
         return
     }
     val month = 30L * 86_400_000
@@ -170,10 +172,10 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
     val groups = remember(cards) {
         val free = cards.filter { !app.isLocked(it.category) && it.source != "manual" }
         listOf(
-            Triple("🔁 Повторы", Dedup.duplicates(cards.filter { !app.isLocked(it.category) }), true),
-            Triple("😂 Приколы старше месяца", free.filter { it.category == Category.FUN.name && it.takenAt < now - month }, true),
-            Triple("📦 Картинки без текста в «Другом»", free.filter { it.category == Category.OTHER.name && it.ocrText.isBlank() && it.imageUri.isNotBlank() }, false),
-            Triple("✓ Уже сделанное, старше месяца", free.filter { it.done && it.takenAt < now - month }, false),
+            Triple(tr("🔁 Повторы", "🔁 Duplicates"), Dedup.duplicates(cards.filter { !app.isLocked(it.category) }), true),
+            Triple(tr("😂 Приколы старше месяца", "😂 Funny ones older than a month"), free.filter { it.category == Category.FUN.name && it.takenAt < now - month }, true),
+            Triple(tr("📦 Картинки без текста в «Другом»", "📦 Pictures without text in «Other»"), free.filter { it.category == Category.OTHER.name && it.ocrText.isBlank() && it.imageUri.isNotBlank() }, false),
+            Triple(tr("✓ Уже сделанное, старше месяца", "✓ Done items older than a month"), free.filter { it.done && it.takenAt < now - month }, false),
         ).filter { it.second.isNotEmpty() }
     }
     var checked by remember(groups) { mutableStateOf(groups.filter { it.third }.map { it.first }.toSet()) }
@@ -184,7 +186,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         if (res.resultCode == android.app.Activity.RESULT_OK) {
             app.scope.launch { chosen.forEach { dao.delete(it) } }
-            toast(ctx, "🧹 Убрано: ${chosen.size}. Скрины в корзине галереи, их можно вернуть 30 дней")
+            toast(ctx, tr("🧹 Убрано: ${chosen.size}. Скрины в корзине галереи, их можно вернуть 30 дней", "🧹 Removed: ${chosen.size}. Screenshots are in the gallery trash, you can restore them for 30 days"))
         }
         onDismiss()
     }
@@ -196,36 +198,36 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
             runCatching {
                 val pi = android.provider.MediaStore.createTrashRequest(ctx.contentResolver, uris, true)
                 trash.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-            }.onFailure { toast(ctx, "Телефон не дал удалить скрины"); onDismiss() }
+            }.onFailure { toast(ctx, tr("Телефон не дал удалить скрины", "The phone didn't allow deleting the screenshots")); onDismiss() }
         } else {
             app.scope.launch { chosen.forEach { dao.delete(it) } }
-            toast(ctx, "🧹 Убрано карточек: ${chosen.size}")
+            toast(ctx, tr("🧹 Убрано карточек: ${chosen.size}", "🧹 Cards removed: ${chosen.size}"))
             onDismiss()
         }
     }
 
     if (groups.isEmpty()) {
-        CrowDialog("🧹 Уборка", onDismiss) { Text("Всё чисто, убирать нечего 👍", style = MaterialTheme.typography.bodyMedium) }
+        CrowDialog(tr("🧹 Уборка", "🧹 Clean up"), onDismiss) { Text(tr("Всё чисто, убирать нечего 👍", "All clean, nothing to remove 👍"), style = MaterialTheme.typography.bodyMedium) }
         return
     }
     if (confirm) {
         CrowDialog(
-            "⚠️ Точно удалить?", onDismiss = { confirm = false }, dismissText = "Отмена",
-            confirm = { TextButton(onClick = { confirm = false; doIt() }) { Text("Удалить ${chosen.size}", color = Pal.Red) } },
+            tr("⚠️ Точно удалить?", "⚠️ Delete for sure?"), onDismiss = { confirm = false }, dismissText = tr("Отмена", "Cancel"),
+            confirm = { TextButton(onClick = { confirm = false; doIt() }) { Text(tr("Удалить ${chosen.size}", "Delete ${chosen.size}"), color = Pal.Red) } },
         ) {
             Text(
-                "Удалится карточек: ${chosen.size}." +
-                    if (withScreens) "\nСами скриншоты уйдут в корзину галереи, телефон ещё раз спросит разрешение." else "\nСкриншоты в галерее останутся.",
+                tr("Удалится карточек: ${chosen.size}.", "Cards to delete: ${chosen.size}.") +
+                    if (withScreens) tr("\nСами скриншоты уйдут в корзину галереи, телефон ещё раз спросит разрешение.", "\nThe screenshots will go to the gallery trash, the phone will ask again.") else tr("\nСкриншоты в галерее останутся.", "\nThe screenshots stay in the gallery."),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
         return
     }
     CrowDialog(
-        "🧹 Уборка", onDismiss, dismissText = "Отмена",
-        confirm = { if (chosen.isNotEmpty()) TextButton(onClick = { confirm = true }) { Text("Убрать ${chosen.size}", color = Pal.Red) } },
+        tr("🧹 Уборка", "🧹 Clean up"), onDismiss, dismissText = tr("Отмена", "Cancel"),
+        confirm = { if (chosen.isNotEmpty()) TextButton(onClick = { confirm = true }) { Text(tr("Убрать ${chosen.size}", "Remove ${chosen.size}"), color = Pal.Red) } },
     ) {
-        Text("Ворон нашёл, что можно убрать. Отметь, что не жалко:", style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Ворон нашёл, что можно убрать. Отметь, что не жалко:", "The crow found things to remove. Check what you don't need:"), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(6.dp))
         groups.forEach { (name, list, _) ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
@@ -242,10 +244,10 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { withScreens = !withScreens }) {
                 Checkbox(withScreens, onCheckedChange = { withScreens = it }, colors = CheckboxDefaults.colors(checkedColor = Pal.Red, uncheckedColor = Pal.Muted))
-                Text("И сами скрины из галереи (в корзину)", style = MaterialTheme.typography.bodySmall, color = if (withScreens) Pal.Gold else Pal.Muted)
+                Text(tr("И сами скрины из галереи (в корзину)", "Also the screenshots from the gallery (to trash)"), style = MaterialTheme.typography.bodySmall, color = if (withScreens) Pal.Gold else Pal.Muted)
             }
         }
-        Text("Карточки, которые ты поправил сам, и секретные папки уборка не трогает.", style = MaterialTheme.typography.bodySmall)
+        Text(tr("Карточки, которые ты поправил сам, и секретные папки уборка не трогает.", "Clean up doesn't touch cards you edited yourself or secret folders."), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -260,24 +262,24 @@ private fun TonightDialog(onDismiss: () -> Unit, openCard: (Long) -> Unit) {
     val list = pool.orEmpty().filter { it.category == kind }
     var pick by remember(kind, pool) { mutableStateOf(list.randomOrNull()) }
     CrowDialog(
-        "🎲 Что сегодня?", onDismiss,
-        confirm = { pick?.let { p -> TextButton(onClick = { openCard(p.id) }) { Text("Открыть", color = Pal.Orange) } } },
+        tr("🎲 Что сегодня?", "🎲 What's for tonight?"), onDismiss,
+        confirm = { pick?.let { p -> TextButton(onClick = { openCard(p.id) }) { Text(tr("Открыть", "Open"), color = Pal.Orange) } } },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             kinds.forEach { k -> Chip(k.emoji, if (k.name == kind) Pal.Orange else Pal.Muted) { kind = k.name } }
         }
         Spacer(Modifier.height(14.dp))
         val p = pick
-        if (pool == null) Text("Ворон роется в гнезде…", style = MaterialTheme.typography.bodyMedium)
-        else if (p == null) Text("В планах тут пусто. Наскринь что-нибудь интересное! 📸", style = MaterialTheme.typography.bodyMedium)
+        if (pool == null) Text(tr("Ворон роется в гнезде…", "The crow is digging through the nest…"), style = MaterialTheme.typography.bodyMedium)
+        else if (p == null) Text(tr("В планах тут пусто. Наскринь что-нибудь интересное! 📸", "Your to-do list is empty here. Screenshot something interesting! 📸"), style = MaterialTheme.typography.bodyMedium)
         else {
-            Text("Ворон советует:", style = MaterialTheme.typography.bodySmall)
+            Text(tr("Ворон советует:", "The crow suggests:"), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(4.dp))
             Text(p.title, style = MaterialTheme.typography.titleLarge, color = Pal.Gold)
             if (p.summary.isNotBlank()) Text(p.summary, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
             Spacer(Modifier.height(12.dp))
-            if (list.size > 1) GhostButton("🎲  Другое", Modifier.fillMaxWidth()) { pick = list.filter { it.id != p.id }.random() }
-            Text("В планах тут: ${list.size}", style = MaterialTheme.typography.bodySmall)
+            if (list.size > 1) GhostButton(tr("🎲  Другое", "🎲  Something else"), Modifier.fillMaxWidth()) { pick = list.filter { it.id != p.id }.random() }
+            Text(tr("В планах тут: ${list.size}", "To do here: ${list.size}"), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -288,10 +290,10 @@ private fun MonthDialog(onDismiss: () -> Unit) {
     val app = CrowApp.instance
     var rows by remember { mutableStateOf<List<MonthStats.Row>?>(null) }
     LaunchedEffect(Unit) { rows = withContext(Dispatchers.IO) { MonthStats.rows(app.db.cards().allOnce().filter { !app.hidden(it.category) }) } }
-    val month = remember { java.text.SimpleDateFormat("LLLL", java.util.Locale("ru")).format(java.util.Date()) }
-    CrowDialog("📊 Итоги: $month", onDismiss) {
+    val month = remember { java.text.SimpleDateFormat("LLLL", com.vladislavvest.crowbox.L.locale).format(java.util.Date()) }
+    CrowDialog(tr("📊 Итоги: $month", "📊 Review: $month"), onDismiss) {
         val r = rows
-        if (r == null) { Text("Ворон считает…", style = MaterialTheme.typography.bodyMedium); return@CrowDialog }
+        if (r == null) { Text(tr("Ворон считает…", "The crow is counting…"), style = MaterialTheme.typography.bodyMedium); return@CrowDialog }
         Text(MonthStats.verdict(r), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
         Spacer(Modifier.height(12.dp))
         r.forEach { row ->
@@ -305,7 +307,7 @@ private fun MonthDialog(onDismiss: () -> Unit) {
         }
         if (r.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            Text("Всего за месяц: ${r.sumOf { it.added }}, сделано: ${r.sumOf { it.done }}", style = MaterialTheme.typography.bodySmall)
+            Text(tr("Всего за месяц: ${r.sumOf { it.added }}, сделано: ${r.sumOf { it.done }}", "Total this month: ${r.sumOf { it.added }}, done: ${r.sumOf { it.done }}"), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -316,23 +318,23 @@ private fun NestDialog(onDismiss: () -> Unit) {
     val shinies by CrowApp.instance.shinies.collectAsState()
     val lvl = Nest.levels[Nest.levelOf(shinies)]
     val next = Nest.toNext(shinies)
-    CrowDialog("🪺 Гнездо ворона", onDismiss) {
+    CrowDialog(tr("🪺 Гнездо ворона", "🪺 Crow's nest"), onDismiss) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Text(lvl.emoji, fontSize = 64.sp)
             Text(lvl.name, style = MaterialTheme.typography.titleMedium, color = Pal.Gold)
-            Text("✨ Блестяшек: $shinies", style = MaterialTheme.typography.bodyLarge, color = Pal.Amber)
+            Text(tr("✨ Блестяшек: $shinies", "✨ Shinies: $shinies"), style = MaterialTheme.typography.bodyLarge, color = Pal.Amber)
             Spacer(Modifier.height(10.dp))
             next?.let { (left, frac) ->
                 LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth(), color = Pal.Gold, trackColor = Pal.Dusk)
                 Spacer(Modifier.height(4.dp))
-                Text("До нового сокровища: $left", style = MaterialTheme.typography.bodySmall)
-            } ?: Text("Ты собрал все сокровища леса! 🎃", style = MaterialTheme.typography.bodySmall)
+                Text(tr("До нового сокровища: $left", "Until the next treasure: $left"), style = MaterialTheme.typography.bodySmall)
+            } ?: Text(tr("Ты собрал все сокровища леса! 🎃", "You collected all the forest treasures! 🎃"), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
             val t = Nest.treasures(shinies)
-            Text(if (t.isEmpty()) "Сокровищ пока нет" else "В гнезде: " + t.joinToString(", "), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Text(if (t.isEmpty()) tr("Сокровищ пока нет", "No treasures yet") else tr("В гнезде: ", "In the nest: ") + t.joinToString(", "), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Text(
-                "Как получить блестяшки:\n📸 новая карточка: +${Nest.PER_CARD}\n✓ отметил «Готово»: +${Nest.PER_DONE}\n🎓 научил ворона (сменил папку): +${Nest.PER_LESSON}",
+                tr("Как получить блестяшки:\n📸 новая карточка: +${Nest.PER_CARD}\n✓ отметил «Готово»: +${Nest.PER_DONE}\n🎓 научил ворона (сменил папку): +${Nest.PER_LESSON}", "How to get shinies:\n📸 new card: +${Nest.PER_CARD}\n✓ marked «Done»: +${Nest.PER_DONE}\n🎓 taught the crow (changed folder): +${Nest.PER_LESSON}"),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -354,17 +356,17 @@ fun PinDialog(mode: String, onDismiss: () -> Unit, onOk: () -> Unit) {
     )
     if (forgot) {
         CrowDialog(
-            "⚠️ Забыл пароль?", onDismiss = { forgot = false }, dismissText = "Отмена",
+            tr("⚠️ Забыл пароль?", "⚠️ Forgot the PIN?"), onDismiss = { forgot = false }, dismissText = tr("Отмена", "Cancel"),
             confirm = {
                 TextButton(onClick = {
-                    app.scope.launch { app.forgetPin(); withContext(Dispatchers.Main) { toast(ctx.applicationContext, "Пароль сброшен, секретные карточки удалены") } }
+                    app.scope.launch { app.forgetPin(); withContext(Dispatchers.Main) { toast(ctx.applicationContext, tr("Пароль сброшен, секретные карточки удалены", "PIN reset, secret cards deleted")) } }
                     onDismiss()
-                }) { Text("Сбросить и удалить", color = Pal.Red) }
+                }) { Text(tr("Сбросить и удалить", "Reset and delete"), color = Pal.Red) }
             },
         ) {
             Text(
-                "Пароль нигде не хранится, поэтому вспомнить его ворон не может. Можно сбросить пароль, " +
-                    "но тогда карточки из секретных папок удалятся (скриншоты в галерее останутся).",
+                tr("Пароль нигде не хранится, поэтому вспомнить его ворон не может. Можно сбросить пароль, ", "The PIN isn't stored anywhere, so the crow can't recall it. You can reset it, ") +
+                    tr("но тогда карточки из секретных папок удалятся (скриншоты в галерее останутся).", "but then cards from secret folders will be deleted (screenshots in the gallery stay)."),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -373,25 +375,25 @@ fun PinDialog(mode: String, onDismiss: () -> Unit, onOk: () -> Unit) {
     fun submit() {
         if (mode == "set") {
             when {
-                !Secret.validPin(pin) -> error = "Нужно от 4 до 8 цифр"
-                pin != pin2 -> error = "Пароли не совпали"
+                !Secret.validPin(pin) -> error = tr("Нужно от 4 до 8 цифр", "Use 4 to 8 digits")
+                pin != pin2 -> error = tr("Пароли не совпали", "PINs don't match")
                 else -> { app.setPin(pin); app.secretOpen.value = true; onOk() }
             }
         } else {
-            if (app.checkPin(pin)) { app.secretOpen.value = true; onOk() } else { error = "Неверный пароль"; pin = "" }
+            if (app.checkPin(pin)) { app.secretOpen.value = true; onOk() } else { error = tr("Неверный пароль", "Wrong PIN"); pin = "" }
         }
     }
     CrowDialog(
-        if (mode == "set") "🔒 Придумай пароль" else "🔒 Секретная папка", onDismiss, dismissText = "Отмена",
-        confirm = { TextButton(onClick = ::submit) { Text("ОК", color = Pal.Orange) } },
+        if (mode == "set") tr("🔒 Придумай пароль", "🔒 Create a PIN") else tr("🔒 Секретная папка", "🔒 Secret folder"), onDismiss, dismissText = tr("Отмена", "Cancel"),
+        confirm = { TextButton(onClick = ::submit) { Text(tr("ОК", "OK"), color = Pal.Orange) } },
     ) {
         if (mode == "set") {
-            Text("Пароль из цифр (4–8). Он нужен, чтобы открыть секретные папки. Запиши его где-нибудь: восстановить его нельзя.", style = MaterialTheme.typography.bodySmall)
+            Text(tr("Пароль из цифр (4–8). Он нужен, чтобы открыть секретные папки. Запиши его где-нибудь: восстановить его нельзя.", "A PIN of 4–8 digits. You need it to open secret folders. Write it down somewhere: it can't be recovered."), style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
         }
         OutlinedTextField(
             pin, { pin = it.filter(Char::isDigit).take(8); error = null },
-            label = { Text("Пароль") }, singleLine = true, colors = fieldColors,
+            label = { Text(tr("Пароль", "PIN")) }, singleLine = true, colors = fieldColors,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         )
@@ -399,7 +401,7 @@ fun PinDialog(mode: String, onDismiss: () -> Unit, onOk: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 pin2, { pin2 = it.filter(Char::isDigit).take(8); error = null },
-                label = { Text("Ещё раз") }, singleLine = true, colors = fieldColors,
+                label = { Text(tr("Ещё раз", "Once more")) }, singleLine = true, colors = fieldColors,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
             )
@@ -407,7 +409,7 @@ fun PinDialog(mode: String, onDismiss: () -> Unit, onOk: () -> Unit) {
         error?.let { Spacer(Modifier.height(6.dp)); Text(it, color = Pal.Red, style = MaterialTheme.typography.bodySmall) }
         if (mode != "set") {
             Spacer(Modifier.height(8.dp))
-            Text("Забыл пароль?", style = MaterialTheme.typography.bodySmall, color = Pal.Muted, modifier = Modifier.clickable { forgot = true })
+            Text(tr("Забыл пароль?", "Forgot the PIN?"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted, modifier = Modifier.clickable { forgot = true })
         }
     }
 }
@@ -436,7 +438,7 @@ fun SmartActions(c: Card) {
     }
     if (acts.isEmpty()) return
     Spacer(Modifier.height(10.dp))
-    Text("Сразу в дело", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+    Text(tr("Сразу в дело", "Act on it"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
     Spacer(Modifier.height(6.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         acts.forEach { a ->
@@ -447,7 +449,7 @@ fun SmartActions(c: Card) {
                     is Actions.Act.Link -> Intent(Intent.ACTION_VIEW, Uri.parse(a.url))
                     is Actions.Act.Event -> Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
                         .putExtra(CalendarContract.Events.TITLE, c.title)
-                        .putExtra(CalendarContract.Events.DESCRIPTION, c.summary + "\n\nИз Crowbox")
+                        .putExtra(CalendarContract.Events.DESCRIPTION, c.summary + tr("\n\nИз Crowbox", "\n\nFrom Crowbox"))
                         .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, a.atMs)
                         .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, a.atMs + if (a.allDay) 86_400_000L else 3_600_000L)
                         .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, a.allDay)
@@ -455,8 +457,8 @@ fun SmartActions(c: Card) {
                 runCatching { ctx.startActivity(intent) }.onFailure {
                     if (a is Actions.Act.Map) runCatching {
                         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://yandex.ru/maps/?text=" + Uri.encode(a.address))))
-                    }.onFailure { toast(ctx, "Нет приложения, чтобы это открыть") }
-                    else toast(ctx, "Нет приложения, чтобы это открыть")
+                    }.onFailure { toast(ctx, tr("Нет приложения, чтобы это открыть", "No app to open this")) }
+                    else toast(ctx, tr("Нет приложения, чтобы это открыть", "No app to open this"))
                 }
             }
         }

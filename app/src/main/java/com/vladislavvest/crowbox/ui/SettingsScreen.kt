@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
@@ -86,21 +89,50 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
 
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize()) {
-            TopBar("Меню", onBack) {
-                Chip("❓ Справка", Pal.Amber, onClick = openHelp)
+            TopBar(tr("Меню", "Menu"), onBack) {
+                Chip(tr("❓ Справка", "❓ Help"), Pal.Amber, onClick = openHelp)
                 Spacer(Modifier.width(8.dp))
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                // Язык и размер текста
+                Panel(Modifier.fillMaxWidth()) {
+                    val activity = ctx as? android.app.Activity
+                    Text(tr("🌍 Язык и текст", "🌍 Language and text"), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
+                    var lang by remember { mutableStateOf(app.prefs.lang) }
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("system" to tr("Как в телефоне", "Phone language"), "ru" to "Русский", "en" to "English").forEach { (code, label) ->
+                            Chip(label, if (lang == code) Pal.Orange else Pal.Muted) {
+                                if (lang != code) {
+                                    lang = code; app.prefs.lang = code
+                                    com.vladislavvest.crowbox.L.apply(code)
+                                    activity?.recreate()
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val scale by app.textScale.collectAsState()
+                    Text(tr("Размер текста", "Text size"), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0.9f to tr("Мелкий", "Small"), 1f to tr("Обычный", "Normal"), 1.15f to tr("Крупный", "Large"), 1.3f to tr("Очень крупный", "Extra large")).forEach { (v, label) ->
+                            Chip(label, if (kotlin.math.abs(scale - v) < 0.01f) Pal.Orange else Pal.Muted) {
+                                app.prefs.textScale = v; app.textScale.value = v
+                            }
+                        }
+                    }
+                }
                 // ИИ
                 Panel(Modifier.fillMaxWidth()) {
-                    Text("🧠 ИИ на телефоне", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("🧠 ИИ на телефоне", "🧠 On-device AI"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Бесплатно и без интернета: модель скачивается один раз (лучше по Wi-Fi), " +
-                            "дальше всё думает сам телефон. Без неё карточки делаются по простым правилам.",
+                        tr("Бесплатно и без интернета: модель скачивается один раз (лучше по Wi-Fi), ", "Free and offline: the model downloads once (better over Wi-Fi), ") +
+                            tr("дальше всё думает сам телефон. Без неё карточки делаются по простым правилам.", "then the phone does all the thinking. Without it cards are made by simple rules."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Spacer(Modifier.height(10.dp))
@@ -122,14 +154,14 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             )
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    k.title + (if (k == recommended) "  ⭐ для твоего телефона" else "") +
-                                        (if (app.models.isDownloaded(k)) "  ✓ скачан" else ""),
+                                    k.title + (if (k == recommended) tr("  ⭐ для твоего телефона", "  ⭐ for your phone") else "") +
+                                        (if (app.models.isDownloaded(k)) tr("  ✓ скачан", "  ✓ downloaded") else ""),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Text(k.about, style = MaterialTheme.typography.bodySmall)
                                 if (k != ModelManager.Kind.LIGHT && app.models.ramGb < k.needRamGb) {
                                     Text(
-                                        "⚠️ На этом телефоне памяти впритык (%.1f ГБ). Может не поместиться: если ИИ упадёт, ворон сам его выключит, и можно вернуться к лёгкому".format(app.models.ramGb),
+                                        tr("⚠️ На этом телефоне памяти впритык (%.1f ГБ). Может не поместиться: если ИИ упадёт, ворон сам его выключит, и можно вернуться к лёгкому", "⚠️ Memory is tight on this phone (%.1f GB). It may not fit: if the AI crashes, the crow will turn it off and you can go back to the light one").format(app.models.ramGb),
                                         style = MaterialTheme.typography.bodySmall, color = Pal.Red,
                                     )
                                 }
@@ -139,25 +171,25 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     if (app.prefs.aiCrashed) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "В прошлый раз ИИ не поместился в память телефона, поэтому я его выключил. Выбери «Лёгкий ИИ» ниже, он должен поместиться.",
+                            tr("В прошлый раз ИИ не поместился в память телефона, поэтому я его выключил. Выбери «Лёгкий ИИ» ниже, он должен поместиться.", "Last time the AI didn't fit in the phone's memory, so I turned it off. Choose «Light AI» below, it should fit."),
                             style = MaterialTheme.typography.bodySmall, color = Pal.Red,
                         )
                     }
                     Spacer(Modifier.height(10.dp))
                     when (val s = model) {
-                        ModelManager.State.Missing -> GlowButton("Скачать (${app.models.kind.approxMb} МБ)") { app.models.download() }
+                        ModelManager.State.Missing -> GlowButton(tr("Скачать (${app.models.kind.approxMb} МБ)", "Download (${app.models.kind.approxMb} MB)")) { app.models.download() }
                         is ModelManager.State.Downloading -> {
-                            Text("Скачивается: ${s.percent}% (${s.doneMb} из ${s.totalMb} МБ)", style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Скачивается: ${s.percent}% (${s.doneMb} из ${s.totalMb} МБ)", "Downloading: ${s.percent}% (${s.doneMb} of ${s.totalMb} MB)"), style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk)
                             Spacer(Modifier.height(8.dp))
-                            GhostButton("Отменить", color = Pal.Muted) { app.models.cancelOrDelete() }
+                            GhostButton(tr("Отменить", "Cancel"), color = Pal.Muted) { app.models.cancelOrDelete() }
                         }
                         ModelManager.State.Ready -> {
-                            Text("✓ ${app.models.kind.title} скачан и готов", style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
+                            Text(tr("✓ ${app.models.kind.title} скачан и готов", "✓ ${app.models.kind.title} downloaded and ready"), style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
                             Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Разбирать скрины с помощью ИИ", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(tr("Разбирать скрины с помощью ИИ", "Sort screenshots with AI"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 Switch(
                                     checked = useAi,
                                     onCheckedChange = { useAi = it; app.prefs.useAi = it; if (it) app.prefs.aiCrashed = false },
@@ -168,12 +200,12 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             var auto by remember { mutableStateOf(app.refiner.auto) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text("Сразу после сканирования", style = MaterialTheme.typography.bodyMedium)
+                                    Text(tr("Сразу после сканирования", "Right after scanning"), style = MaterialTheme.typography.bodyMedium)
                                     Text(
                                         when {
-                                            app.refiner.weakPhone -> "Карточки появляются мгновенно, а ИИ уточняет их следом в фоне. На этом телефоне лучше выключить и запускать кнопкой на главной."
-                                            app.refiner.fastMode -> "Быстрый режим: карточки появляются мгновенно, а ИИ следом сам проверяет, в той ли они папке. Он отвечает одним словом, поэтому работает быстро."
-                                            else -> "Карточки появляются мгновенно, а ИИ уточняет их следом в фоне."
+                                            app.refiner.weakPhone -> tr("Карточки появляются мгновенно, а ИИ уточняет их следом в фоне. На этом телефоне лучше выключить и запускать кнопкой на главной.", "Cards appear instantly, and the AI refines them in the background. On this phone it's better to turn it off and run it from the home screen button.")
+                                            app.refiner.fastMode -> tr("Быстрый режим: карточки появляются мгновенно, а ИИ следом сам проверяет, в той ли они папке. Он отвечает одним словом, поэтому работает быстро.", "Fast mode: cards appear instantly, and the AI then checks whether they're in the right folder. It answers with one word, so it's fast.")
+                                            else -> tr("Карточки появляются мгновенно, а ИИ уточняет их следом в фоне.", "Cards appear instantly, and the AI refines them in the background.")
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                     )
@@ -189,10 +221,10 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             if (check.running) {
                                 ThinkingBar(check.text)
                             } else {
-                                GhostButton("🩺 Проверить ИИ", Modifier.fillMaxWidth()) { app.refiner.selfTest() }
+                                GhostButton(tr("🩺 Проверить ИИ", "🩺 Test the AI"), Modifier.fillMaxWidth()) { app.refiner.selfTest() }
                                 Spacer(Modifier.height(8.dp))
                                 val ctx = androidx.compose.ui.platform.LocalContext.current
-                                GhostButton("🔋 Разрешить ИИ работать в фоне", Modifier.fillMaxWidth(), color = Pal.Muted) { openBatterySettings(ctx) }
+                                GhostButton(tr("🔋 Разрешить ИИ работать в фоне", "🔋 Let the AI work in the background"), Modifier.fillMaxWidth(), color = Pal.Muted) { openBatterySettings(ctx) }
                                 if (check.text.isNotBlank()) {
                                     Spacer(Modifier.height(6.dp))
                                     Text(
@@ -202,24 +234,24 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
-                            GhostButton("Удалить модель (освободить место)", color = Pal.Muted) { app.models.cancelOrDelete() }
+                            GhostButton(tr("Удалить модель (освободить место)", "Delete the model (free up space)"), color = Pal.Muted) { app.models.cancelOrDelete() }
                         }
                         is ModelManager.State.Failed -> {
                             Text(s.message, style = MaterialTheme.typography.bodyMedium, color = Pal.Red)
                             Spacer(Modifier.height(8.dp))
-                            GlowButton("Попробовать ещё раз") { app.models.download() }
+                            GlowButton(tr("Попробовать ещё раз", "Try again")) { app.models.download() }
                         }
                     }
                 }
 
                 // Вид и звук
                 Panel(Modifier.fillMaxWidth()) {
-                    Text("🎨 Вид и звук", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("🎨 Вид и звук", "🎨 Look and sound"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Звук «пузырика» при нажатиях", style = MaterialTheme.typography.bodyMedium)
-                            Text("Тихий и короткий", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Звук «пузырика» при нажатиях", "Bubble sound on taps"), style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Тихий и короткий", "Quiet and short"), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(
                             checked = sound,
@@ -229,7 +261,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     }
                     if (sound) {
                         Spacer(Modifier.height(8.dp))
-                        Text("Громкость: ${(volume * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Громкость: ${(volume * 100).toInt()}%", "Volume: ${(volume * 100).toInt()}%"), style = MaterialTheme.typography.bodySmall)
                         androidx.compose.material3.Slider(
                             value = volume,
                             onValueChange = { volume = it; app.prefs.soundVolume = it },
@@ -241,8 +273,8 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("«Карр» и «дзынь»", style = MaterialTheme.typography.bodyMedium)
-                                Text("Ворон каркает, когда закончил разбор, и звенит, когда отмечаешь «Готово»", style = MaterialTheme.typography.bodySmall)
+                                Text(tr("«Карр» и «дзынь»", "«Caw» and «ding»"), style = MaterialTheme.typography.bodyMedium)
+                                Text(tr("Ворон каркает, когда закончил разбор, и звенит, когда отмечаешь «Готово»", "The crow caws when it finishes sorting and dings when you mark «Done»"), style = MaterialTheme.typography.bodySmall)
                             }
                             Switch(
                                 checked = eventSounds,
@@ -252,7 +284,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    Text("Твой ворон", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("Твой ворон", "Your crow"), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
                     val skin by app.crowSkin.collectAsState()
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -276,8 +308,8 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     val snowOn by app.snow.collectAsState()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("❄️ Снег", style = MaterialTheme.typography.bodyMedium)
-                            Text("Падает снег на фоне. На слабом телефоне снежинок меньше", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("❄️ Снег", "❄️ Snow"), style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Падает снег на фоне. На слабом телефоне снежинок меньше", "Snow falls in the background. Fewer flakes on a slow phone"), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(
                             checked = snowOn,
@@ -287,17 +319,17 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     }
                     Spacer(Modifier.height(12.dp))
                     var reorderOpen by remember { mutableStateOf(false) }
-                    GhostButton("↕️  Порядок папок", Modifier.fillMaxWidth()) { reorderOpen = true }
+                    GhostButton(tr("↕️  Порядок папок", "↕️  Folder order"), Modifier.fillMaxWidth()) { reorderOpen = true }
                     if (reorderOpen) ReorderFoldersDialog(onDismiss = { reorderOpen = false })
                     Spacer(Modifier.height(12.dp))
-                    Text("Обои: ${if (wallpaper > 0) "твоя картинка" else "ночной лес"}", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("Обои: ${if (wallpaper > 0) "твоя картинка" else "ночной лес"}", "Wallpaper: ${if (wallpaper > 0) "your picture" else "night forest"}"), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GhostButton("🖼  Выбрать свои", Modifier.weight(1f)) {
+                        GhostButton(tr("🖼  Выбрать свои", "🖼  Choose my own"), Modifier.weight(1f)) {
                             wallPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                         if (wallpaper > 0) {
-                            GhostButton("🌲  Вернуть лес", Modifier.weight(1f), color = Pal.Muted) {
+                            GhostButton(tr("🌲  Вернуть лес", "🌲  Back to the forest"), Modifier.weight(1f), color = Pal.Muted) {
                                 app.wallpaperFile.delete()
                                 app.prefs.wallpaperStamp = 0L
                                 app.wallpaper.value = 0L
@@ -308,12 +340,12 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
 
                 // Удобства
                 Panel(Modifier.fillMaxWidth()) {
-                    Text("✨ Удобства", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("✨ Удобства", "✨ Conveniences"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Проверять скрины при открытии", style = MaterialTheme.typography.bodyMedium)
-                            Text("Не надо жать кнопку: ворон сам посмотрит, что нового", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Проверять скрины при открытии", "Check screenshots on open"), style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Не надо жать кнопку: ворон сам посмотрит, что нового", "No need to tap the button: the crow checks what's new by itself"), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(
                             checked = autoScan,
@@ -324,8 +356,8 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Напоминать раз в неделю", style = MaterialTheme.typography.bodyMedium)
-                            Text("Например: «Фильмы: в планах 3»", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Напоминать раз в неделю", "Weekly reminder"), style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Например: «Фильмы: в планах 3»", "For example: «Movies: 3 to do»"), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(
                             checked = weekly,
@@ -341,32 +373,32 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
 
                 // Обновления
                 Panel(Modifier.fillMaxWidth()) {
-                    Text("🔄 Обновления", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("🔄 Обновления", "🔄 Updates"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     if (!com.vladislavvest.crowbox.BuildConfig.SELF_UPDATE) {
-                        Text("Сейчас установлена версия ${app.updater.currentVersion}. Новые версии приходят через RuStore.", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Сейчас установлена версия ${app.updater.currentVersion}. Новые версии приходят через RuStore.", "Installed version: ${app.updater.currentVersion}. New versions come through RuStore."), style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(10.dp))
-                        GhostButton("Открыть Crowbox в RuStore") { open(CrowApp.RUSTORE_URL) }
+                        GhostButton(tr("Открыть Crowbox в RuStore", "Open Crowbox in RuStore")) { open(CrowApp.RUSTORE_URL) }
                     } else {
-                    Text("Сейчас установлена версия ${app.updater.currentVersion}. Приложение само проверяет новые версии на GitHub при запуске.", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Сейчас установлена версия ${app.updater.currentVersion}. Приложение само проверяет новые версии на GitHub при запуске.", "Installed version: ${app.updater.currentVersion}. The app checks GitHub for new versions on launch."), style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
                     when (val s = upd) {
-                        Updater.State.Checking -> Text("Проверяю…", style = MaterialTheme.typography.bodyMedium)
-                        is Updater.State.Preparing -> Text("Версия ${s.version} ещё собирается на GitHub. Загляни через 5–10 минут.", style = MaterialTheme.typography.bodyMedium, color = Pal.Gold)
-                        Updater.State.UpToDate -> Text("✓ У тебя последняя версия", style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
-                        is Updater.State.Available -> GlowButton("Обновить до ${s.version}") { app.updater.download(s) }
+                        Updater.State.Checking -> Text(tr("Проверяю…", "Checking…"), style = MaterialTheme.typography.bodyMedium)
+                        is Updater.State.Preparing -> Text(tr("Версия ${s.version} ещё собирается на GitHub. Загляни через 5–10 минут.", "Version ${s.version} is still building on GitHub. Check back in 5–10 minutes."), style = MaterialTheme.typography.bodyMedium, color = Pal.Gold)
+                        Updater.State.UpToDate -> Text(tr("✓ У тебя последняя версия", "✓ You have the latest version"), style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
+                        is Updater.State.Available -> GlowButton(tr("Обновить до ${s.version}", "Update to ${s.version}")) { app.updater.download(s) }
                         is Updater.State.Downloading -> {
-                            Text("Скачиваю ${s.version}: ${s.percent}%", style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Скачиваю ${s.version}: ${s.percent}%", "Downloading ${s.version}: ${s.percent}%"), style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk)
                         }
-                        is Updater.State.Downloaded -> GlowButton("Установить ${s.version}") { app.updater.install(s.file) }
+                        is Updater.State.Downloaded -> GlowButton(tr("Установить ${s.version}", "Install ${s.version}")) { app.updater.install(s.file) }
                         is Updater.State.Error -> Text(s.message, style = MaterialTheme.typography.bodyMedium, color = Pal.Red)
                         Updater.State.Idle -> {}
                     }
                     if (upd !is Updater.State.Downloading && upd !is Updater.State.Available && upd !is Updater.State.Downloaded) {
                         Spacer(Modifier.height(8.dp))
-                        GhostButton("Проверить обновления") { app.updater.check() }
+                        GhostButton(tr("Проверить обновления", "Check for updates")) { app.updater.check() }
                     }
                     }
                 }
@@ -376,35 +408,35 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
 
                 // Поддержать автора
                 Panel(Modifier.fillMaxWidth()) {
-                    Text("🧡 Поддержать автора", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("🧡 Поддержать автора", "🧡 Support the author"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
-                    Text("Crowbox бесплатный и без рекламы. Если он тебе пригодился, можно поддержать автора на Boosty.", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Crowbox бесплатный и без рекламы. Если он тебе пригодился, можно поддержать автора на Boosty.", "Crowbox is free and ad-free. If it helped you, you can support the author on Boosty."), style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
-                    GlowButton("Поддержать") {
+                    GlowButton(tr("Поддержать", "Support")) {
                         if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true
                     }
                     Spacer(Modifier.height(10.dp))
-                    GhostButton("💬  Написать отзыв", Modifier.fillMaxWidth()) { open(CrowApp.FEEDBACK_URL) }
+                    GhostButton(tr("💬  Написать отзыв", "💬  Send feedback"), Modifier.fillMaxWidth()) { open(CrowApp.FEEDBACK_URL) }
                 }
 
                 // О разработчике
                 Panel(Modifier.fillMaxWidth()) {
-                    Text("ℹ️ О разработчике", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("ℹ️ О разработчике", "ℹ️ About the developer"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text("Vestimo Studio", style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(4.dp))
                     val who = listOfNotNull(
-                        CrowApp.DEVELOPER_NAME.takeIf { it.isNotBlank() }?.let { "Разработчик: $it" },
-                        CrowApp.DEVELOPER_INN.takeIf { it.isNotBlank() }?.let { "ИНН: $it" },
-                        "Контакт: t.me/vestimo13",
+                        CrowApp.DEVELOPER_NAME.takeIf { it.isNotBlank() }?.let { tr("Разработчик: $it", "Developer: $it") },
+                        CrowApp.DEVELOPER_INN.takeIf { it.isNotBlank() }?.let { tr("ИНН: $it", "Tax ID: $it") },
+                        tr("Контакт: t.me/vestimo13", "Contact: t.me/vestimo13"),
                     )
                     Text(who.joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(6.dp))
-                    Text("Crowbox ${app.updater.currentVersion}. Идеи, ошибки и пожелания пиши в Telegram.", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Crowbox ${app.updater.currentVersion}. Идеи, ошибки и пожелания пиши в Telegram.", "Crowbox ${app.updater.currentVersion}. Send ideas, bugs and wishes on Telegram."), style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
                     GhostButton("✈️  @vestimo13", Modifier.fillMaxWidth()) { open(CrowApp.TELEGRAM_URL) }
                     Spacer(Modifier.height(8.dp))
-                    GhostButton("🔒  Политика конфиденциальности", Modifier.fillMaxWidth(), color = Pal.Muted) { open(CrowApp.PRIVACY_URL) }
+                    GhostButton(tr("🔒  Политика конфиденциальности", "🔒  Privacy policy"), Modifier.fillMaxWidth(), color = Pal.Muted) { open(CrowApp.PRIVACY_URL) }
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -414,9 +446,9 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
     if (supportSoon) {
         AlertDialog(
             onDismissRequest = { supportSoon = false },
-            title = { Text("Скоро", style = MaterialTheme.typography.titleMedium) },
-            text = { Text("Ссылка для поддержки появится в одном из ближайших обновлений. Спасибо! 🧡", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { TextButton(onClick = { supportSoon = false }) { Text("Ок", color = Pal.Amber) } },
+            title = { Text(tr("Скоро", "Coming soon"), style = MaterialTheme.typography.titleMedium) },
+            text = { Text(tr("Ссылка для поддержки появится в одном из ближайших обновлений. Спасибо! 🧡", "A support link will appear in one of the next updates. Thank you! 🧡"), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { supportSoon = false }) { Text(tr("Ок", "OK"), color = Pal.Amber) } },
             containerColor = Pal.Deep,
         )
     }
@@ -433,33 +465,33 @@ fun UpdateDialog() {
             val notes = remember(st.notes) { Updater.shortNotes(st.notes) }
             AlertDialog(
                 onDismissRequest = { },
-                title = { Row(verticalAlignment = Alignment.CenterVertically) { CrowPicture(Modifier.size(40.dp)); Spacer(Modifier.width(8.dp)); Text("Вышел Crowbox ${st.version}", style = MaterialTheme.typography.titleMedium) } },
+                title = { Row(verticalAlignment = Alignment.CenterVertically) { CrowPicture(Modifier.size(40.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Вышел Crowbox ${st.version}", "Crowbox ${st.version} is out"), style = MaterialTheme.typography.titleMedium) } },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         if (notes.isNotBlank()) {
-                            Text("Что нового:", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                            Text(tr("Что нового:", "What's new:"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                             Spacer(Modifier.height(4.dp))
                             Text(notes, style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(10.dp))
                         }
-                        Text("Ворон сам скачает обновление, тебе останется нажать «Установить». Карточки и настройки сохранятся.", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Ворон сам скачает обновление, тебе останется нажать «Установить». Карточки и настройки сохранятся.", "The crow will download the update, you just tap «Install». Cards and settings are kept."), style = MaterialTheme.typography.bodySmall)
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { app.updater.fromPrompt = true; app.updater.download(st) }) { Text("Обновить", color = Pal.Orange) }
+                    TextButton(onClick = { app.updater.fromPrompt = true; app.updater.download(st) }) { Text(tr("Обновить", "Update"), color = Pal.Orange) }
                 },
                 dismissButton = {
                     TextButton(onClick = {
                         app.prefs.updateRemindAt = System.currentTimeMillis() + 24L * 3_600_000
                         app.updater.dismiss()
-                    }) { Text("Позже", color = Pal.Soft) }
+                    }) { Text(tr("Позже", "Later"), color = Pal.Soft) }
                 },
                 containerColor = Pal.Deep,
             )
         }
         is Updater.State.Downloading -> if (app.updater.fromPrompt) AlertDialog(
             onDismissRequest = { },
-            title = { Text("Скачиваю Crowbox ${st.version}…", style = MaterialTheme.typography.titleMedium) },
+            title = { Text(tr("Скачиваю Crowbox ${st.version}…", "Downloading Crowbox ${st.version}…"), style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column {
                     androidx.compose.material3.LinearProgressIndicator(
@@ -474,23 +506,23 @@ fun UpdateDialog() {
         )
         is Updater.State.Downloaded -> if (app.updater.fromPrompt) AlertDialog(
             onDismissRequest = { },
-            title = { Text("Обновление скачано ✓", style = MaterialTheme.typography.titleMedium) },
+            title = { Text(tr("Обновление скачано ✓", "Update downloaded ✓"), style = MaterialTheme.typography.titleMedium) },
             text = {
                 Text(
-                    "Нажми «Установить». Если телефон попросит разрешение «Установка неизвестных приложений», включи его для Crowbox, вернись сюда и нажми «Установить» ещё раз.",
+                    tr("Нажми «Установить». Если телефон попросит разрешение «Установка неизвестных приложений», включи его для Crowbox, вернись сюда и нажми «Установить» ещё раз.", "Tap «Install». If the phone asks for «Install unknown apps», allow it for Crowbox, come back and tap «Install» again."),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
-            confirmButton = { TextButton(onClick = { app.updater.install(st.file) }) { Text("Установить", color = Pal.Orange) } },
-            dismissButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.dismiss() }) { Text("Позже", color = Pal.Soft) } },
+            confirmButton = { TextButton(onClick = { app.updater.install(st.file) }) { Text(tr("Установить", "Install"), color = Pal.Orange) } },
+            dismissButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.dismiss() }) { Text(tr("Позже", "Later"), color = Pal.Soft) } },
             containerColor = Pal.Deep,
         )
         is Updater.State.Error -> if (app.updater.fromPrompt) AlertDialog(
             onDismissRequest = { app.updater.fromPrompt = false; app.updater.dismiss() },
-            title = { Text("Не получилось обновиться", style = MaterialTheme.typography.titleMedium) },
-            text = { Text(st.message + "\nПроверь интернет и попробуй ещё раз.", style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.check() }) { Text("Ещё раз", color = Pal.Orange) } },
-            dismissButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.dismiss() }) { Text("Закрыть", color = Pal.Soft) } },
+            title = { Text(tr("Не получилось обновиться", "Update failed"), style = MaterialTheme.typography.titleMedium) },
+            text = { Text(st.message + tr("\nПроверь интернет и попробуй ещё раз.", "\nCheck the internet and try again."), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.check() }) { Text(tr("Ещё раз", "Once more"), color = Pal.Orange) } },
+            dismissButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.dismiss() }) { Text(tr("Закрыть", "Close"), color = Pal.Soft) } },
             containerColor = Pal.Deep,
         )
         else -> {}
@@ -511,11 +543,11 @@ private fun ScreenshotsPanel() {
         AlertDialog(
             onDismissRequest = { askReset = false },
             containerColor = Pal.Deep,
-            title = { Text("Удалить все карточки?", style = MaterialTheme.typography.titleMedium) },
+            title = { Text(tr("Удалить все карточки?", "Delete all cards?"), style = MaterialTheme.typography.titleMedium) },
             text = {
                 Text(
-                    "Все карточки удалятся, а ворон забудет, какие скрины уже видел. Сами скриншоты в галерее и твои категории останутся. " +
-                        "Потом на главном экране выбери, за какой период пересмотреть скрины.",
+                    tr("Все карточки удалятся, а ворон забудет, какие скрины уже видел. Сами скриншоты в галерее и твои категории останутся. ", "All cards will be deleted and the crow will forget which screenshots it has seen. Screenshots in the gallery and your folders stay. ") +
+                        tr("Потом на главном экране выбери, за какой период пересмотреть скрины.", "Then pick a period on the home screen to re-sort screenshots."),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -529,45 +561,45 @@ private fun ScreenshotsPanel() {
                             app.db.cards().deleteAllCards()
                             app.db.cards().forgetProcessed()
                         }
-                        resetDone = "✓ Всё очищено. Выбери период на главном"
+                        resetDone = tr("✓ Всё очищено. Выбери период на главном", "✓ All cleared. Pick a period on the home screen")
                     }
-                }) { Text("Удалить всё", color = Pal.Red) }
+                }) { Text(tr("Удалить всё", "Delete all"), color = Pal.Red) }
             },
-            dismissButton = { TextButton(onClick = { askReset = false }) { Text("Отмена", color = Pal.Soft) } },
+            dismissButton = { TextButton(onClick = { askReset = false }) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
         )
     }
     var buckets by remember { mutableStateOf<List<Bucket>?>(null) }
     var chosen by remember { mutableStateOf(app.prefs.screenshotBuckets) }
 
     Panel(Modifier.fillMaxWidth()) {
-        Text("📷 Скриншоты", style = MaterialTheme.typography.titleMedium)
+        Text(tr("📷 Скриншоты", "📷 Screenshots"), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Повторы: если на новом скрине тот же текст или то же название, что у карточки, которая уже есть, " +
-                "новую карточку я не создаю. Удалённые карточки при обычной проверке не возвращаются, " +
-                "а кнопки «пересмотреть заново» на главном экране вернут их.",
+            tr("Повторы: если на новом скрине тот же текст или то же название, что у карточки, которая уже есть, ", "Duplicates: if a new screenshot has the same text or title as an existing card, ") +
+                tr("новую карточку я не создаю. Удалённые карточки при обычной проверке не возвращаются, ", "I don't create a new card. Deleted cards don't come back with a normal check, ") +
+                tr("а кнопки «пересмотреть заново» на главном экране вернут их.", "but the «re-sort» buttons on the home screen will bring them back."),
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(6.dp))
         Spacer(Modifier.height(10.dp))
-        GhostButton(cleaned ?: "🧹  Найти и убрать повторы среди карточек") {
+        GhostButton(cleaned ?: tr("🧹  Найти и убрать повторы среди карточек", "🧹  Find and remove duplicate cards")) {
             scope.launch {
                 val n = withContext(Dispatchers.IO) { com.vladislavvest.crowbox.scan.Dedup.removeExisting(app) }
-                cleaned = if (n == 0) "✓ Повторов не нашёл" else "✓ Убрал повторов: $n"
+                cleaned = if (n == 0) tr("✓ Повторов не нашёл", "✓ No duplicates found") else tr("✓ Убрал повторов: $n", "✓ Duplicates removed: $n")
             }
         }
         Spacer(Modifier.height(8.dp))
-        GhostButton(resetDone ?: "🔄  Начать с чистого листа", color = Pal.Muted) { askReset = true }
+        GhostButton(resetDone ?: tr("🔄  Начать с чистого листа", "🔄  Start from scratch"), color = Pal.Muted) { askReset = true }
 
         Spacer(Modifier.height(14.dp))
-        Text("Папки со скринами", style = MaterialTheme.typography.bodyMedium)
+        Text(tr("Папки со скринами", "Screenshot folders"), style = MaterialTheme.typography.bodyMedium)
         Text(
-            if (chosen.isEmpty()) "Сейчас: ищу сам (папки и файлы со словом «Screenshot»)" else "Сейчас: ${chosen.joinToString(", ")}",
+            if (chosen.isEmpty()) tr("Сейчас: ищу сам (папки и файлы со словом «Screenshot»)", "Now: searching by myself (folders and files named «Screenshot»)") else tr("Сейчас: ${chosen.joinToString(", ")}", "Now: ${chosen.joinToString(", ")}"),
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
         if (buckets == null) {
-            GhostButton("Показать папки на телефоне") {
+            GhostButton(tr("Показать папки на телефоне", "Show folders on the phone")) {
                 if (ScreenshotSource.access(ctx) == Access.NONE) {
                     buckets = emptyList()
                 } else scope.launch {
@@ -577,7 +609,7 @@ private fun ScreenshotsPanel() {
         } else {
             val list = buckets.orEmpty()
             if (list.isEmpty()) {
-                Text("Не вижу ни одной папки. Сначала нажми «Проверить новые скрины» и разреши доступ к фото.", style = MaterialTheme.typography.bodySmall, color = Pal.Gold)
+                Text(tr("Не вижу ни одной папки. Сначала нажми «Проверить новые скрины» и разреши доступ к фото.", "I don't see any folders. First tap «Check new screenshots» and allow photo access."), style = MaterialTheme.typography.bodySmall, color = Pal.Gold)
             }
             list.forEach { b ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -599,7 +631,7 @@ private fun ScreenshotsPanel() {
             }
             if (chosen.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                GhostButton("Искать автоматически", color = Pal.Muted) {
+                GhostButton(tr("Искать автоматически", "Search automatically"), color = Pal.Muted) {
                     chosen = emptySet()
                     app.prefs.screenshotBuckets = emptySet()
                 }

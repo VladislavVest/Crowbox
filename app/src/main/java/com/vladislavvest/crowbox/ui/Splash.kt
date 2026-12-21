@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import android.net.Uri
 import android.widget.VideoView
 import androidx.compose.foundation.background
@@ -59,7 +61,7 @@ fun SplashScreen(onFinish: () -> Unit) {
                 .clickable { finish() }
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Text("Пропустить →", style = MaterialTheme.typography.labelMedium, color = Pal.Soft)
+            Text(tr("Пропустить →", "Skip →"), style = MaterialTheme.typography.labelMedium, color = Pal.Soft)
         }
     }
 }

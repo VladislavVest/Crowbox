@@ -31,7 +31,13 @@ class CrowApp : Application() {
 
     /** Все категории (встроенные + свои), всегда свежие. */
     val categories: StateFlow<List<Cat>> by lazy {
-        db.cards().categories().stateIn(scope, SharingStarted.Eagerly, Category.entries.map(Cat::from))
+        kotlinx.coroutines.flow.combine(db.cards().categories(), L.flow) { list, lang ->
+            // стандартные папки, которые не переименовывали, — на языке интерфейса
+            if (lang != "en") list else list.map { c ->
+                val std = Category.entries.firstOrNull { it.name == c.key }
+                if (c.builtin && std != null && c.title == std.title) c.copy(title = std.enTitle) else c
+            }
+        }.stateIn(scope, SharingStarted.Eagerly, Category.entries.map(Cat::from))
     }
 
     fun catOf(key: String?): Cat = categories.value.firstOrNull { it.key == key } ?: Cat.OTHER
@@ -84,12 +90,17 @@ class CrowApp : Application() {
         snow.value = prefs.snow
     }
 
+    /** Размер текста (1.0 — обычный). */
+    val textScale = MutableStateFlow(1f)
+
     /** Автопроверку скринов при открытии делаем один раз за запуск. */
     var autoScanDone = false
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+        L.apply(prefs.lang)
+        textScale.value = prefs.textScale
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)
         lockedCats.value = prefs.lockedCats

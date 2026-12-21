@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,11 @@ class MainActivity : ComponentActivity() {
             handleShare(intent)
         }
         setContent {
+            val scale by app.textScale.collectAsState()
+            val dens = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens.density, dens.fontScale * scale)
+            ) {
             CrowTheme {
                 var splashDone by rememberSaveable { mutableStateOf(savedInstanceState != null) }
                 if (!splashDone) {
@@ -85,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 UpdateDialog()
                 com.vladislavvest.crowbox.ui.BatteryHint()
             }
+            }
         }
     }
 
@@ -123,7 +130,7 @@ class MainActivity : ComponentActivity() {
             val uris: List<Uri> = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
             uris.forEach { app.scanner.addManual(it) }
-            if (uris.isNotEmpty()) Toast.makeText(this, "Ворон разбирает картинки: ${uris.size}", Toast.LENGTH_SHORT).show()
+            if (uris.isNotEmpty()) Toast.makeText(this, tr("Ворон разбирает картинки: ${uris.size}", "The crow is sorting pictures: ${uris.size}"), Toast.LENGTH_SHORT).show()
             intent.action = null
             return
         }
@@ -135,11 +142,11 @@ class MainActivity : ComponentActivity() {
         when {
             uri != null && intent.type?.startsWith("image/") == true -> {
                 app.scanner.addManual(uri)
-                Toast.makeText(this, "Ворон разбирает картинку…", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tr("Ворон разбирает картинку…", "The crow is sorting the picture…"), Toast.LENGTH_SHORT).show()
             }
             text.isNotBlank() -> {
                 app.scanner.addText(text)
-                Toast.makeText(this, "Карточка добавлена", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, tr("Карточка добавлена", "Card added"), Toast.LENGTH_SHORT).show()
             }
         }
         intent.action = null

@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -102,7 +104,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             permissionNote = null
             app.scanner.start()
         } else {
-            permissionNote = "Без доступа к фото я не вижу скриншоты. Разреши доступ, когда телефон спросит, или добавь картинку вручную."
+            permissionNote = tr("Без доступа к фото я не вижу скриншоты. Разреши доступ, когда телефон спросит, или добавь картинку вручную.", "Without photo access I can't see screenshots. Allow access when the phone asks, or add a picture manually.")
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -147,10 +149,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f).clickable { crowMenu = true }) {
                         Text("Crowbox", style = MaterialTheme.typography.displaySmall)
-                        Text("Нажми на ворона, чтобы дать задание", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Нажми на ворона, чтобы дать задание", "Tap the crow to give it a task"), style = MaterialTheme.typography.bodySmall)
                     }
                     IconButton(onClick = openSettings) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Меню", tint = Pal.Amber)
+                        Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Amber)
                     }
                 }
             }
@@ -169,14 +171,14 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             LinearProgressIndicator(Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk)
                         }
                         Spacer(Modifier.height(10.dp))
-                        GhostButton("Остановить", color = Pal.Muted) { app.scanner.cancel() }
+                        GhostButton(tr("Остановить", "Stop"), color = Pal.Muted) { app.scanner.cancel() }
                     } else {
-                        GlowButton("🔍  Проверить новые скрины") { scan() }
+                        GlowButton(tr("🔍  Проверить новые скрины", "🔍  Check new screenshots")) { scan() }
                         Spacer(Modifier.height(10.dp))
-                        Text("Или пересмотреть заново все скрины за (удалённые карточки появятся снова):", style = MaterialTheme.typography.bodySmall)
+                        Text(tr("Или пересмотреть заново все скрины за (удалённые карточки появятся снова):", "Or re-sort all screenshots from the last (deleted cards will come back):"), style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("неделю" to 7, "месяц" to 30, "3 месяца" to 90, "год" to 365, "всё время" to 0).forEach { (label, days) ->
+                            listOf(tr("неделю", "week") to 7, tr("месяц", "month") to 30, tr("3 месяца", "3 months") to 90, tr("год", "year") to 365, tr("всё время", "all time") to 0).forEach { (label, days) ->
                                 Chip(label) {
                                     app.prefs.lastScanSec = if (days == 0) 1L else System.currentTimeMillis() / 1000 - days * 86_400L
                                     scan(rescan = true)
@@ -184,7 +186,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        GhostButton("＋  Добавить картинку вручную", Modifier.fillMaxWidth()) {
+                        GhostButton(tr("＋  Добавить картинку вручную", "＋  Add a picture manually"), Modifier.fillMaxWidth()) {
                             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
                         val note = permissionNote ?: progress.lastResult
@@ -197,7 +199,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         }
                         if (progress.needFullAccess || permissionNote != null) {
                             Spacer(Modifier.height(8.dp))
-                            GhostButton("Открыть настройки доступа", Modifier.fillMaxWidth()) {
+                            GhostButton(tr("Открыть настройки доступа", "Open access settings"), Modifier.fillMaxWidth()) {
                                 ctx.startActivity(
                                     android.content.Intent(
                                         android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -220,9 +222,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text("Карточками уже можно пользоваться, ворон делает их точнее.", style = MaterialTheme.typography.bodySmall)
+                            Text(tr("Карточками уже можно пользоваться, ворон делает их точнее.", "Cards are already usable, the crow is making them more precise."), style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(8.dp))
-                            GhostButton("Остановить", color = Pal.Muted) { app.refiner.stop() }
+                            GhostButton(tr("Остановить", "Stop"), color = Pal.Muted) { app.refiner.stop() }
                         } else {
                             ai.lastResult?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = Pal.Gold)
@@ -234,14 +236,14 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 Spacer(Modifier.height(6.dp))
-                                GhostButton("↩  Вернуть как было", color = Pal.Muted) { app.refiner.undoMoves() }
+                                GhostButton(tr("↩  Вернуть как было", "↩  Undo"), color = Pal.Muted) { app.refiner.undoMoves() }
                                 Spacer(Modifier.height(8.dp))
                             }
                             if (pendingAi > 0 && model is ModelManager.State.Ready && app.prefs.useAi) {
-                                GhostButton("🧠  Уточнить с ИИ: $pendingAi карт.", Modifier.fillMaxWidth()) { app.refiner.start() }
+                                GhostButton(tr("🧠  Уточнить с ИИ: $pendingAi карт.", "🧠  Refine with AI: $pendingAi cards"), Modifier.fillMaxWidth()) { app.refiner.start() }
                                 if (app.refiner.weakPhone) {
                                     Spacer(Modifier.height(4.dp))
-                                    Text("На этом телефоне ИИ медленный (минута-две на карточку). Можно оставить его работать и пользоваться приложением.", style = MaterialTheme.typography.bodySmall)
+                                    Text(tr("На этом телефоне ИИ медленный (минута-две на карточку). Можно оставить его работать и пользоваться приложением.", "AI is slow on this phone (a minute or two per card). You can leave it running and keep using the app."), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -249,9 +251,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     if (model !is ModelManager.State.Ready) {
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            if (model is ModelManager.State.Downloading) "ИИ скачивается… Пока разбираю по простым правилам."
-                            else if (app.refiner.fastMode) "ИИ ещё не скачан, поэтому папки выбираю по простым правилам. Скачай в меню ☰ лёгкий ИИ (350 МБ): он сам будет выбирать папки, быстро и без интернета."
-                            else "ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в меню ☰.",
+                            if (model is ModelManager.State.Downloading) tr("ИИ скачивается… Пока разбираю по простым правилам.", "AI is downloading… Sorting by simple rules for now.")
+                            else if (app.refiner.fastMode) tr("ИИ ещё не скачан, поэтому папки выбираю по простым правилам. Скачай в меню ☰ лёгкий ИИ (350 МБ): он сам будет выбирать папки, быстро и без интернета.", "AI isn't downloaded yet, so I pick folders by simple rules. Download the light AI in menu ☰ (350 MB): it will pick folders by itself, fast and offline.")
+                            else tr("ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в меню ☰.", "AI isn't downloaded yet, so I sort by simple rules. You can download it in menu ☰."),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -262,10 +264,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Найти: название или слово", style = MaterialTheme.typography.bodyMedium, color = Pal.Muted, maxLines = 1) },
+                    placeholder = { Text(tr("Найти: название или слово", "Search: title or word"), style = MaterialTheme.typography.bodyMedium, color = Pal.Muted, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Filled.Search, null, tint = Pal.Muted) },
                     trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Очистить", tint = Pal.Muted) }
+                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, tr("Очистить", "Clear"), tint = Pal.Muted) }
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -280,15 +282,15 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             if (query.isBlank() && allCards.isNotEmpty()) {
                 item(span = { GridItemSpan(2) }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Например:", style = MaterialTheme.typography.bodySmall)
-                        listOf("фильм", "книга", "реквизиты", "в планах").forEach { ex -> Chip(ex, Pal.Muted) { query = ex } }
+                        Text(tr("Например:", "For example:"), style = MaterialTheme.typography.bodySmall)
+                        listOf(tr("фильм", "movie"), tr("книга", "book"), tr("реквизиты", "bank details"), tr("в планах", "to do")).forEach { ex -> Chip(ex, Pal.Muted) { query = ex } }
                     }
                 }
             }
             if (query.isNotBlank()) {
                 if (found.isEmpty()) {
                     item(span = { GridItemSpan(2) }) {
-                        Text("Ничего не нашлось", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(8.dp))
+                        Text(tr("Ничего не нашлось", "Nothing found"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(8.dp))
                     }
                 }
                 items(found, key = { it.id }, span = { GridItemSpan(2) }) { card ->
@@ -310,13 +312,13 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     Panel(Modifier.fillMaxWidth().height(118.dp), onClick = { newCategory = true }) {
                         Spacer(Modifier.weight(1f))
                         Text("＋", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
-                        Text("Своя категория", style = MaterialTheme.typography.titleSmall, color = Pal.Amber, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Text(tr("Своя категория", "New folder"), style = MaterialTheme.typography.titleSmall, color = Pal.Amber, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Spacer(Modifier.weight(1f))
                     }
                 }
                 item(span = { GridItemSpan(2) }) {
                     Text(
-                        "Зажми папку пальцем, чтобы переименовать её, поменять порядок или убрать.",
+                        tr("Зажми папку пальцем, чтобы переименовать её, поменять порядок или убрать.", "Long-press a folder to rename it, reorder or remove it."),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -374,15 +376,15 @@ private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, locked: Bo
         Spacer(Modifier.height(6.dp))
         Text(cat.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
         Spacer(Modifier.weight(1f))
-        if (locked) Text("секретная папка", style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
+        if (locked) Text(tr("секретная папка", "secret folder"), style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
         else Row {
             Text(
-                if (total == 0) "пусто" else "в планах: $todo",
+                if (total == 0) tr("пусто", "empty") else tr("в планах: $todo", "to do: $todo"),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (todo > 0) Pal.Orange else Pal.Muted,
             )
             Spacer(Modifier.width(8.dp))
-            if (total > 0) Text("всего: $total", style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
+            if (total > 0) Text(tr("всего: $total", "total: $total"), style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
         }
     }
 }

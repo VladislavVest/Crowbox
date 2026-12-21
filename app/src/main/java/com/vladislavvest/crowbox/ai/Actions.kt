@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ai
 
+import com.vladislavvest.crowbox.tr
+
 import java.util.Calendar
 
 /**
@@ -8,10 +10,10 @@ import java.util.Calendar
  */
 object Actions {
     sealed class Act(val label: String) {
-        class Call(val phone: String) : Act("📞 Позвонить $phone")
-        class Map(val address: String) : Act("🗺 На карте: ${address.take(32)}")
-        class Event(val atMs: Long, val allDay: Boolean, val shown: String) : Act("📅 В календарь: $shown")
-        class Link(val url: String) : Act("🔗 Открыть ${url.removePrefix("https://").removePrefix("http://").take(32)}")
+        class Call(val phone: String) : Act(tr("📞 Позвонить ", "📞 Call ") + phone)
+        class Map(val address: String) : Act(tr("🗺 На карте: ", "🗺 On the map: ") + address.take(32))
+        class Event(val atMs: Long, val allDay: Boolean, val shown: String) : Act(tr("📅 В календарь: ", "📅 To calendar: ") + shown)
+        class Link(val url: String) : Act(tr("🔗 Открыть ", "🔗 Open ") + "${url.removePrefix("https://").removePrefix("http://").take(32)}")
     }
 
     private val phoneRe = Regex("""(?:\+7|(?<!\d)8)[\s(-]*\d{3,5}[\s)-]*\d{1,3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)""")

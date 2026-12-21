@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,7 +86,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
         scope.launch {
             dao.delete(card)
             snackbar.currentSnackbarData?.dismiss()
-            val res = snackbar.showSnackbar("Карточка удалена", actionLabel = "Вернуть", duration = SnackbarDuration.Short)
+            val res = snackbar.showSnackbar(tr("Карточка удалена", "Card deleted"), actionLabel = tr("Вернуть", "Undo"), duration = SnackbarDuration.Short)
             if (res == SnackbarResult.ActionPerformed) dao.restore(card)
         }
     }
@@ -96,26 +98,26 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
         PinDialog(mode, onDismiss = { lockAsk = null }) {
             lockAsk = null
             app.setLocked(cat.key, !isLocked)
-            android.widget.Toast.makeText(ctx, if (isLocked) "🔓 Папка больше не секретная" else "🔒 Готово! Теперь с главного экрана папка откроется только по паролю", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, if (isLocked) tr("🔓 Папка больше не секретная", "🔓 The folder is no longer secret") else tr("🔒 Готово! Теперь с главного экрана папка откроется только по паролю", "🔒 Done! From the home screen this folder now opens only with the PIN"), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     SecretGate(cat.key, onBack) {
     ForestBackground(dim = 0.7f) {
         Column(Modifier.fillMaxSize()) {
             if (selected.isNotEmpty()) {
-                TopBar("Выбрано: ${selected.size}", onBack = { selected = emptySet() })
+                TopBar(tr("Выбрано: ${selected.size}", "Selected: ${selected.size}"), onBack = { selected = emptySet() })
                 Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("🗂 Перенести", Pal.Amber) { moveSelected = true }
-                    Chip("📤 Поделиться", Pal.Amber) {
+                    Chip(tr("🗂 Перенести", "🗂 Move"), Pal.Amber) { moveSelected = true }
+                    Chip(tr("📤 Поделиться", "📤 Share"), Pal.Amber) {
                         val chosen = cards.filter { it.id in selected }
                         val text = chosen.joinToString("\n") { c -> "• " + c.title + (if (c.link.isNotBlank()) " " + c.link else "") }
                         ctx.startActivity(android.content.Intent.createChooser(
                             android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(android.content.Intent.EXTRA_TEXT, "${cat.emoji} ${cat.title}:\n$text\n\nСобрано в Crowbox"),
-                            "Поделиться списком",
+                                .putExtra(android.content.Intent.EXTRA_TEXT, tr("${cat.emoji} ${cat.title}:\n$text\n\nСобрано в Crowbox", "${cat.emoji} ${cat.title}:\n$text\n\nCollected in Crowbox")),
+                            tr("Поделиться списком", "Share list"),
                         ))
                     }
-                    Chip("🗑 Удалить", Pal.Red) { deleteSelected = true }
+                    Chip(tr("🗑 Удалить", "🗑 Delete"), Pal.Red) { deleteSelected = true }
                 }
             } else {
                 TopBar("${cat.emoji} ${cat.title}", onBack) {
@@ -125,25 +127,25 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Chip("🔄", Pal.Amber) {
                         CrowApp.instance.refiner.recheck(cat.key)
-                        android.widget.Toast.makeText(ctx, "Ворон перепроверяет папку…", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, tr("Ворон перепроверяет папку…", "The crow is rechecking the folder…"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                     Spacer(Modifier.width(8.dp))
                     if (cat.key != Category.OTHER.name) {
-                        Chip("🗑 Убрать", Pal.Muted) { askDeleteCategory = true }
+                        Chip(tr("🗑 Убрать", "🗑 Remove"), Pal.Muted) { askDeleteCategory = true }
                         Spacer(Modifier.width(8.dp))
                     }
                 }
             }
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tab("📌 В планах (${cards.count { !it.done }})", !showDone) { showDone = false }
-                Tab("✓ Готово (${cards.count { it.done }})", showDone) { showDone = true }
+                Tab(tr("📌 В планах (${cards.count { !it.done }})", "📌 To do (${cards.count { !it.done }})"), !showDone) { showDone = false }
+                Tab(tr("✓ Готово (${cards.count { it.done }})", "✓ Done (${cards.count { it.done }})"), showDone) { showDone = true }
             }
             Spacer(Modifier.height(8.dp))
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        if (showDone) "Здесь появятся карточки, которые ты отметишь кружочком ✓ как сделанные"
-                        else "Здесь пока пусто. Нажми «Проверить новые скрины» на главном экране.",
+                        if (showDone) tr("Здесь появятся карточки, которые ты отметишь кружочком ✓ как сделанные", "Cards you mark as done with the ✓ circle will appear here")
+                        else tr("Здесь пока пусто. Нажми «Проверить новые скрины» на главном экране.", "Nothing here yet. Tap «Check new screenshots» on the home screen."),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -193,24 +195,24 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     dao.update(c.copy(category = key, source = "manual"))
                 }
             }
-            android.widget.Toast.makeText(ctx, "Перенёс: ${ids.size}. Спасибо, ворон запомнил!", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, tr("Перенёс: ${ids.size}. Спасибо, ворон запомнил!", "Moved: ${ids.size}. Thanks, the crow will remember!"), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     if (deleteSelected) {
         AlertDialog(
             onDismissRequest = { deleteSelected = false },
             containerColor = Pal.Deep,
-            title = { Text("Удалить карточки: ${selected.size}?", style = MaterialTheme.typography.titleMedium) },
-            text = { Text("Сами скриншоты в галерее останутся.", style = MaterialTheme.typography.bodyMedium) },
+            title = { Text(tr("Удалить карточки: ${selected.size}?", "Delete cards: ${selected.size}?"), style = MaterialTheme.typography.titleMedium) },
+            text = { Text(tr("Сами скриншоты в галерее останутся.", "The screenshots themselves stay in the gallery."), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
                 TextButton(onClick = {
                     deleteSelected = false
                     val ids = selected
                     selected = emptySet()
                     scope.launch { cards.filter { it.id in ids }.forEach { dao.delete(it) } }
-                }) { Text("Удалить", color = Pal.Red) }
+                }) { Text(tr("Удалить", "Delete"), color = Pal.Red) }
             },
-            dismissButton = { TextButton(onClick = { deleteSelected = false }) { Text("Отмена", color = Pal.Soft) } },
+            dismissButton = { TextButton(onClick = { deleteSelected = false }) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
         )
     }
 
@@ -243,7 +245,7 @@ fun CardRow(
             Column(Modifier.weight(1f)) {
                 if (card.fresh > 0) {
                     Text(
-                        "новое",
+                        tr("новое", "new"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Pal.Night,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Pal.Green).padding(horizontal = 7.dp, vertical = 1.dp),
@@ -255,21 +257,21 @@ fun CardRow(
                 Text(card.summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (selected) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = "Выбрано", tint = Pal.Orange, modifier = Modifier.padding(8.dp))
+                Icon(Icons.Filled.CheckCircle, contentDescription = tr("Выбрано", "Selected"), tint = Pal.Orange, modifier = Modifier.padding(8.dp))
             } else if (onToggle != null || onDelete != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (onToggle != null) {
                         IconButton(onClick = { Sfx.pop(); onToggle() }) {
                             Icon(
                                 if (card.done) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
-                                contentDescription = if (card.done) "Вернуть в планы" else "Отметить: готово",
+                                contentDescription = if (card.done) tr("Вернуть в планы", "Back to to-do") else tr("Отметить: готово", "Mark as done"),
                                 tint = if (card.done) Pal.Green else Pal.Muted,
                             )
                         }
                     }
                     if (onDelete != null) {
                         IconButton(onClick = onDelete) {
-                            Icon(Icons.Outlined.Delete, contentDescription = "Удалить", tint = Pal.Red.copy(alpha = 0.8f))
+                            Icon(Icons.Outlined.Delete, contentDescription = tr("Удалить", "Delete"), tint = Pal.Red.copy(alpha = 0.8f))
                         }
                     }
                 }
