@@ -129,6 +129,18 @@ object Markers {
                 "маникюр", "причёск", "прическ", "тату", "рисунок", "вязан", "поделк", "путешеств",
             ),
         ),
+        Category.GAMES to Set(
+            strong = listOf(
+                "steam", "playstation", "playstation store", "god of war", "=xbox", "nintendo", "=ps5", "=ps4", "epic games", "геймплей", "прохождени",
+                "шахмат", "=chess", "lichess", "chess.com", "гроссмейстер", "minecraft", "майнкрафт", "roblox", "роблокс",
+                "=dota", "=дота", "counter-strike", "=cs2", "brawl stars", "бравл", "genshin", "геншин", "fortnite",
+                "=gta", "elden ring", "the witcher", "ведьмак 3", "=twitch", "видеоигр", "настольная игра", "настолк",
+            ),
+            normal = listOf(
+                "=игра", "=игру", "=игры", "=играем", "=играть", "=game", "=gameplay", "=gamer", "геймер", "=босс", "=босса",
+                "=уровень", "=dlc", "=патч", "=мод", "=моды", "=стрим", "=катка", "=рейтинг эло", "=шашки", "=покер", "=пазл",
+            ),
+        ),
         Category.FUN to Set(
             strong = listOf(
                 "ахах", "хаха", "😂", "🤣", "😹", "=мем", "мемы", "=кринж", "анекдот", "=ржу", "=лол", "=lol",

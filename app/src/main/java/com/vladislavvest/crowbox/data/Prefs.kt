@@ -186,6 +186,11 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit { putBoolean("autoScan", v) }
 
     /** Раз в день на зарядке ворон сам ищет новые скрины (notify/BgScan). */
+    /** 0.1.25: стандартная папка «Игры» уже добавлена. */
+    var gamesAdded: Boolean
+        get() = sp.getBoolean("gamesAdded", false)
+        set(v) = sp.edit { putBoolean("gamesAdded", v) }
+
     var bgScan: Boolean
         get() = sp.getBoolean("bgScan", true)
         set(v) = sp.edit { putBoolean("bgScan", v) }

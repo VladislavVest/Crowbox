@@ -8,7 +8,7 @@ import org.junit.Test
 
 /** Много типичных скринов: текст примерно как его читает распознавание. */
 class CorpusTest {
-    private val cats = Category.entries.map(Cat::from) + Cat("CG", "Игры", "🎮", "", 30, false)
+    private val cats = Category.entries.map(Cat::from)
 
     private val samples = listOf(
         // ФИЛЬМЫ И СЕРИАЛЫ
@@ -71,12 +71,14 @@ class CorpusTest {
         "FUN" to "Анекдот дня\nВстречаются два программиста…\nхахаха",
         "FUN" to "Лучшие мемы недели\nкот в шоке\nору 🤣",
         // ИГРЫ (своя категория)
-        "CG" to "Steam\nElden Ring\nКупить 3 999 ₽\nМетки: ролевая игра, открытый мир",
-        "CG" to "PlayStation Store\nGod of War Ragnarök\nДобавить в корзину",
-        "CG" to "Прохождение Hollow Knight\nКак победить босса\nуровень 3",
+        "GAMES" to "Steam\nElden Ring\nКупить 3 999 ₽\nМетки: ролевая игра, открытый мир",
+        "GAMES" to "PlayStation Store\nGod of War Ragnarök\nДобавить в корзину",
+        "GAMES" to "Прохождение Hollow Knight\nКак победить босса\nуровень 3",
         // короткие видео: суть по кадру и подписи, а не по имени канала
-        "CG" to "GM Hikaru (3226)\n3:00\n2,7 тыс.\nGM Sychev_on_YouTube (2902)\n82\nИГРАЕМ\n181\nПоделит...\nРемикс\n@klementysychev Подписаться\nНакамура-первая кровь!",
-        "CG" to "Шахматы\nХод белых\nМат в 2 хода\nРешить задачу",
+        "GAMES" to "GM Hikaru (3226)\n3:00\n2,7 тыс.\nGM Sychev_on_YouTube (2902)\n82\nИГРАЕМ\n181\nПоделит...\nРемикс\n@klementysychev Подписаться\nНакамура-первая кровь!",
+        "GAMES" to "Шахматы\nХод белых\nМат в 2 хода\nРешить задачу",
+        "GAMES" to "Brawl Stars\nНовый боец\nКубки 12 000\nИграть",
+        "GAMES" to "Minecraft\nКак построить дом за 5 минут\nГайд для новичков",
         "MOVIES" to "А вы помните эту легендарную\nрекламу Гарри Поттера?\nМУЗЕЙ ГАРРИ ПОТТЕРА\n12+\n2,3 тыс.\n54\nПоделит...\nРемикс\n@МузейГарриПоттера Подписаться\n«Синенькая мантия, шрам на голове» — ...",
         // НЕ ПРИКОЛЫ: переписка и такси
         "!FUN" to "Водитель ожидает\nHyundai Sonata, цвет серый\nА 123 ВС 77",

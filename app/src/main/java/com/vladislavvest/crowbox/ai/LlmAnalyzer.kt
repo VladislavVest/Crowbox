@@ -212,6 +212,7 @@ class LlmAnalyzer private constructor(
 
         private val HINTS = mapOf(
             Category.MOVIES to "фильмы и сериалы", Category.BOOKS to "книги", Category.MUSIC to "музыка и подкасты",
+            Category.GAMES to "игры: видеоигры, шахматы, настольные, стримы игр",
             Category.FOOD to "еда, рецепты и места", Category.SHOPPING to "покупки и товары",
             Category.WORK to "работа и вакансии", Category.FINANCE to "реквизиты, переводы, оплата, счета",
             Category.USEFUL to "полезные советы и инструкции", Category.IDEAS to "идеи и вдохновение",

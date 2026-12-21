@@ -112,6 +112,7 @@ class CrowApp : Application() {
         crowSkin.value = prefs.crowSkin
         snow.value = prefs.snow
         seedNest()
+        addGamesFolder()
         cleanOldGarbage()
         fixFunCards()
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
@@ -191,6 +192,32 @@ class CrowApp : Application() {
                     }
                 }
                 sp.edit().putBoolean("fix8", true).apply()
+            }
+        }
+    }
+
+    /**
+     * 0.1.25: стандартная папка «🎮 Игры» у тех, кто уже пользуется.
+     * Если человек сам заводил папку «Игры», переносим её карточки в стандартную (название и значок оставляем его).
+     */
+    private fun addGamesFolder() {
+        if (prefs.gamesAdded) return
+        scope.launch {
+            runCatching {
+                val dao = db.cards()
+                val cats = dao.categoriesOnce()
+                if (cats.none { it.key == Category.GAMES.name }) {
+                    val own = cats.firstOrNull { !it.builtin && it.title.trim().lowercase().let { t -> t.startsWith("игр") || t.startsWith("game") } }
+                    val std = Cat.from(Category.GAMES)
+                    dao.saveCategory(if (own != null) std.copy(title = own.title, emoji = own.emoji, sort = own.sort, words = own.words) else std.copy(sort = dao.maxSort() + 1))
+                    if (own != null) {
+                        dao.moveCards(own.key, std.key)
+                        dao.deleteCategory(own.key)
+                        if (own.key in prefs.lockedCats) { prefs.lockedCats = prefs.lockedCats - own.key + std.key; lockedCats.value = prefs.lockedCats }
+                        prefs.corrections = prefs.corrections.map { (t, k) -> t to if (k == own.key) std.key else k }
+                    }
+                }
+                prefs.gamesAdded = true
             }
         }
     }

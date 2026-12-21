@@ -4,6 +4,7 @@ enum class Category(val title: String, val emoji: String, val defaultAction: Str
     MOVIES("Фильмы и сериалы", "🎬", "Посмотреть", "Movies & TV"),
     BOOKS("Книги", "📚", "Прочитать", "Books"),
     MUSIC("Музыка и подкасты", "🎧", "Послушать", "Music & podcasts"),
+    GAMES("Игры", "🎮", "Поиграть", "Games"),
     FOOD("Еда и места", "🍜", "Сходить или приготовить", "Food & places"),
     SHOPPING("Покупки", "🛍️", "Купить", "Shopping"),
     WORK("Работа и вакансии", "💼", "Откликнуться", "Work & jobs"),
