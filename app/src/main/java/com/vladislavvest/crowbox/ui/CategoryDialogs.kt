@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,15 +45,15 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text("Новая категория", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Новая категория", "New folder"), style = MaterialTheme.typography.titleMedium) },
         text = {
             Column {
-                DialogField("Значок (эмодзи)", emoji) { emoji = it.take(4) }
-                DialogField("Название, например «Игры»", title) { title = it.take(40) }
-                DialogField("Слова-подсказки через запятую (можно пусто)", words) { words = it.take(300) }
+                DialogField(tr("Значок (эмодзи)", "Icon (emoji)"), emoji) { emoji = it.take(4) }
+                DialogField(tr("Название, например «Игры»", "Name, e.g. «Games»"), title) { title = it.take(40) }
+                DialogField(tr("Слова-подсказки через запятую (можно пусто)", "Hint words, comma separated (optional)"), words) { words = it.take(300) }
                 Text(
-                    "Ворон будет класть сюда скрины, где есть название категории или слова-подсказки. " +
-                        "Например, для «Игр»: steam, playstation, прохождение. Подходящие карточки из «Другого» я перенесу сразу.",
+                    tr("Ворон будет класть сюда скрины, где есть название категории или слова-подсказки. ", "The crow will put screenshots here that mention the folder name or hint words. ") +
+                        tr("Например, для «Игр»: steam, playstation, прохождение. Подходящие карточки из «Другого» я перенесу сразу.", "For example, for «Games»: steam, playstation, walkthrough. Matching cards from «Other» will move right away."),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -81,9 +83,9 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
                         }
                 }
                 onDismiss()
-            }) { Text("Создать", color = if (title.isNotBlank()) Pal.Orange else Pal.Muted) }
+            }) { Text(tr("Создать", "Create"), color = if (title.isNotBlank()) Pal.Orange else Pal.Muted) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
     )
 }
 
@@ -113,11 +115,11 @@ fun DeleteCategoryDialog(cat: Cat, cardsCount: Int, onDismiss: () -> Unit, onDel
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text("Убрать категорию «${cat.emoji} ${cat.title}»?", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Убрать категорию «${cat.emoji} ${cat.title}»?", "Remove folder «${cat.emoji} ${cat.title}»?"), style = MaterialTheme.typography.titleMedium) },
         text = {
             Text(
-                (if (cardsCount == 0) "Карточек в ней нет." else "Карточки из неё ($cardsCount) не пропадут, а переедут в «Другое».") +
-                    " Новые скрины сюда больше попадать не будут.",
+                (if (cardsCount == 0) tr("Карточек в ней нет.", "It has no cards.") else tr("Карточки из неё ($cardsCount) не пропадут, а переедут в «Другое».", "Its cards ($cardsCount) won't be lost, they'll move to «Other».")) +
+                    tr(" Новые скрины сюда больше попадать не будут.", " New screenshots won't go here anymore."),
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
@@ -131,9 +133,9 @@ fun DeleteCategoryDialog(cat: Cat, cardsCount: Int, onDismiss: () -> Unit, onDel
                 }
                 onDismiss()
                 onDeleted()
-            }) { Text("Убрать", color = Pal.Red) }
+            }) { Text(tr("Убрать", "Remove"), color = Pal.Red) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
     )
 }
 
@@ -145,7 +147,7 @@ fun ChangeCategoryDialog(current: String, onDismiss: () -> Unit, onPick: (String
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text("Куда положить?", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Куда положить?", "Where to put it?"), style = MaterialTheme.typography.titleMedium) },
         text = {
             androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
@@ -157,7 +159,7 @@ fun ChangeCategoryDialog(current: String, onDismiss: () -> Unit, onPick: (String
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
     )
 }
 
@@ -170,14 +172,14 @@ fun FolderMenuDialog(cat: Cat, onDismiss: () -> Unit, onRename: () -> Unit, onRe
         title = { Text("${cat.emoji} ${cat.title}", style = MaterialTheme.typography.titleMedium) },
         text = {
             androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                GhostButton("✏️  Переименовать", Modifier.fillMaxWidth()) { onRename() }
-                GhostButton("↕️  Поменять порядок папок", Modifier.fillMaxWidth()) { onReorder() }
+                GhostButton(tr("✏️  Переименовать", "✏️  Rename"), Modifier.fillMaxWidth()) { onRename() }
+                GhostButton(tr("↕️  Поменять порядок папок", "↕️  Reorder folders"), Modifier.fillMaxWidth()) { onReorder() }
                 if (cat.key != com.vladislavvest.crowbox.data.Category.OTHER.name) {
-                    GhostButton("🗑  Убрать папку", Modifier.fillMaxWidth(), color = Pal.Red) { onDelete() }
+                    GhostButton(tr("🗑  Убрать папку", "🗑  Remove folder"), Modifier.fillMaxWidth(), color = Pal.Red) { onDelete() }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть", color = Pal.Soft) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Закрыть", "Close"), color = Pal.Soft) } },
     )
 }
 
@@ -191,14 +193,14 @@ fun RenameCategoryDialog(cat: Cat, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text("Переименовать папку", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Переименовать папку", "Rename folder"), style = MaterialTheme.typography.titleMedium) },
         text = {
             androidx.compose.foundation.layout.Column {
-                OutlinedTextField(title, { title = it.take(30) }, label = { Text("Название") }, singleLine = true, colors = colors)
+                OutlinedTextField(title, { title = it.take(30) }, label = { Text(tr("Название", "Title")) }, singleLine = true, colors = colors)
                 androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
-                OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text("Значок (эмодзи)") }, singleLine = true, colors = colors)
+                OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text(tr("Значок (эмодзи)", "Icon (emoji)")) }, singleLine = true, colors = colors)
                 androidx.compose.foundation.layout.Spacer(Modifier.height(6.dp))
-                Text("Карточки останутся на месте, ворон будет класть сюда то же, что и раньше.", style = MaterialTheme.typography.bodySmall)
+                Text(tr("Карточки останутся на месте, ворон будет класть сюда то же, что и раньше.", "Cards stay in place, the crow will keep putting the same things here."), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
@@ -207,9 +209,9 @@ fun RenameCategoryDialog(cat: Cat, onDismiss: () -> Unit) {
                 val upd = cat.copy(title = title.trim(), emoji = emoji.trim().ifBlank { cat.emoji })
                 app.scope.launch { app.db.cards().saveCategory(upd) }
                 onDismiss()
-            }) { Text("Сохранить", color = Pal.Orange) }
+            }) { Text(tr("Сохранить", "Save"), color = Pal.Orange) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
     )
 }
 
@@ -225,10 +227,10 @@ fun ReorderFoldersDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text("Порядок папок", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Порядок папок", "Folder order"), style = MaterialTheme.typography.titleMedium) },
         text = {
             androidx.compose.foundation.layout.Column {
-                Text("Тяни за ☰ вверх или вниз", style = MaterialTheme.typography.bodySmall)
+                Text(tr("Тяни за ☰ вверх или вниз", "Drag ☰ up or down"), style = MaterialTheme.typography.bodySmall)
                 androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 460.dp)) {
                     items(list, key = { it.key }) { c ->
@@ -278,8 +280,8 @@ fun ReorderFoldersDialog(onDismiss: () -> Unit) {
                 val order = list
                 app.scope.launch { order.forEachIndexed { i, c -> app.db.cards().saveCategory(c.copy(sort = i)) } }
                 onDismiss()
-            }) { Text("Готово", color = Pal.Orange) }
+            }) { Text(tr("Готово", "Done"), color = Pal.Orange) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
     )
 }

@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.data
 
+import com.vladislavvest.crowbox.tr
+
 import java.util.Calendar
 
 /** Итоги месяца от ворона (только по кнопке). */
@@ -24,12 +26,12 @@ object MonthStats {
         val done = rows.sumOf { it.done }
         val movies = rows.firstOrNull { it.key == Category.MOVIES.name }
         return when {
-            added == 0 -> "В этом месяце скринов не было. Ворон скучает"
+            added == 0 -> tr("В этом месяце скринов не было. Ворон скучает", "No screenshots this month. The crow is bored")
             movies != null && movies.added >= 5 && movies.done * 3 < movies.added ->
-                "Наскринил ${movies.added} фильмов, посмотрел ${movies.done}. Не стыдно? 😄"
-            done == 0 -> "Всё отложено на потом. Ворон верит, что «потом» наступит 😏"
-            done * 2 >= added -> "Больше половины уже сделано. Ворон гордится! 🏆"
-            else -> "Сделано $done из $added. Есть куда расти 💪"
+                tr("Наскринил ${movies.added} фильмов, посмотрел ${movies.done}. Не стыдно? 😄", "Saved ${movies.added} movies, watched ${movies.done}. Not ashamed? 😄")
+            done == 0 -> tr("Всё отложено на потом. Ворон верит, что «потом» наступит 😏", "Everything is put off for later. The crow believes «later» will come 😏")
+            done * 2 >= added -> tr("Больше половины уже сделано. Ворон гордится! 🏆", "More than half is done. The crow is proud! 🏆")
+            else -> tr("Сделано $done из $added. Есть куда расти 💪", "Done $done of $added. Room to grow 💪")
         }
     }
 }

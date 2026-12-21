@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ai
 
+import com.vladislavvest.crowbox.tr
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -44,7 +46,7 @@ class AiWorkService : Service() {
             channel(this)
             runCatching {
                 ServiceCompat.startForeground(
-                    this, NOTE_ID, build("Просыпается ИИ…", 0, 0),
+                    this, NOTE_ID, build(tr("Просыпается ИИ…", "AI is waking up…"), 0, 0),
                     if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
                 )
             }.onFailure { stopSelf(); return START_NOT_STICKY }
@@ -60,8 +62,8 @@ class AiWorkService : Service() {
                     val busy = app.refiner.busy || s.running
                     if (!busy) { if (++idle >= 3) break } else idle = 0
                     val text = when {
-                        s.running && s.total > 0 -> "${minOf(s.done + 1, s.total)} из ${s.total}"
-                        else -> app.refiner.check.value.text.ifBlank { "Ворон думает…" }
+                        s.running && s.total > 0 -> tr("${minOf(s.done + 1, s.total)} из ${s.total}", "${minOf(s.done + 1, s.total)} of ${s.total}")
+                        else -> app.refiner.check.value.text.ifBlank { tr("Ворон думает…", "The crow is thinking…") }
                     }
                     if (text != last) {
                         last = text
@@ -89,7 +91,7 @@ class AiWorkService : Service() {
 
     private fun build(text: String, done: Int, total: Int) = NotificationCompat.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_notify)
-        .setContentTitle("Ворон думает…")
+        .setContentTitle(tr("Ворон думает…", "The crow is thinking…"))
         .setContentText(text)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
@@ -102,7 +104,7 @@ class AiWorkService : Service() {
             )
         )
         .addAction(
-            0, "Остановить",
+            0, tr("Остановить", "Stop"),
             PendingIntent.getService(
                 this, 1, Intent(this, AiWorkService::class.java).setAction(ACTION_STOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -118,7 +120,7 @@ class AiWorkService : Service() {
         private fun channel(ctx: Context) {
             if (Build.VERSION.SDK_INT >= 26) {
                 ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                    NotificationChannel(CHANNEL, "Ворон думает (работа ИИ)", NotificationManager.IMPORTANCE_LOW)
+                    NotificationChannel(CHANNEL, tr("Ворон думает (работа ИИ)", "The crow is thinking (AI work)"), NotificationManager.IMPORTANCE_LOW)
                 )
             }
         }

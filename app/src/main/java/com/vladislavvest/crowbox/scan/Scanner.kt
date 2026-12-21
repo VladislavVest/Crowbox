@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.scan
 
+import com.vladislavvest.crowbox.tr
+
 import android.net.Uri
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.ai.Analysis
@@ -51,7 +53,7 @@ class Scanner(private val app: CrowApp) {
 
     fun cancel() {
         job?.cancel()
-        _progress.value = _progress.value.copy(running = false, lastResult = "Остановлено")
+        _progress.value = _progress.value.copy(running = false, lastResult = tr("Остановлено", "Stopped"))
     }
 
     /** Разобрать одну картинку, выбранную вручную. */
@@ -67,10 +69,10 @@ class Scanner(private val app: CrowApp) {
             }.isSuccess
             before?.join() // если идёт проверка скринов или другая картинка, дождёмся
             if (!copied) {
-                _progress.value = Progress(lastResult = "Не получилось открыть картинку")
+                _progress.value = Progress(lastResult = tr("Не получилось открыть картинку", "Couldn't open the picture"))
                 return@launch
             }
-            _progress.value = Progress(running = true, step = "Читаю картинку…", total = 1)
+            _progress.value = Progress(running = true, step = tr("Читаю картинку…", "Reading the picture…"), total = 1)
             addedByCat.clear()
             try {
                 known = app.db.cards().allOnce().toMutableList()
@@ -81,12 +83,12 @@ class Scanner(private val app: CrowApp) {
                 }
                 if (!made) copy.delete()
                 _progress.value = Progress(
-                    lastResult = if (made) "Карточка готова: ${addedSummary()}" else "Такая карточка уже есть, копию не делаю",
+                    lastResult = if (made) tr("Карточка готова: ${addedSummary()}", "Card ready: ${addedSummary()}") else tr("Такая карточка уже есть, копию не делаю", "This card already exists, not making a copy"),
                     added = made,
                 )
                 app.refiner.startIfAuto()
             } catch (e: Exception) {
-                _progress.value = Progress(lastResult = "Не получилось: ${e.message}")
+                _progress.value = Progress(lastResult = tr("Не получилось: ${e.message}", "Didn't work: ${e.message}"))
             }
         }
     }
@@ -94,7 +96,7 @@ class Scanner(private val app: CrowApp) {
     private suspend fun runScan(rescan: Boolean) {
         val prefs = app.prefs
         val dao = app.db.cards()
-        _progress.value = Progress(running = true, step = "Ищу новые скриншоты…")
+        _progress.value = Progress(running = true, step = tr("Ищу новые скриншоты…", "Looking for new screenshots…"))
         try {
             var since = prefs.lastScanSec
             if (since == 0L) since = System.currentTimeMillis() / 1000 - prefs.firstScanDays * 86_400L
@@ -110,19 +112,19 @@ class Scanner(private val app: CrowApp) {
             if (shots.isEmpty()) {
                 if (prefs.lastScanSec == 0L) prefs.lastScanSec = System.currentTimeMillis() / 1000
                 val days = ((System.currentTimeMillis() / 1000 - since) / 86_400).coerceAtLeast(1)
-                val period = if (since <= 1L) "за всё время" else "за последние $days дн."
+                val period = if (since <= 1L) tr("за всё время", "for all time") else tr("за последние $days дн.", "for the last $days days")
                 _progress.value = when {
                     access == Access.PARTIAL -> Progress(
-                        lastResult = "Телефону разрешено показывать мне только выбранные фото, поэтому скринов я не вижу. " +
-                            "Нажми кнопку ниже и выбери «Разрешить все».",
+                        lastResult = tr("Телефону разрешено показывать мне только выбранные фото, поэтому скринов я не вижу. ", "The phone lets me see only selected photos, so I can't see screenshots. ") +
+                            tr("Нажми кнопку ниже и выбери «Разрешить все».", "Tap the button below and choose «Allow all»."),
                         needFullAccess = true,
                     )
-                    found.isNotEmpty() -> Progress(lastResult = "Новых скриншотов нет: все ${found.size} шт. $period уже разобраны")
+                    found.isNotEmpty() -> Progress(lastResult = tr("Новых скриншотов нет: все ${found.size} шт. $period уже разобраны", "No new screenshots: all ${found.size} $period are already sorted"))
                     seen > 0 -> Progress(
-                        lastResult = "Вижу $seen картинок $period, но не понял, какие из них скриншоты. " +
-                            "Выбери папку со скринами: Меню ☰ → Скриншоты → Папки."
+                        lastResult = tr("Вижу $seen картинок $period, но не понял, какие из них скриншоты. ", "I see $seen pictures $period, but can't tell which are screenshots. ") +
+                            tr("Выбери папку со скринами: Меню ☰ → Скриншоты → Папки.", "Choose your screenshot folder: Menu ☰ → Screenshots → Folders.")
                     )
-                    else -> Progress(lastResult = "Новых картинок $period нет. Можно пересмотреть скрины за больший срок в Меню ☰ → Скриншоты.")
+                    else -> Progress(lastResult = tr("Новых картинок $period нет. Можно пересмотреть скрины за больший срок в Меню ☰ → Скриншоты.", "No new pictures $period. You can re-sort screenshots for a longer period in Menu ☰ → Screenshots."))
                 }
                 return
             }
@@ -134,7 +136,7 @@ class Scanner(private val app: CrowApp) {
             // Читаем несколько скринов одновременно: у телефона несколько ядер
             val workers = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 3)
             val next = java.util.concurrent.atomic.AtomicInteger(0)
-            _progress.value = _progress.value.copy(step = "Разбираю скрины: 0 из ${shots.size}", total = shots.size)
+            _progress.value = _progress.value.copy(step = tr("Разбираю скрины: 0 из ${shots.size}", "Sorting screenshots: 0 of ${shots.size}"), total = shots.size)
             coroutineScope {
                 repeat(workers) {
                     launch(Dispatchers.Default) {
@@ -152,7 +154,7 @@ class Scanner(private val app: CrowApp) {
                                     dao.markProcessed(Processed(shot.id))
                                     done++
                                     _progress.value = _progress.value.copy(
-                                        step = "Разбираю скрины: $done из ${shots.size}", done = done, created = created,
+                                        step = tr("Разбираю скрины: $done из ${shots.size}", "Sorting screenshots: $done of ${shots.size}"), done = done, created = created,
                                     )
                                 }
                             }
@@ -164,18 +166,18 @@ class Scanner(private val app: CrowApp) {
                 prefs.lastScanSec = minOf(System.currentTimeMillis() / 1000, maxOf(prefs.lastScanSec, it))
             }
             _progress.value = Progress(
-                lastResult = (if (created > 0) "Добавлено карточек: $created. ${addedSummary()}" else "Новых карточек нет") +
-                    if (dupes > 0) "\nЕщё $dupes скринов оказались повторами того, что уже есть, их пропустил" else "",
+                lastResult = (if (created > 0) tr("Добавлено карточек: $created. ${addedSummary()}", "Cards added: $created. ${addedSummary()}") else tr("Новых карточек нет", "No new cards")) +
+                    if (dupes > 0) tr("\nЕщё $dupes скринов оказались повторами того, что уже есть, их пропустил", "\n$dupes more screenshots were duplicates of existing ones, skipped them") else "",
                 added = created > 0,
             )
             if (created > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {
-            _progress.value = Progress(lastResult = "Остановлено")
+            _progress.value = Progress(lastResult = tr("Остановлено", "Stopped"))
             throw e
         } catch (e: SecurityException) {
-            _progress.value = Progress(lastResult = "Нет доступа к фото. Разреши его в настройках")
+            _progress.value = Progress(lastResult = tr("Нет доступа к фото. Разреши его в настройках", "No photo access. Allow it in settings"))
         } catch (e: Exception) {
-            _progress.value = Progress(lastResult = "Ошибка: ${e.message}")
+            _progress.value = Progress(lastResult = tr("Ошибка: ${e.message}", "Error: ${e.message}"))
         }
     }
 
@@ -212,7 +214,7 @@ class Scanner(private val app: CrowApp) {
                 known = app.db.cards().allOnce().toMutableList()
                 val made = save(text.trim(), mediaId = 0, uri = null, takenAtMs = System.currentTimeMillis())
                 _progress.value = Progress(
-                    lastResult = if (made) "Добавлено из «Поделиться»: ${addedSummary()}" else "Такая карточка уже есть",
+                    lastResult = if (made) tr("Добавлено из «Поделиться»: ${addedSummary()}", "Added via «Share»: ${addedSummary()}") else tr("Такая карточка уже есть", "This card already exists"),
                     added = made,
                 )
             }
@@ -237,7 +239,7 @@ class Scanner(private val app: CrowApp) {
         if (p == null) {
             return base.copy(
                 category = Category.OTHER.name, title = LinkPreview.placeholder(url),
-                summary = "Название подтяну, когда появится интернет", link = link, source = "link", ocrText = "",
+                summary = tr("Название подтяну, когда появится интернет", "I'll fetch the title when the internet is back"), link = link, source = "link", ocrText = "",
             )
         }
         val text = listOf(p.title, p.description).filter { it.isNotBlank() }.joinToString("\n")
@@ -255,14 +257,14 @@ class Scanner(private val app: CrowApp) {
 
     /** Прислали ссылку: заглядываем на страницу за названием и превью. */
     private suspend fun addLink(url: String, hint: String = "") {
-        _progress.value = Progress(running = true, step = "Ворон заглядывает по ссылке…", total = 1)
+        _progress.value = Progress(running = true, step = tr("Ворон заглядывает по ссылке…", "The crow is peeking at the link…"), total = 1)
         val p = LinkPreview.fetch(url)
         saveLock.withLock {
             addedByCat.clear()
             val dao = app.db.cards()
             val link = LinkPreview.tidyUrl(url)
             if (dao.allOnce().any { it.link.isNotBlank() && LinkPreview.tidyUrl(it.link) == link }) {
-                _progress.value = Progress(lastResult = "Такая ссылка уже есть", added = false)
+                _progress.value = Progress(lastResult = tr("Такая ссылка уже есть", "This link is already saved"), added = false)
                 return
             }
             val card = linkCard(url, p, Card(takenAt = System.currentTimeMillis(), fresh = 2), hint)
@@ -270,8 +272,8 @@ class Scanner(private val app: CrowApp) {
             app.addShinies(com.vladislavvest.crowbox.data.Nest.PER_CARD)
             addedByCat[card.category] = 1
             _progress.value = Progress(
-                lastResult = if (card.source == "link") "Ссылка сохранена в «Другое». Название подтяну, когда появится интернет"
-                else "Добавлено из «Поделиться»: ${addedSummary()}",
+                lastResult = if (card.source == "link") tr("Ссылка сохранена в «Другое». Название подтяну, когда появится интернет", "Link saved to «Other». I'll fetch the title when the internet is back")
+                else tr("Добавлено из «Поделиться»: ${addedSummary()}", "Added via «Share»: ${addedSummary()}"),
                 added = true,
             )
         }
@@ -282,7 +284,7 @@ class Scanner(private val app: CrowApp) {
     fun retryLinks() {
         app.scope.launch(Dispatchers.IO) {
             val dao = app.db.cards()
-            dao.allOnce().filter { it.link.isNotBlank() && (it.source == "link" || (it.source != "manual" && (it.title.startsWith("http") || (it.title.endsWith("Скриншот") && it.mediaId == 0L && it.imageUri.isBlank())))) }.forEach { c ->
+            dao.allOnce().filter { it.link.isNotBlank() && (it.source == "link" || (it.source != "manual" && (it.title.startsWith("http") || ((it.title.endsWith("Скриншот") || it.title.endsWith("Screenshot")) && it.mediaId == 0L && it.imageUri.isBlank())))) }.forEach { c ->
                 val p = LinkPreview.fetch(c.link) ?: return@forEach
                 val upd = linkCard(c.link, p, c)
                 if (upd.source != "link") saveLock.withLock { dao.update(upd.copy(fresh = 2, imageUri = upd.imageUri.ifBlank { c.imageUri })) }
@@ -300,10 +302,10 @@ class Scanner(private val app: CrowApp) {
     private suspend fun save(text: String, mediaId: Long, uri: Uri?, takenAtMs: Long, headlines: List<String> = emptyList()): Boolean {
         val cats = app.categories.value
         var result: Analysis = RuleAnalyzer.analyze(text, cats, headlines)
-        if (uri == null && result.title.contains("Картинка")) {
+        if (uri == null && (result.title.contains("Картинка") || result.title.contains("Picture"))) {
             // короткий текст или ссылка из «Поделиться»: название — первая строка
             val first = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() } ?: return false
-            result = result.copy(title = first.take(60), summary = "Прислано через «Поделиться»")
+            result = result.copy(title = first.take(60), summary = tr("Прислано через «Поделиться»", "Sent via «Share»"))
         }
         if (known.any { Dedup.sameText(it.ocrText, text) }) return false
         if (known.any { Dedup.sameTitle(it.title, result.title) && it.category == result.category }) return false
@@ -322,6 +324,14 @@ class Scanner(private val app: CrowApp) {
             fresh = 2,
         )
         val id = app.db.cards().insert(card)
+        // «Сроки сами»: промокод, билет, скидка с датой — напомним накануне
+        runCatching {
+            com.vladislavvest.crowbox.ai.Deadline.find(text, ref = takenAtMs)?.let { d ->
+                com.vladislavvest.crowbox.ai.Deadline.remindAt(d)?.let { t ->
+                    com.vladislavvest.crowbox.notify.CardReminder.schedule(app, card.copy(id = id), t)
+                }
+            }
+        }
         app.addShinies(com.vladislavvest.crowbox.data.Nest.PER_CARD)
         known += card.copy(id = id)
         addedByCat[result.category] = (addedByCat[result.category] ?: 0) + 1
