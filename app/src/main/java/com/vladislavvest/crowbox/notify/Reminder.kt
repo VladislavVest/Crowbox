@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.notify
 
+import com.vladislavvest.crowbox.tr
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -42,7 +44,7 @@ object Reminder {
     fun text(todoByCat: List<Triple<String, String, Int>>): String? {
         val top = todoByCat.filter { it.third > 0 }.maxByOrNull { it.third } ?: return null
         val (emoji, title, n) = top
-        return "$emoji $title: в планах $n. Загляни в Crowbox"
+        return tr("$emoji $title: в планах $n. Загляни в Crowbox", "$emoji $title: $n to do. Take a look in Crowbox")
     }
 
     class Worker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
@@ -62,7 +64,7 @@ object Reminder {
 
             val nm = app.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Напоминания", NotificationManager.IMPORTANCE_DEFAULT))
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("Напоминания", "Reminders"), NotificationManager.IMPORTANCE_DEFAULT))
             }
             val open = PendingIntent.getActivity(
                 app, 0, Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

@@ -22,6 +22,16 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
     /** Исправления хозяина («название → папка»): ИИ видит их как примеры. */
     var examples: List<Pair<String, String>> = emptyList()
 
+    /** Как хозяин сам называл карточки: образцы для названия. */
+    var titleExamples: List<Pair<String, String>> = emptyList()
+
+    private fun titlesBlock(): String {
+        val ex = titleExamples.takeLast(5)
+        if (ex.isEmpty()) return ""
+        return "\nТак хозяин сам называет карточки (начало текста скрина → название), называй похоже:\n" +
+            ex.joinToString("\n") { (t, n) -> "«${t.take(80)}» → «$n»" }
+    }
+
     private fun examplesBlock(cats: List<Cat>): String {
         val ok = examples.filter { (_, k) -> cats.any { it.key == k } }
         if (ok.isEmpty()) return ""
@@ -40,7 +50,7 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
         val text = if (heads.isEmpty()) body
             else "Крупный шрифт (обычно это название, бери title отсюда): " + heads.joinToString(" / ") + "\n\n" + body
         val config = ConversationConfig(
-            systemInstruction = Contents.of(system(cats) + examplesBlock(cats)),
+            systemInstruction = Contents.of(system(cats) + examplesBlock(cats) + titlesBlock() + if (com.vladislavvest.crowbox.L.en) "\nWrite \"summary\" in English. Keep \"title\" as written on the screen." else ""),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1, seed = 1),
             maxOutputToken = 220,
         )

@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.scan
 
+import com.vladislavvest.crowbox.tr
+
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -41,7 +43,7 @@ object LinkPreview {
         return when {
             isYoutube(url) -> "YouTube"
             h.startsWith("t.me") -> "Telegram"
-            h.contains("vk.com") || h.contains("vkvideo") -> "ВКонтакте"
+            h.contains("vk.com") || h.contains("vkvideo") -> tr("ВКонтакте", "VK")
             h.contains("instagram") -> "Instagram"
             h.contains("tiktok") -> "TikTok"
             h.contains("rutube") -> "Rutube"
@@ -52,8 +54,8 @@ object LinkPreview {
 
     /** Название-заглушка, пока нет интернета. */
     fun placeholder(url: String): String = when {
-        isYoutube(url) -> "Видео с YouTube"
-        else -> "Ссылка: " + siteName(url)
+        isYoutube(url) -> tr("Видео с YouTube", "YouTube video")
+        else -> tr("Ссылка: ", "Link: ") + siteName(url)
     }
 
     /** Ссылка без хвоста с метками (?si=…, &surface=…). */
@@ -113,7 +115,7 @@ object LinkPreview {
             ?.replace("\\n", " ")
         val title = field("title").orEmpty()
         if (title.isBlank()) return null
-        return Preview(title, field("author_name")?.let { "Канал: $it" }.orEmpty(), field("thumbnail_url").orEmpty(), siteName(url))
+        return Preview(title, field("author_name")?.let { tr("Канал: ", "Channel: ") + it }.orEmpty(), field("thumbnail_url").orEmpty(), siteName(url))
     }
 
     private fun get(url: String, maxBytes: Int): String? = runCatching {

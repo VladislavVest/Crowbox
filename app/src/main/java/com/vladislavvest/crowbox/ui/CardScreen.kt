@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -79,13 +81,15 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             val cc = CrowApp.instance.catOf(c?.category)
             TopBar(if (c != null) cc.emoji + " " + cc.title else "", onBack) {
                 if (c != null && !editing) {
-                    IconButton(onClick = { Sfx.pop(); editing = true }) { Icon(Icons.Filled.Edit, "Править", tint = Pal.Amber) }
-                    IconButton(onClick = { Sfx.pop(); askDelete = true }) { Icon(Icons.Filled.Delete, "Удалить", tint = Pal.Red) }
+                    IconButton(onClick = { Sfx.pop(); editing = true }) { Icon(Icons.Filled.Edit, tr("Править", "Edit"), tint = Pal.Amber) }
+                    IconButton(onClick = { Sfx.pop(); askDelete = true }) { Icon(Icons.Filled.Delete, tr("Удалить", "Delete"), tint = Pal.Red) }
                 }
             }
             if (c == null) return@Column
             if (editing) {
                 EditCard(c, onCancel = { editing = false }, onSave = { updated ->
+                    // своё название — образец для ИИ, как называть похожие скрины
+                    if (updated.title.trim() != c.title.trim() && c.ocrText.isNotBlank()) CrowApp.instance.prefs.rememberTitle(c.ocrText, updated.title)
                     if (updated.category != c.category) {
                         CrowApp.instance.prefs.rememberCorrection(updated.title + ". " + updated.summary, updated.category)
                         CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
@@ -119,7 +123,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     ) { res ->
         val cc = card
         if (res.resultCode == android.app.Activity.RESULT_OK && cc != null) {
-            android.widget.Toast.makeText(ctx, "🗑 Скрин в корзине телефона, его можно вернуть 30 дней", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(ctx, tr("🗑 Скрин в корзине телефона, его можно вернуть 30 дней", "🗑 The screenshot is in the phone's trash, you can restore it for 30 days"), android.widget.Toast.LENGTH_LONG).show()
             scope.launch { dao.delete(cc); onBack() }
         }
     }
@@ -136,9 +140,9 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
         } catch (e: SecurityException) {
             val rse = e as? android.app.RecoverableSecurityException
             if (rse != null) trashLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(rse.userAction.actionIntent.intentSender).build())
-            else android.widget.Toast.makeText(ctx, "Телефон не дал удалить скрин", android.widget.Toast.LENGTH_SHORT).show()
+            else android.widget.Toast.makeText(ctx, tr("Телефон не дал удалить скрин", "The phone didn't allow deleting the screenshot"), android.widget.Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            android.widget.Toast.makeText(ctx, "Не получилось удалить скрин: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, tr("Не получилось удалить скрин: ${e.message}", "Couldn't delete the screenshot: ${e.message}"), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -146,16 +150,16 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
         val canTrash = c.mediaId > 0
         AlertDialog(
             onDismissRequest = { askDelete = false },
-            title = { Text("Что удалить?", style = MaterialTheme.typography.titleMedium) },
+            title = { Text(tr("Что удалить?", "What to delete?"), style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column {
-                    Text("«Только карточку»: скриншот в галерее останется.", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("«Только карточку»: скриншот в галерее останется.", "«Card only»: the screenshot stays in the gallery."), style = MaterialTheme.typography.bodyMedium)
                     if (canTrash) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "⚠️ «И скрин с телефона»: удалится и карточка, и сам скриншот из галереи. " +
-                                if (android.os.Build.VERSION.SDK_INT >= 30) "Он попадёт в корзину галереи, оттуда его можно вернуть 30 дней."
-                                else "На этой версии Android корзины нет, скрин удалится насовсем.",
+                            tr("⚠️ «И скрин с телефона»: удалится и карточка, и сам скриншот из галереи. ", "⚠️ «And the screenshot»: deletes both the card and the screenshot from the gallery. ") +
+                                if (android.os.Build.VERSION.SDK_INT >= 30) tr("Он попадёт в корзину галереи, оттуда его можно вернуть 30 дней.", "It goes to the gallery trash, you can restore it for 30 days.")
+                                else tr("На этой версии Android корзины нет, скрин удалится насовсем.", "This Android version has no trash, the screenshot will be deleted for good."),
                             style = MaterialTheme.typography.bodyMedium, color = Pal.Gold,
                         )
                     }
@@ -164,14 +168,14 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             confirmButton = {
                 // кнопки столбиком на всю ширину, чтобы длинные надписи не наезжали друг на друга
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GhostButton("Только карточку", Modifier.fillMaxWidth(), color = Pal.Red) {
+                    GhostButton(tr("Только карточку", "Card only"), Modifier.fillMaxWidth(), color = Pal.Red) {
                         askDelete = false
                         scope.launch { dao.delete(c); onBack() }
                     }
                     if (canTrash) {
-                        GhostButton("И скрин с телефона", Modifier.fillMaxWidth(), color = Pal.Red) { askDelete = false; trashScreenshot(c) }
+                        GhostButton(tr("И скрин с телефона", "And the screenshot"), Modifier.fillMaxWidth(), color = Pal.Red) { askDelete = false; trashScreenshot(c) }
                     }
-                    GhostButton("Отмена", Modifier.fillMaxWidth(), color = Pal.Soft) { askDelete = false }
+                    GhostButton(tr("Отмена", "Cancel"), Modifier.fillMaxWidth(), color = Pal.Soft) { askDelete = false }
                 }
             },
             containerColor = Pal.Deep,
@@ -186,7 +190,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             if (key != c.category) {
                 CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
                 CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
-                android.widget.Toast.makeText(ctx, "Спасибо! Ворон запомнил, куда класть такие скрины", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(ctx, tr("Спасибо! Ворон запомнил, куда класть такие скрины", "Thanks! The crow learned where to put screenshots like this"), android.widget.Toast.LENGTH_SHORT).show()
                 scope.launch { dao.update(c.copy(category = key, source = "manual")) }
             }
         }
@@ -211,14 +215,14 @@ private fun ViewCard(
     onOpenLink: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val date = remember(c.takenAt) { SimpleDateFormat("d MMMM yyyy, HH:mm", Locale("ru")).format(Date(c.takenAt)) }
+    val date = remember(c.takenAt) { SimpleDateFormat(tr("d MMMM yyyy, HH:mm", "MMM d, yyyy, HH:mm"), com.vladislavvest.crowbox.L.locale).format(Date(c.takenAt)) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()
     ) {
         if (c.imageUri.isNotBlank()) {
             AsyncImage(
                 model = c.imageUri,
-                contentDescription = "Скриншот",
+                contentDescription = tr("Скриншот", "Screenshot"),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)).background(Pal.Dusk).clickable(onClick = onImage),
             )
@@ -229,22 +233,24 @@ private fun ViewCard(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val cat = CrowApp.instance.catOf(c.category)
             Chip("${cat.emoji} ${cat.title}  ▾", Pal.Orange, onClick = onChangeCategory)
-            Chip(if (c.done) "✓ Готово" else "📌 В планах", if (c.done) Pal.Green else Pal.Amber)
+            Chip(if (c.done) tr("✓ Готово", "✓ Done") else tr("📌 В планах", "📌 To do"), if (c.done) Pal.Green else Pal.Amber)
+            val deadline = remember(c.id, c.ocrText) { com.vladislavvest.crowbox.ai.Deadline.find(c.ocrText, ref = c.takenAt) }
+            if (deadline != null && !c.done) Chip(com.vladislavvest.crowbox.ai.Deadline.label(deadline), Pal.Red)
             Chip(
-                when (c.source) { "ai" -> "🧠 разобрал ИИ"; "manual" -> "✏️ поправлено тобой"; else -> "⚙️ разобрано без ИИ" },
+                when (c.source) { "ai" -> tr("🧠 разобрал ИИ", "🧠 sorted by AI"); "manual" -> tr("✏️ поправлено тобой", "✏️ edited by you"); else -> tr("⚙️ разобрано без ИИ", "⚙️ sorted without AI") },
                 Pal.Muted,
             )
         }
         Spacer(Modifier.height(12.dp))
         Panel(Modifier.fillMaxWidth()) {
             if (c.summary.isNotBlank()) {
-                Text("Суть", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                Text(tr("Суть", "Summary"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                 Spacer(Modifier.height(4.dp))
             }
             if (c.summary.isNotBlank()) SelectionContainer { Text(c.summary, style = MaterialTheme.typography.bodyLarge) }
             if (c.details.isNotBlank() && !c.details.equals("null", true)) {
                 Spacer(Modifier.height(12.dp))
-                Text("Важное", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                Text(tr("Важное", "Important"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                 Spacer(Modifier.height(4.dp))
                 c.details.lines().map { it.trim() }.filter { it.isNotBlank() }.forEach { line ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -255,9 +261,9 @@ private fun ViewCard(
                             val value = line.substringAfter(": ", line).trim()
                             val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
                             cm.setPrimaryClip(android.content.ClipData.newPlainText("Crowbox", value))
-                            android.widget.Toast.makeText(ctx, "Скопировано: $value", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(ctx, tr("Скопировано: $value", "Copied: $value"), android.widget.Toast.LENGTH_SHORT).show()
                         }) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Скопировать", tint = Pal.Amber)
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = tr("Скопировать", "Copy"), tint = Pal.Amber)
                         }
                     }
                 }
@@ -267,20 +273,20 @@ private fun ViewCard(
                 val full = if (c.link.startsWith("http")) c.link else "https://${c.link}"
                 val site = com.vladislavvest.crowbox.scan.LinkPreview.siteName(full)
                 GhostButton(
-                    if (site == "YouTube") "▶  Открыть в YouTube" else "🔗  Открыть " + site.ifBlank { "ссылку" },
+                    if (site == "YouTube") tr("▶  Открыть в YouTube", "▶  Open in YouTube") else tr("🔗  Открыть ", "🔗  Open ") + site.ifBlank { tr("ссылку", "link") },
                     Modifier.fillMaxWidth(), onClick = onOpenLink,
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Text(if (c.imageUri.isBlank()) "Добавлено $date" else "Скрин от $date", style = MaterialTheme.typography.bodySmall)
+            Text(if (c.imageUri.isBlank()) tr("Добавлено $date", "Added $date") else tr("Скрин от $date", "Screenshot from $date"), style = MaterialTheme.typography.bodySmall)
         }
         if (c.source == "link") {
             Spacer(Modifier.height(10.dp))
-            Text("🌐 Нет интернета: название и картинку ворон подтянет позже сам", style = MaterialTheme.typography.bodySmall)
+            Text(tr("🌐 Нет интернета: название и картинку ворон подтянет позже сам", "🌐 No internet: the crow will fetch the title and picture later"), style = MaterialTheme.typography.bodySmall)
         }
         SmartActions(c)
         Spacer(Modifier.height(14.dp))
-        GlowButton(if (c.done) "Вернуть в планы" else "✓  " + doneLabel(c.category), onClick = onToggleDone)
+        GlowButton(if (c.done) tr("Вернуть в планы", "Back to to-do") else "✓  " + doneLabel(c.category), onClick = onToggleDone)
         var findQuery by remember(c.id) { mutableStateOf<String?>(null) }
         if (c.category != "FINANCE") {
             Spacer(Modifier.height(10.dp))
@@ -295,12 +301,12 @@ private fun ViewCard(
             }
         }
         Spacer(Modifier.height(10.dp))
-        GhostButton("🗂  Не та категория? Сменить", Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onChangeCategory)
+        GhostButton(tr("🗂  Не та категория? Сменить", "🗂  Wrong folder? Change"), Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onChangeCategory)
         Spacer(Modifier.height(10.dp))
         val remindAt = remember(c.id, CrowApp.instance.reminderTick.collectAsState().value) { com.vladislavvest.crowbox.notify.CardReminder.at(c.id) }
         GhostButton(
-            if (remindAt > System.currentTimeMillis()) "⏰  Напомню " + SimpleDateFormat("d MMMM, HH:mm", Locale("ru")).format(Date(remindAt))
-            else "⏰  Напомнить про эту карточку",
+            if (remindAt > System.currentTimeMillis()) tr("⏰  Напомню ", "⏰  Reminder ") + SimpleDateFormat(tr("d MMMM, HH:mm", "MMM d, HH:mm"), com.vladislavvest.crowbox.L.locale).format(Date(remindAt))
+            else tr("⏰  Напомнить про эту карточку", "⏰  Remind me about this card"),
             Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onRemind,
         )
         val app = CrowApp.instance
@@ -314,17 +320,17 @@ private fun ViewCard(
                     Text("🧠 $it", style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                     Spacer(Modifier.height(8.dp))
                 }
-                GhostButton("✨  Поправить надписи (ИИ, около минуты)", Modifier.fillMaxWidth()) { app.refiner.rewrite(onlyId = c.id) }
+                GhostButton(tr("✨  Поправить надписи (ИИ, около минуты)", "✨  Fix the texts (AI, about a minute)"), Modifier.fillMaxWidth()) { app.refiner.rewrite(onlyId = c.id) }
                 if (app.refiner.canUndoRewrite(c.id)) {
                     Spacer(Modifier.height(8.dp))
-                    GhostButton("↩  Вернуть надписи как было", Modifier.fillMaxWidth(), color = Pal.Muted) { app.refiner.undoRewrite(c.id) }
+                    GhostButton(tr("↩  Вернуть надписи как было", "↩  Restore previous texts"), Modifier.fillMaxWidth(), color = Pal.Muted) { app.refiner.undoRewrite(c.id) }
                 }
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (c.imageUri.isNotBlank()) GhostButton("📤 Поделиться со скрином", Modifier.weight(1f)) { onShare(true) }
-            GhostButton("💬 Только текст", Modifier.weight(1f)) { onShare(false) }
+            if (c.imageUri.isNotBlank()) GhostButton(tr("📤 Поделиться со скрином", "📤 Share with screenshot"), Modifier.weight(1f)) { onShare(true) }
+            GhostButton(tr("💬 Только текст", "💬 Text only"), Modifier.weight(1f)) { onShare(false) }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -343,7 +349,7 @@ private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding().navigationBarsPadding()
     ) {
-        Text("Категория", style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+        Text(tr("Категория", "Folder"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             cats.forEach { cat ->
@@ -351,17 +357,17 @@ private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Field("Название", title) { title = it }
-        Field("Суть", summary, lines = 3) { summary = it }
-        Field("Важное: реквизиты, телефоны, суммы (каждое с новой строки)", details, lines = 3) { details = it }
-        Field("Ссылка", link) { link = it }
+        Field(tr("Название", "Title"), title) { title = it }
+        Field(tr("Суть", "Summary"), summary, lines = 3) { summary = it }
+        Field(tr("Важное: реквизиты, телефоны, суммы (каждое с новой строки)", "Important: bank details, phones, amounts (one per line)"), details, lines = 3) { details = it }
+        Field(tr("Ссылка", "Link"), link) { link = it }
         Spacer(Modifier.height(12.dp))
-        GlowButton("Сохранить") {
+        GlowButton(tr("Сохранить", "Save")) {
             onSave(c.copy(title = title.trim(), summary = summary.trim(), action = action.trim(),
                 details = details.trim(), link = link.trim(), category = category))
         }
         Spacer(Modifier.height(10.dp))
-        GhostButton("Отмена", Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onCancel)
+        GhostButton(tr("Отмена", "Cancel"), Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onCancel)
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -391,31 +397,31 @@ private fun FindDialog(initial: String, onDismiss: () -> Unit, onSearch: (String
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text("Что искать?", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Что искать?", "What to search for?"), style = MaterialTheme.typography.titleMedium) },
         text = {
             Column {
-                Text("Поправь, если ворон прочитал название неточно.", style = MaterialTheme.typography.bodySmall)
+                Text(tr("Поправь, если ворон прочитал название неточно.", "Fix it if the crow misread the title."), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
-                Field("Название", text) { text = it }
+                Field(tr("Название", "Title"), text) { text = it }
             }
         },
         confirmButton = {
-            TextButton(enabled = text.isNotBlank(), onClick = { Sfx.pop(); onSearch(text) }) { Text("🔍 Искать", color = Pal.Orange) }
+            TextButton(enabled = text.isNotBlank(), onClick = { Sfx.pop(); onSearch(text) }) { Text(tr("🔍 Искать", "🔍 Search"), color = Pal.Orange) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена", color = Pal.Soft) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
     )
 }
 
 /** «Посмотрел», «Прочитал», «Послушал»… вместо безликого «Готово». */
 fun doneLabel(category: String) = when (category) {
-    "MOVIES" -> "Посмотрел"
-    "BOOKS" -> "Прочитал"
-    "MUSIC" -> "Послушал"
-    "FOOD" -> "Сходил / приготовил"
-    "SHOPPING" -> "Купил"
-    "WORK" -> "Откликнулся"
-    "FINANCE" -> "Оплатил"
-    else -> "Готово"
+    "MOVIES" -> tr("Посмотрел", "Watched")
+    "BOOKS" -> tr("Прочитал", "Read")
+    "MUSIC" -> tr("Послушал", "Listened")
+    "FOOD" -> tr("Сходил / приготовил", "Visited / cooked")
+    "SHOPPING" -> tr("Купил", "Bought")
+    "WORK" -> tr("Откликнулся", "Applied")
+    "FINANCE" -> tr("Оплатил", "Paid")
+    else -> tr("Готово", "Done")
 }
 
 /** Когда напомнить про карточку. */
@@ -432,8 +438,8 @@ private fun ReminderDialog(c: com.vladislavvest.crowbox.data.Card, onDismiss: ()
             ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         android.widget.Toast.makeText(
             ctx,
-            if (noNotif) "⏰ Запомнил, но уведомления для Crowbox выключены. Включи их в настройках телефона, иначе напоминание не придёт"
-            else "⏰ Напомню " + SimpleDateFormat("d MMMM в HH:mm", Locale("ru")).format(Date(t)),
+            if (noNotif) tr("⏰ Запомнил, но уведомления для Crowbox выключены. Включи их в настройках телефона, иначе напоминание не придёт", "⏰ Saved, but notifications for Crowbox are off. Turn them on in phone settings, or the reminder won't arrive")
+            else tr("⏰ Напомню ", "⏰ I'll remind you ") + SimpleDateFormat(tr("d MMMM в HH:mm", "MMM d 'at' HH:mm"), com.vladislavvest.crowbox.L.locale).format(Date(t)),
             android.widget.Toast.LENGTH_LONG,
         ).show()
         onDismiss()
@@ -449,20 +455,20 @@ private fun ReminderDialog(c: com.vladislavvest.crowbox.data.Card, onDismiss: ()
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text("⏰ Когда напомнить?", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("⏰ Когда напомнить?", "⏰ When to remind you?"), style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (tonight != null) GhostButton("Сегодня вечером, в 20:00", Modifier.fillMaxWidth()) { set(tonight) }
-                GhostButton("Завтра вечером", Modifier.fillMaxWidth()) { set(at(1, 19)) }
-                GhostButton("В пятницу вечером", Modifier.fillMaxWidth()) { set(at(friday, 19)) }
-                GhostButton("В выходные", Modifier.fillMaxWidth()) {
+                if (tonight != null) GhostButton(tr("Сегодня вечером, в 20:00", "Tonight at 8 PM"), Modifier.fillMaxWidth()) { set(tonight) }
+                GhostButton(tr("Завтра вечером", "Tomorrow evening"), Modifier.fillMaxWidth()) { set(at(1, 19)) }
+                GhostButton(tr("В пятницу вечером", "Friday evening"), Modifier.fillMaxWidth()) { set(at(friday, 19)) }
+                GhostButton(tr("В выходные", "On the weekend"), Modifier.fillMaxWidth()) {
                     val cal = java.util.Calendar.getInstance()
                     var d = (java.util.Calendar.SATURDAY - cal.get(java.util.Calendar.DAY_OF_WEEK) + 7) % 7
                     if (d == 0) d = 7
                     set(at(d, 12))
                 }
-                GhostButton("Через неделю", Modifier.fillMaxWidth()) { set(at(7, 19)) }
-                GhostButton("📅  Выбрать день…", Modifier.fillMaxWidth(), color = Pal.Muted) {
+                GhostButton(tr("Через неделю", "In a week"), Modifier.fillMaxWidth()) { set(at(7, 19)) }
+                GhostButton(tr("📅  Выбрать день…", "📅  Pick a day…"), Modifier.fillMaxWidth(), color = Pal.Muted) {
                     val now = java.util.Calendar.getInstance()
                     android.app.DatePickerDialog(ctx, { _, y, m, d ->
                         android.app.TimePickerDialog(ctx, { _, h, min ->
@@ -474,13 +480,13 @@ private fun ReminderDialog(c: com.vladislavvest.crowbox.data.Card, onDismiss: ()
                     }.show()
                 }
                 if (current > System.currentTimeMillis()) {
-                    GhostButton("Не напоминать", Modifier.fillMaxWidth(), color = Pal.Red) {
+                    GhostButton(tr("Не напоминать", "No reminder"), Modifier.fillMaxWidth(), color = Pal.Red) {
                         com.vladislavvest.crowbox.notify.CardReminder.cancel(ctx, c.id)
                         onDismiss()
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть", color = Pal.Soft) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Закрыть", "Close"), color = Pal.Soft) } },
     )
 }

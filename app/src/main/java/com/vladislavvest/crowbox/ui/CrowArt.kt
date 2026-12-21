@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.tr
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -39,7 +41,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 object CrowSkins {
-    val all = listOf("black" to "Чёрный", "grey" to "Серый", "white" to "Белый", "newyear" to "Новогодний")
+    val all get() = listOf("black" to tr("Чёрный", "Black"), "grey" to tr("Серый", "Grey"), "white" to tr("Белый", "White"), "newyear" to tr("Новогодний", "New Year"))
     fun res(skin: String) = when (skin) {
         "newyear" -> R.drawable.crow_newyear
         "grey" -> R.drawable.crow_grey
@@ -52,7 +54,7 @@ object CrowSkins {
 @Composable
 fun CrowPicture(modifier: Modifier = Modifier, skin: String? = null) {
     val current by CrowApp.instance.crowSkin.collectAsState()
-    Image(painterResource(CrowSkins.res(skin ?: current)), contentDescription = "Ворон", modifier = modifier)
+    Image(painterResource(CrowSkins.res(skin ?: current)), contentDescription = tr("Ворон", "Crow"), modifier = modifier)
 }
 
 /**

@@ -39,6 +39,19 @@ class Prefs(ctx: Context) {
         corrections = corrections.filterNot { it.first == t } + (t to key)
     }
 
+    /** Названия, которые хозяин поставил руками: (начало текста скрина, название). Последние 8 — образцы для ИИ. */
+    var titleExamples: List<Pair<String, String>>
+        get() = sp.getString("titleExamples", "").orEmpty().lines().filter { '\t' in it }
+            .map { it.substringBefore('\t') to it.substringAfter('\t') }
+        set(v) = sp.edit { putString("titleExamples", v.takeLast(8).joinToString("\n") { "${it.first.replace('\n', ' ').replace('\t', ' ')}\t${it.second.replace('\n', ' ').replace('\t', ' ')}" }) }
+
+    fun rememberTitle(screenText: String, title: String) {
+        val t = title.trim().take(70)
+        val snippet = screenText.lines().map { it.trim() }.filter { it.count(Char::isLetter) >= 3 }.joinToString(" ").take(100)
+        if (t.isBlank() || snippet.isBlank()) return
+        titleExamples = titleExamples.filterNot { it.first == snippet } + (snippet to t)
+    }
+
     /** Быстрый ИИ (только папка) на слабом телефоне: сам после проверки скринов. */
     var autoAiFast: Boolean
         get() = sp.getBoolean("autoAiFast", true)
@@ -86,6 +99,16 @@ class Prefs(ctx: Context) {
         val cur = sp.getString("aiPendingDone", "").orEmpty()
         sp.edit { putString("aiPendingDone", if (cur.isEmpty()) "$id" else "$cur,$id") }
     }
+
+    /** Язык: "system", "ru" или "en". */
+    var lang: String
+        get() = sp.getString("lang", "system") ?: "system"
+        set(v) = sp.edit { putString("lang", v) }
+
+    /** Размер текста: 0.9, 1.0, 1.15, 1.3. */
+    var textScale: Float
+        get() = sp.getFloat("textScale", 1f)
+        set(v) = sp.edit { putFloat("textScale", v) }
 
     /** Один раз предлагали снять ограничения батареи. */
     var batteryAsked: Boolean

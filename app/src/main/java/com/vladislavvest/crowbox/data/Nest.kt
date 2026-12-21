@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.data
 
+import com.vladislavvest.crowbox.tr
+
 /** Гнездо ворона: блестяшки за разобранные скрины и сделанные дела. */
 object Nest {
     const val PER_CARD = 1
@@ -8,16 +10,16 @@ object Nest {
 
     data class Level(val from: Int, val emoji: String, val name: String, val treasure: String)
 
-    val levels = listOf(
-        Level(0, "🪹", "Пустое гнездо", ""),
-        Level(10, "🪺", "Уютное гнездо", "🪶 перо"),
-        Level(30, "🪺", "Гнездо с сокровищами", "🪙 монетка"),
-        Level(60, "🪺", "Богатое гнездо", "🔑 старинный ключик"),
-        Level(100, "🪺", "Гнездо коллекционера", "💍 колечко"),
-        Level(160, "🪺", "Волшебное гнездо", "🔮 светящийся шар"),
-        Level(250, "🪺", "Гнездо хранителя леса", "🗝 ключ от леса"),
-        Level(400, "🏰", "Воронья крепость", "👑 корона"),
-        Level(700, "🏰", "Легенда леса", "🎃 золотая тыква"),
+    val levels get() = listOf(
+        Level(0, "🪹", tr("Пустое гнездо", "Empty nest"), ""),
+        Level(10, "🪺", tr("Уютное гнездо", "Cozy nest"), tr("🪶 перо", "🪶 feather")),
+        Level(30, "🪺", tr("Гнездо с сокровищами", "Nest with treasures"), tr("🪙 монетка", "🪙 coin")),
+        Level(60, "🪺", tr("Богатое гнездо", "Rich nest"), tr("🔑 старинный ключик", "🔑 old key")),
+        Level(100, "🪺", tr("Гнездо коллекционера", "Collector's nest"), tr("💍 колечко", "💍 ring")),
+        Level(160, "🪺", tr("Волшебное гнездо", "Magic nest"), tr("🔮 светящийся шар", "🔮 glowing orb")),
+        Level(250, "🪺", tr("Гнездо хранителя леса", "Forest keeper's nest"), tr("🗝 ключ от леса", "🗝 forest key")),
+        Level(400, "🏰", tr("Воронья крепость", "Crow fortress"), tr("👑 корона", "👑 crown")),
+        Level(700, "🏰", tr("Легенда леса", "Forest legend"), tr("🎃 золотая тыква", "🎃 golden pumpkin")),
     )
 
     fun levelOf(shinies: Int): Int = levels.indexOfLast { shinies >= it.from }.coerceAtLeast(0)

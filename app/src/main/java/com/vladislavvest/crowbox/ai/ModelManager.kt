@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ai
 
+import com.vladislavvest.crowbox.tr
+
 import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.Context
@@ -24,31 +26,34 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
     }
 
     /** Какую модель использовать. */
-    enum class Kind(val title: String, val about: String, val fileName: String, val url: String, val approxMb: Long, val needRamGb: Double) {
+    enum class Kind(private val titleRu: String, private val titleEn: String, private val aboutRu: String, private val aboutEn: String, val fileName: String, val url: String, val approxMb: Long, val needRamGb: Double) {
         LIGHT(
-            "Лёгкий ИИ (Qwen3 0.6B)",
-            "около 350 МБ, нужно ~1 ГБ памяти. Быстрый, подходит слабым телефонам, но по-русски пишет попроще",
+            "Лёгкий ИИ (Qwen3 0.6B)", "Light AI (Qwen3 0.6B)",
+            "около 350 МБ, нужно ~1 ГБ памяти. Быстрый, подходит слабым телефонам, но по-русски пишет попроще", "about 350 MB, needs ~1 GB of memory. Fast, fits slow phones, but writes more simply",
             "qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
             "https://huggingface.co/litert-community/Qwen3-0.6B-int4/resolve/main/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm",
             347,
             2.0,
         ),
         MEDIUM(
-            "Средний ИИ (Qwen3.5 0.8B)",
-            "около 970 МБ, нужно ~1,5–2 ГБ памяти. Заметно умнее лёгкого и лучше пишет по-русски, думает подольше",
+            "Средний ИИ (Qwen3.5 0.8B)", "Medium AI (Qwen3.5 0.8B)",
+            "около 970 МБ, нужно ~1,5–2 ГБ памяти. Заметно умнее лёгкого и лучше пишет по-русски, думает подольше", "about 970 MB, needs ~1.5–2 GB of memory. Noticeably smarter than the light one, thinks a bit longer",
             "Qwen3.5-0.8B_int8.litertlm",
             "https://huggingface.co/litert-community/Qwen3.5-0.8B/resolve/main/Qwen3.5-0.8B_int8.litertlm",
             965,
             3.4,
         ),
         SMART(
-            "Умный ИИ (Gemma 4 E2B)",
-            "около 2,6 ГБ, нужно ~2 ГБ памяти. Лучше понимает русский, но нужен мощный телефон",
+            "Умный ИИ (Gemma 4 E2B)", "Smart AI (Gemma 4 E2B)",
+            "около 2,6 ГБ, нужно ~2 ГБ памяти. Лучше понимает русский, но нужен мощный телефон", "about 2.6 GB, needs ~2 GB of memory. Understands best, but needs a powerful phone",
             "gemma-4-E2B-it.litertlm",
             "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
             2590,
             6.0,
-        ),
+        );
+
+        val title: String get() = tr(titleRu, titleEn)
+        val about: String get() = tr(aboutRu, aboutEn)
     }
 
     var kind: Kind
@@ -135,7 +140,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
         dest.delete()
         val req = DownloadManager.Request(Uri.parse(k.url))
             .setTitle("Crowbox: ${k.title}")
-            .setDescription("Скачивается один раз, около ${k.approxMb} МБ")
+            .setDescription(tr("Скачивается один раз, около ${k.approxMb} МБ", "Downloads once, about ${k.approxMb} MB"))
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationUri(Uri.fromFile(dest))
             .setAllowedOverMetered(true)
@@ -178,13 +183,13 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         CrowApp.instance.prefs.modelDownloadId = -1
                         _state.value = State.Downloading(100, kind.approxMb, kind.approxMb)
-                        _state.value = if (moveInside(kind)) State.Ready else State.Failed("Файл модели повреждён, попробуй ещё раз")
+                        _state.value = if (moveInside(kind)) State.Ready else State.Failed(tr("Файл модели повреждён, попробуй ещё раз", "The model file is damaged, try again"))
                         return@launch
                     }
                     DownloadManager.STATUS_FAILED -> {
                         CrowApp.instance.prefs.modelDownloadId = -1
                         dm.remove(id)
-                        _state.value = State.Failed("Скачивание оборвалось (код $reason). Проверь интернет и место на телефоне")
+                        _state.value = State.Failed(tr("Скачивание оборвалось (код $reason). Проверь интернет и место на телефоне", "Download interrupted (code $reason). Check the internet and free space on the phone"))
                         return@launch
                     }
                     else -> _state.value = State.Downloading(

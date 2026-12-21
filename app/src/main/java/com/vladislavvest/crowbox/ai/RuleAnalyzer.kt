@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ai
 
+import com.vladislavvest.crowbox.tr
+
 import com.vladislavvest.crowbox.data.Cat
 import com.vladislavvest.crowbox.data.Category
 
@@ -123,10 +125,10 @@ object RuleAnalyzer {
 
         val details = buildList {
             cardRe.findAll(text).map { it.value.filter(Char::isDigit) }
-                .filter { it.length in 16..19 }.distinct().forEach { add("Карта: ${groupCard(it)}") }
-            accountRe.findAll(text).map { it.value }.distinct().forEach { add("Счёт: $it") }
-            phoneRe.findAll(text).map { it.value.trim() }.distinct().take(3).forEach { add("Телефон: $it") }
-            moneyRe.findAll(text).map { it.value.trim() }.distinct().take(3).forEach { add("Сумма: $it") }
+                .filter { it.length in 16..19 }.distinct().forEach { add(tr("Карта: ", "Card: ") + groupCard(it)) }
+            accountRe.findAll(text).map { it.value }.distinct().forEach { add(tr("Счёт: ", "Account: ") + it) }
+            phoneRe.findAll(text).map { it.value.trim() }.distinct().take(3).forEach { add(tr("Телефон: ", "Phone: ") + it) }
+            moneyRe.findAll(text).map { it.value.trim() }.distinct().take(3).forEach { add(tr("Сумма: ", "Amount: ") + it) }
         }.joinToString("\n")
 
         val link = urlRe.find(text)?.value?.trimEnd('.', ',', ')', ';') ?: ""
@@ -139,13 +141,13 @@ object RuleAnalyzer {
         fun good(l: String) = isGoodTitle(l, cyrillic)
         // В переписке с сутью название — реплика, где эта суть («Посмотри фильм Дюна»)
         val chatPoint = if (chat && categoryKey != Category.OTHER.name) {
-            if (categoryKey == Category.USEFUL.name && phones >= 3) "📞 Номера телефонов"
+            if (categoryKey == Category.USEFUL.name && phones >= 3) tr("📞 Номера телефонов", "📞 Phone numbers")
             else Category.entries.firstOrNull { it.name == categoryKey }?.let { Markers.byCategory[it] }?.let { set ->
                 text.lines().map(::tidy).firstOrNull { l -> set.strong.any { m -> Markers.count(l.lowercase(), m) > 0 } && l.count(Char::isLetter) >= 3 }
             }
         } else null
         val title = when {
-            chat && categoryKey == Category.OTHER.name -> "💬 Переписка"
+            chat && categoryKey == Category.OTHER.name -> tr("💬 Переписка", "💬 Chat")
             chatPoint != null -> chatPoint
             trackTitle != null && trackTitle.isNotBlank() -> trackTitle
             else -> headlines.map(::tidy).firstOrNull(::good)
@@ -155,7 +157,7 @@ object RuleAnalyzer {
                     (words >= 2 || l.count { it.isLetter() } >= 8 || l.matches(Regex("[А-ЯЁ][а-яё]{4,}"))) && good(l)
                 }
                 ?: text.lines().map(::tidy).firstOrNull { l -> l.count { it.isLetter() } >= 4 && good(l) }
-                ?: if (wordCount < 3) "🖼 Картинка" else "$emoji Скриншот"
+                ?: if (wordCount < 3) tr("🖼 Картинка", "🖼 Picture") else "$emoji " + tr("Скриншот", "Screenshot")
         }.take(60)
 
         // Коротко: первая содержательная строка (не заголовок, не кнопка, не баннер)
@@ -168,7 +170,7 @@ object RuleAnalyzer {
         return Analysis(
             category = categoryKey,
             title = title,
-            summary = if (wordCount < 3) "Картинка почти без текста" else summary,
+            summary = if (wordCount < 3) tr("Картинка почти без текста", "Picture with almost no text") else summary,
             action = action,
             details = details,
             link = link,
