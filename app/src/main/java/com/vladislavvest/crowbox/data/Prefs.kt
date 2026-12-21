@@ -4,6 +4,12 @@ import android.content.Context
 import androidx.core.content.edit
 
 class Prefs(ctx: Context) {
+    companion object {
+        const val DEF_TEMP = 0.1f
+        const val DEF_TOPK = 1
+        const val DEF_TOKENS = 220
+    }
+
     private val sp = ctx.getSharedPreferences("crowbox", Context.MODE_PRIVATE)
 
     /** Время (в секундах) самого свежего разобранного скриншота. 0 — ещё не сканировали. */
@@ -129,6 +135,27 @@ class Prefs(ctx: Context) {
     var bgDim: Float
         get() = sp.getFloat("bgDim", 1f)
         set(v) = sp.edit { putFloat("bgDim", v) }
+
+    /** «Для продвинутых»: настройки ИИ для разбора и «Поправить надписи». */
+    var aiTemp: Float
+        get() = sp.getFloat("aiTemp", DEF_TEMP)
+        set(v) = sp.edit { putFloat("aiTemp", v) }
+    var aiTopK: Int
+        get() = sp.getInt("aiTopK", DEF_TOPK)
+        set(v) = sp.edit { putInt("aiTopK", v) }
+    var aiMaxTokens: Int
+        get() = sp.getInt("aiMaxTokens", DEF_TOKENS)
+        set(v) = sp.edit { putInt("aiMaxTokens", v) }
+
+    fun resetAiTuning() { aiTemp = DEF_TEMP; aiTopK = DEF_TOPK; aiMaxTokens = DEF_TOKENS }
+
+    /** Своя модель из файла включена (файл filesDir/models/custom.litertlm). */
+    var customModel: Boolean
+        get() = sp.getBoolean("customModel", false)
+        set(v) = sp.edit(commit = true) { putBoolean("customModel", v) }
+    var customModelName: String
+        get() = sp.getString("customModelName", "") ?: ""
+        set(v) = sp.edit { putString("customModelName", v) }
 
     /** Один раз предлагали снять ограничения батареи. */
     var batteryAsked: Boolean

@@ -132,6 +132,9 @@ class CrowApp : Application() {
                 // упало на видеочипе — возвращаемся на процессор, ИИ не выключаем
                 prefs.useGpu = false
                 prefs.gpuFailed = "приложение закрылось, пока ИИ считал на видеочипе"
+            } else if (prefs.bgSince == 0L && prefs.customModel) {
+                // своя модель уронила приложение — возвращаем обычную, ИИ не выключаем
+                prefs.customModel = false
             } else if (prefs.bgSince == 0L) {
                 prefs.aiCrashed = true
                 prefs.useAi = false
