@@ -17,7 +17,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 /** Разбор скриншота маленькой языковой моделью прямо на телефоне. */
-class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boolean = false) : AutoCloseable {
+class LlmAnalyzer private constructor(
+    @Volatile private var engine: Engine,
+    onGpu: Boolean = false,
+    private val ctx: Context? = null,
+    private val model: File? = null,
+) : AutoCloseable {
+    @Volatile var onGpu: Boolean = onGpu
+        private set
 
     /** Исправления хозяина («название → папка»): ИИ видит их как примеры. */
     var examples: List<Pair<String, String>> = emptyList()
@@ -108,51 +115,72 @@ class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boo
         return send(config, question).trim()
     }
 
-    /** Один запрос к модели. На видеочипе — с ограничением по времени: завис — выключаем видеочип и честно говорим. */
+    /** Один запрос к модели. На видеочипе — с ограничением по времени: завис — сразу пересаживаемся на процессор. */
     private fun send(config: ConversationConfig, text: String): String {
-        val call = {
-            engine.createConversation(config).use { conv ->
+        val call = { e: Engine ->
+            e.createConversation(config).use { conv ->
                 conv.sendMessage(text).contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
             }
         }
-        if (!onGpu) return call()
         val prefs = com.vladislavvest.crowbox.CrowApp.instance.prefs
-        val out = withTimeoutOrGiveUp(GPU_ANSWER_SEC, call) ?: run {
-            abandoned = true
-            prefs.useGpu = false
-            prefs.gpuTrying = false
-            prefs.gpuFailed = com.vladislavvest.crowbox.tr("видеочип не ответил за $GPU_ANSWER_SEC с", "the GPU didn't answer in $GPU_ANSWER_SEC s")
-            throw IllegalStateException(com.vladislavvest.crowbox.tr(
-                "видеочип завис, ворон его выключил. Перезапусти Crowbox, дальше ИИ будет считать на процессоре",
-                "the GPU froze, the crow turned it off. Restart Crowbox, the AI will use the CPU from now on"))
+        if (!onGpu) {
+            val out = call(engine)
+            if (prefs.gpuTrying) prefs.gpuTrying = false // процессор после отката ответил — всё в порядке
+            return out
         }
-        prefs.gpuTrying = false // видеочип ответил — значит, работает
-        return out
+        val stuck = engine
+        val out = withTimeoutOrGiveUp(GPU_ANSWER_SEC, { call(stuck) }, onLate = { runCatching { stuck.close() } })
+        if (out != null) {
+            prefs.gpuTrying = false // видеочип ответил — значит, работает
+            return out
+        }
+        // Видеочип завис посреди ответа. Его движок закроем, когда он сам доделает; сейчас — на процессор.
+        prefs.useGpu = false
+        prefs.gpuFailed = com.vladislavvest.crowbox.tr("видеочип не ответил за $GPU_ANSWER_SEC с", "the GPU didn't answer in $GPU_ANSWER_SEC s")
+        // gpuTrying оставляем: если на процессоре не хватит памяти и приложение закроется, ИИ не выключим
+        val c = ctx; val m = model
+        if (c == null || m == null) throw IllegalStateException(com.vladislavvest.crowbox.tr(
+            "видеочип завис, ворон его выключил. Перезапусти Crowbox", "the GPU froze, the crow turned it off. Restart Crowbox"))
+        engine = openCpu(c, m)
+        onGpu = false
+        return send(config, text)
     }
 
-    /** Видеочип завис посреди ответа: движок ещё занят, закрывать его нельзя (упадёт). Бросаем до перезапуска. */
-    @Volatile private var abandoned = false
-
-    override fun close() { if (!abandoned) engine.close() }
+    override fun close() { engine.close() }
 
     companion object {
         /** Загружает модель (может занять 10–30 секунд). */
         private const val GPU_INIT_SEC = 150L
         private const val GPU_ANSWER_SEC = 120L
 
-        /** Выполнить в отдельном потоке и ждать не дольше [sec]. Не успел — null (поток бросаем: нативный вызов не прервать). */
-        private fun <T> withTimeoutOrGiveUp(sec: Long, block: () -> T): T? {
+        /** Выполнить в отдельном потоке и ждать не дольше [sec]. Не успел — null; поток бросаем (нативный вызов не прервать),
+         *  а когда он всё-таки доделает, его результат отдаём в [onLate] (чтобы закрыть и освободить память). */
+        private fun <T> withTimeoutOrGiveUp(sec: Long, block: () -> T, onLate: (T) -> Unit = {}): T? {
+            val gaveUp = java.util.concurrent.atomic.AtomicBoolean(false)
             val ex = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "crowbox-gpu").apply { isDaemon = true } }
-            val f = ex.submit(java.util.concurrent.Callable { block() })
+            val f = ex.submit(java.util.concurrent.Callable {
+                val r = block()
+                synchronized(gaveUp) { if (gaveUp.get()) { onLate(r) } }
+                r
+            })
             ex.shutdown()
             return try {
                 f.get(sec, java.util.concurrent.TimeUnit.SECONDS)
             } catch (e: java.util.concurrent.TimeoutException) {
+                synchronized(gaveUp) {
+                    gaveUp.set(true)
+                    // мог успеть ровно сейчас
+                    if (f.isDone) runCatching { f.get() }.getOrNull()?.let { return it }
+                }
                 null
             } catch (e: java.util.concurrent.ExecutionException) {
                 throw e.cause ?: e
             }
         }
+
+        private fun openCpu(ctx: Context, model: File): Engine =
+            Engine(EngineConfig(modelPath = model.absolutePath, backend = Backend.CPU(), cacheDir = ctx.cacheDir.absolutePath))
+                .also { it.initialize() }
 
         fun open(ctx: Context, model: File): LlmAnalyzer {
             val prefs = com.vladislavvest.crowbox.CrowApp.instance.prefs
@@ -161,32 +189,23 @@ class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boo
                 // флаг: если приложение закроется, пока видеочип думает, при следующем запуске выключим его
                 prefs.gpuTrying = true
                 val gpu = runCatching {
-                    withTimeoutOrGiveUp(GPU_INIT_SEC) {
+                    withTimeoutOrGiveUp(GPU_INIT_SEC, {
                         Engine(EngineConfig(modelPath = model.absolutePath, backend = Backend.GPU(), cacheDir = ctx.cacheDir.absolutePath))
                             .also { it.initialize() }
-                    }
+                    }, onLate = { runCatching { it.close() } })
                 }
-                gpu.getOrNull()?.let { return LlmAnalyzer(it, onGpu = true) }
+                gpu.getOrNull()?.let { return LlmAnalyzer(it, onGpu = true, ctx = ctx, model = model) }
                 prefs.useGpu = false
-                prefs.gpuTrying = false
                 if (gpu.isSuccess) {
-                    // завис при запуске: второй раз модель в память не грузим (не хватит), просим перезапустить
+                    // завис при запуске: сразу грузим на процессор. gpuTrying не снимаем, пока процессор не ответит:
+                    // если памяти не хватит и приложение закроется, при запуске выключим только видеочип, а не ИИ
                     prefs.gpuFailed = com.vladislavvest.crowbox.tr("видеочип не запустился за $GPU_INIT_SEC с", "the GPU didn't start in $GPU_INIT_SEC s")
-                    throw IllegalStateException(com.vladislavvest.crowbox.tr(
-                        "видеочип слишком долго запускался, ворон его выключил. Перезапусти Crowbox, дальше ИИ будет считать на процессоре",
-                        "the GPU took too long to start, the crow turned it off. Restart Crowbox, the AI will use the CPU from now on"))
+                } else {
+                    prefs.gpuTrying = false
+                    prefs.gpuFailed = gpu.exceptionOrNull()?.message?.take(120) ?: "видеочип не поддерживается"
                 }
-                prefs.gpuFailed = gpu.exceptionOrNull()?.message?.take(120) ?: "видеочип не поддерживается"
             }
-            val engine = Engine(
-                EngineConfig(
-                    modelPath = model.absolutePath,
-                    backend = Backend.CPU(),
-                    cacheDir = ctx.cacheDir.absolutePath,
-                )
-            )
-            engine.initialize()
-            return LlmAnalyzer(engine)
+            return LlmAnalyzer(openCpu(ctx, model), ctx = ctx, model = model)
         }
 
         private val json = Json { ignoreUnknownKeys = true; isLenient = true }
