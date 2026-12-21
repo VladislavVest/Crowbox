@@ -291,7 +291,7 @@ class AiRefiner(private val app: CrowApp) {
                 val think = (System.currentTimeMillis() - t1) / 1000.0
                 val right = (answer.contains("москв", ignoreCase = true) || answer.contains("moscow", ignoreCase = true))
                 _check.value = Check(
-                    text = tr("✓ ИИ работает (${app.models.kind.title}).\nЗагрузка: %.1f с, ответ: %.1f с.\nВопрос: столица России?\nОтвет: «%s»%s", "✓ AI works (${app.models.kind.title}).\nLoading: %.1f s, answer: %.1f s.\nQuestion: capital of Russia?\nAnswer: «%s»%s").format(
+                    text = tr("✓ ИИ работает (${app.models.kind.title}, " + (if (llm.onGpu) "на видеочипе" else "на процессоре") + ").\nЗагрузка: %.1f с, ответ: %.1f с.\nВопрос: столица России?\nОтвет: «%s»%s", "✓ AI works (${app.models.kind.title}, " + (if (llm.onGpu) "on GPU" else "on CPU") + ").\nLoading: %.1f s, answer: %.1f s.\nQuestion: capital of Russia?\nAnswer: «%s»%s").format(
                         load, think, answer.take(80), if (right) "" else tr("\nОтвет странный: лёгкая модель слабая, но она запускается", "\nOdd answer: the light model is weak, but it runs"),
                     ),
                     ok = true,

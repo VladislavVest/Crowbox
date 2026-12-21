@@ -65,6 +65,9 @@ fun ForestBackground(dim: Float = 0.55f, content: @Composable BoxScope.() -> Uni
     Box(Modifier.fillMaxSize().background(Pal.Night)) {
         val app = CrowApp.instance
         val stamp by app.wallpaper.collectAsState()
+        // ползунок «Затемнение фона» в меню: 1.0 — как задумано
+        val k by app.bgDim.collectAsState()
+        val d = (dim * k).coerceIn(0.1f, 0.92f)
         if (stamp > 0L) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
@@ -88,9 +91,9 @@ fun ForestBackground(dim: Float = 0.55f, content: @Composable BoxScope.() -> Uni
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Pal.Night.copy(alpha = dim * 0.6f),
-                    0.45f to Pal.Night.copy(alpha = dim),
-                    1f to Pal.Night.copy(alpha = (dim + 0.3f).coerceAtMost(0.95f)),
+                    0f to Pal.Night.copy(alpha = d * 0.6f),
+                    0.45f to Pal.Night.copy(alpha = d),
+                    1f to Pal.Night.copy(alpha = (d + 0.3f).coerceAtMost(0.95f)),
                 )
             )
         )
