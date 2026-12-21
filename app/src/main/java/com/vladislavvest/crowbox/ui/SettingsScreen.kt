@@ -40,6 +40,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.ai.ModelManager
 import com.vladislavvest.crowbox.update.Updater
@@ -326,7 +327,13 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 CrowPicture(Modifier.size(60.dp), skin = key)
-                                Text(name, style = MaterialTheme.typography.labelSmall, color = if (sel) Pal.Orange else Pal.Muted, maxLines = 1)
+                                // длинное «Новогодний» уменьшается, а не обрезается
+                                androidx.compose.foundation.text.BasicText(
+                                    name,
+                                    style = MaterialTheme.typography.labelSmall.copy(color = if (sel) Pal.Orange else Pal.Muted),
+                                    maxLines = 1,
+                                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize),
+                                )
                             }
                         }
                     }

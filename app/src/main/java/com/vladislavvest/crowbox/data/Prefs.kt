@@ -115,6 +115,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("useGpu", false)
         set(v) = sp.edit(commit = true) { putBoolean("useGpu", v) }
 
+    /** Видеочип сейчас пробуется (ещё ни разу не ответил). */
+    var gpuTrying: Boolean
+        get() = sp.getBoolean("gpuTrying", false)
+        set(v) = sp.edit(commit = true) { putBoolean("gpuTrying", v) }
+
     /** Почему видеочип не подошёл (пусто — всё хорошо). */
     var gpuFailed: String
         get() = sp.getString("gpuFailed", "") ?: ""
