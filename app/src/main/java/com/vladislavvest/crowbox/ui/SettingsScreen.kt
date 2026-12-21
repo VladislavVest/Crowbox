@@ -494,7 +494,6 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Spacer(Modifier.height(4.dp))
                     val who = listOfNotNull(
                         CrowApp.DEVELOPER_NAME.takeIf { it.isNotBlank() }?.let { tr("Разработчик: $it", "Developer: $it") },
-                        CrowApp.DEVELOPER_INN.takeIf { it.isNotBlank() }?.let { tr("ИНН: $it", "Tax ID: $it") },
                         tr("Контакт: t.me/vestimo13", "Contact: t.me/vestimo13"),
                     )
                     Text(who.joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
