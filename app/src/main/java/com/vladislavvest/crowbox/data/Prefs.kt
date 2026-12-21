@@ -185,6 +185,21 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("autoScan", true)
         set(v) = sp.edit { putBoolean("autoScan", v) }
 
+    /** Раз в день на зарядке ворон сам ищет новые скрины (notify/BgScan). */
+    var bgScan: Boolean
+        get() = sp.getBoolean("bgScan", true)
+        set(v) = sp.edit { putBoolean("bgScan", v) }
+
+    /** Карточка «Скачать бесплатный ИИ» на главном спрятана до этого времени («Не сейчас»). */
+    var aiOfferHideUntil: Long
+        get() = sp.getLong("aiOfferHideUntil", 0L)
+        set(v) = sp.edit { putLong("aiOfferHideUntil", v) }
+
+    /** Модель качается: как скачается, включить ИИ и сразу перепроверить разложенные скрины. */
+    var aiAfterDownload: Boolean
+        get() = sp.getBoolean("aiAfterDownload", false)
+        set(v) = sp.edit { putBoolean("aiAfterDownload", v) }
+
     var weeklyReminder: Boolean
         get() = sp.getBoolean("weeklyReminder", true)
         set(v) = sp.edit { putBoolean("weeklyReminder", v) }

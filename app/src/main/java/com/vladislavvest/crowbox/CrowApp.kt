@@ -115,6 +115,20 @@ class CrowApp : Application() {
         cleanOldGarbage()
         fixFunCards()
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
+        runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(this) }
+        // ИИ скачался — включаем его и сразу перепроверяем то, что уже разложено правилами
+        scope.launch {
+            models.state.collect { st ->
+                if (st is com.vladislavvest.crowbox.ai.ModelManager.State.Ready && prefs.aiAfterDownload) {
+                    prefs.aiAfterDownload = false
+                    prefs.useAi = true
+                    prefs.aiCrashed = false
+                    scanner.awaitIdle()
+                    // тяжёлую модель на слабом телефоне сами не запускаем: только по кнопке
+                    if (!refiner.weakPhone) refiner.start()
+                }
+            }
+        }
         // Прошлый запуск ИИ уронил приложение (не хватило памяти) — выключаем ИИ, будут правила
         // Прошлый запуск закрылся, пока видеочип ещё ни разу не ответил (завис или упал) — выключаем видеочип
         if (prefs.gpuTrying) {

@@ -141,6 +141,9 @@ class AiRefiner(private val app: CrowApp) {
     }
 
     /** Остановить (например, на время сканирования). */
+    /** Дождаться, пока ИИ доделает работу (для разбора в фоне). */
+    suspend fun awaitIdle() { job?.join() }
+
     fun pause() {
         if (job?.isActive == true) {
             job?.cancel()
