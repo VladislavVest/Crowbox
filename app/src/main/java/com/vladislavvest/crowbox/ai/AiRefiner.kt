@@ -275,7 +275,7 @@ class AiRefiner(private val app: CrowApp) {
     fun selfTest() {
         if (_check.value.running || job?.isActive == true) return
         if (!app.models.isReady) { _check.value = Check(text = tr("Модель не скачана. Выбери ИИ выше и нажми «Скачать»", "The model isn't downloaded. Choose an AI above and tap «Download»"), ok = false); return }
-        _check.value = Check(running = true, text = tr("Загружаю модель…", "Loading the model…"))
+        _check.value = Check(running = true, text = if (app.prefs.useGpu) tr("Загружаю модель на видеочип… В первый раз это может занять 1–2 минуты", "Loading the model on the GPU… The first time can take 1–2 minutes") else tr("Загружаю модель…", "Loading the model…"))
         AiWorkService.start(app)
         checkJob = app.scope.launch(Dispatchers.Default) {
             val t0 = System.currentTimeMillis()
