@@ -1,5 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
+import com.vladislavvest.crowbox.scan.photoPermissions
+
 import com.vladislavvest.crowbox.tr
 
 import android.Manifest
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -64,11 +67,6 @@ import com.vladislavvest.crowbox.data.SmartSearch
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 
-private fun photoPermissions(): Array<String> = when {
-    Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
-    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,6 +101,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
         SmartSearch.filter(allCards.filter { secretOpen || it.category !in locked }, query, cats, ftsIds)
     }
     var crowMenu by remember { mutableStateOf(false) }
+    var offerHideUntil by remember { mutableStateOf(app.prefs.aiOfferHideUntil) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res.values.any { it }) {
@@ -253,7 +252,41 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             }
                         }
                     }
-                    if (model !is ModelManager.State.Ready) {
+                    val offerAi = (model is ModelManager.State.Missing || model is ModelManager.State.Failed) &&
+                        allCards.isNotEmpty() && !progress.running && System.currentTimeMillis() >= offerHideUntil
+                    if (offerAi) {
+                        // новичку: одна кнопка, модель ворон выбирает сам по памяти телефона
+                        val rec = app.models.recommended
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CrowPicture(Modifier.size(48.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(tr("Разложил по-простому. Хочешь точнее?", "Sorted the simple way. Want it more precise?"), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
+                                Text(
+                                    tr("Скачай бесплатный ИИ: он работает без интернета и сам перепроверит скрины. Около ${rec.approxMb} МБ, лучше по Wi‑Fi.",
+                                        "Download the free AI: it works offline and will re-check your screenshots by itself. About ${rec.approxMb} MB, better over Wi‑Fi."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                        (model as? ModelManager.State.Failed)?.let {
+                            Spacer(Modifier.height(4.dp))
+                            Text(it.message, style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        GlowButton(tr("⬇  Скачать ИИ", "⬇  Download AI"), Modifier.fillMaxWidth(), height = 48.dp) {
+                            if (!app.models.isDownloaded(app.models.kind)) app.models.kind = rec
+                            app.models.download()
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        GhostButton(tr("Не сейчас", "Not now"), Modifier.fillMaxWidth(), color = Pal.Muted) {
+                            offerHideUntil = System.currentTimeMillis() + 7 * 86_400_000L
+                            app.prefs.aiOfferHideUntil = offerHideUntil
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(tr("Выбрать модель самому: Меню ☰ → «ИИ на телефоне».", "Pick a model yourself: Menu ☰ → «AI on the phone»."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                    } else if (model !is ModelManager.State.Ready) {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             if (model is ModelManager.State.Downloading) tr("ИИ скачивается… Пока разбираю по простым правилам.", "AI is downloading… Sorting by simple rules for now.")

@@ -149,6 +149,9 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
         isDownloaded(k)
     }
 
+    /** Какую модель советовать новичку: слабому телефону лёгкую, остальным среднюю. */
+    val recommended: Kind get() = if (ramGb < 3.0) Kind.LIGHT else Kind.MEDIUM
+
     val isReady: Boolean get() = customActive || isDownloaded(kind)
 
     /** Сколько оперативной памяти в телефоне, ГБ. */
@@ -193,6 +196,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
             .setAllowedOverMetered(true)
         val id = dm.enqueue(req)
         CrowApp.instance.prefs.modelDownloadId = id
+        CrowApp.instance.prefs.aiAfterDownload = true
         watch(id)
     }
 
