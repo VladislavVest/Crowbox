@@ -141,7 +141,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     ModelManager.Kind.entries.forEach { k ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         ) {
                             RadioButton(
                                 selected = kind == k,
