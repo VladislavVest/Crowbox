@@ -42,15 +42,15 @@ private val pages get() = listOf(
     ),
     HelpPage(
         "🔍", tr("Как добавить скрины", "How to add screenshots"),
-        tr("Нажми «Проверить новые скрины», и я разберу всё новое. Если включено в меню, я проверяю сам при каждом открытии.\n\n", "Tap «Check new screenshots» and I'll sort everything new. If it's on in the menu, I check by myself every time you open the app.\n\n") +
+        tr("Нажми «Проверить новые скрины», и я разберу всё новое. Я сам проверяю при каждом открытии, а раз в день, пока телефон заряжается, и в фоне. Настроить: Меню ☰ → Скриншоты.\n\n", "Tap «Check new screenshots» and I'll sort everything new. I check by myself every time you open the app, and once a day in the background while the phone charges. Settings: Menu ☰ → Screenshots.\n\n") +
             tr("Хочешь разобрать старые скрины? Кнопки «неделю, месяц, год, всё время» на главном.\n\n", "Want to sort old screenshots? Use the «week, month, year, all time» buttons on the home screen.\n\n") +
             tr("Картинку, текст или ссылку можно прислать и из любого приложения через «Поделиться» → Crowbox.", "You can also send a picture, text or link from any app via «Share» → Crowbox."),
     ),
     HelpPage(
         "🧠", tr("Сначала быстро, потом точнее", "Fast first, then more precise"),
         tr("Сначала я раскладываю скрины по простым правилам: это мгновенно.\n\n", "First I sort screenshots by simple rules: it's instant.\n\n") +
-            tr("Если скачан ИИ (Меню → ИИ), он потом в фоне проверяет каждую карточку и сам перекладывает, если я ошибся. ", "If the AI is downloaded (Menu → AI), it then checks every card in the background and moves it if I got it wrong. ") +
-            tr("На главном видно, что он переложил, и это можно отменить.", "The home screen shows what it moved, and you can undo it."),
+            tr("Если скачан ИИ (Меню ☰ → ИИ), он потом в фоне проверяет каждую карточку и сам перекладывает, если я ошибся. ", "If the AI is downloaded (Menu ☰ → AI), it then checks every card in the background and moves it if I got it wrong. ") +
+            tr("Когда он закончит, у ворона на главном появится облачко «Проверил 12, переложил 3». Нажми на него: видно, что куда переехало, и любое можно вернуть, а ворон это запомнит.", "When it's done, a bubble appears by the crow on the home screen: «Checked 12, moved 3». Tap it to see what moved where and undo any of it, the crow will remember."),
     ),
     HelpPage(
         "🎓", tr("Научи ворона", "Teach the crow"),
@@ -73,7 +73,7 @@ private val pages get() = listOf(
             tr("• 📊 Итоги месяца: сколько наскринил и сколько сделал\n", "• 📊 Month in review: how much you saved and how much you did\n") +
             tr("• 🪺 Гнездо ворона: за карточки и сделанные дела ворон собирает блестяшки и сокровища\n", "• 🪺 Crow's nest: for cards and finished things the crow collects shinies and treasures\n") +
             tr("• 🧹 Уборка: ворон найдёт повторы и старое и спросит, можно ли убрать\n", "• 🧹 Clean up: the crow finds duplicates and old stuff and asks if it can remove them\n") +
-            tr("• Нажми на ворона: он каркнет и сделает круг. Какого ворона показывать (чёрный, серый, белый, новогодний) и снег выбираются в меню\n", "• Tap the crow: it caws and flies a circle. Which crow to show (black, grey, white, New Year) and snow are in the menu\n") +
+            tr("• Нажми на ворона: он каркнет и сделает круг. Какого ворона показывать (чёрный, серый, белый, новогодний) и снег выбираются в Меню ☰ → Вид и звук\n", "• Tap the crow: it caws and flies a circle. Which crow to show (black, grey, white, New Year) and snow are in Menu ☰ → Look and sound\n") +
             tr("• Зажми папку пальцем: переименовать, поменять порядок или убрать\n", "• Long-press a folder: rename, reorder or remove\n") +
             tr("• 🔒 Секретная папка: открой папку и нажми замочек вверху. С главного экрана она будет открываться только по паролю, каждый раз", "• 🔒 Secret folder: open a folder and tap the lock at the top. From the home screen it will open only with the PIN, every time"),
     ),

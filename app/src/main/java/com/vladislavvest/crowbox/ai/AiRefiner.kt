@@ -44,6 +44,13 @@ class AiRefiner(private val app: CrowApp) {
     /** Меньше 6 ГБ памяти: ИИ только выбирает папку (быстро), остальное делают правила. */
     val fastMode: Boolean get() = app.models.ramGb < 6.0
 
+    /** Только папка одним словом: лёгкая модель на слабом телефоне. Средняя и умная проверяют карточку целиком. */
+    val quickMode: Boolean get() = fastMode && app.models.kind == ModelManager.Kind.LIGHT && !app.models.customActive
+
+    /** Название от правил годится: не обрывок, не кнопка, не «Скриншот»/«Картинка». */
+    private fun titleOk(t: String): Boolean =
+        RuleAnalyzer.isGoodTitle(t) && !t.startsWith("🖼") && !t.contains(tr("Скриншот", "Screenshot")) && t.count(Char::isLetter) >= 4
+
     /** Быстрый режим с лёгкой моделью: запускается сам после проверки скринов (своя настройка, по умолчанию включено). */
     private val fastLight: Boolean get() = fastMode && app.models.kind != ModelManager.Kind.SMART
 
@@ -402,7 +409,7 @@ class AiRefiner(private val app: CrowApp) {
                 coroutineContext.ensureActive()
                 _state.value = State(
                     running = true,
-                    step = (if (fastMode) tr("ИИ выбирает папку", "AI is picking a folder") else tr("ИИ уточняет карточку", "AI is refining a card")) + tr(" ${i + 1} из ${queue.size}: ${card.title.take(30)}", " ${i + 1} of ${queue.size}: ${card.title.take(30)}"),
+                    step = (if (quickMode) tr("ИИ выбирает папку", "AI is picking a folder") else tr("ИИ уточняет карточку", "AI is refining a card")) + tr(" ${i + 1} из ${queue.size}: ${card.title.take(30)}", " ${i + 1} of ${queue.size}: ${card.title.take(30)}"),
                     done = i, total = queue.size,
                 )
                 // Человек мог успеть поправить или удалить карточку — перечитываем
@@ -411,12 +418,17 @@ class AiRefiner(private val app: CrowApp) {
                 if (fresh.source == "manual" || (!force && fresh.source != "rules")) return@forEachIndexed
                 val cats = app.categories.value
                 // название и описание из карточки: они учитывали крупный шрифт скрина
-                val rules = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary)
-                val res = runCatching {
+                val rules0 = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary)
+                // средняя и умная модель смотрят все карточки: «уверенность» правил (кроме переписки) ИИ не запрещает
+                val rules = if (quickMode || rules0.confidence >= 12) rules0 else rules0.copy(confidence = minOf(rules0.confidence, 8))
+                val res0 = runCatching {
                     llm.similar = similarOf(fresh)
-                    if (fastMode) llm.classify(fresh.ocrText, rules, cats) else llm.analyze(fresh.ocrText, rules, cats)
+                    if (quickMode) llm.classify(fresh.ocrText, rules, cats) else llm.analyze(fresh.ocrText, rules, cats)
                 }.getOrNull()
                     ?: return@forEachIndexed
+                // хорошее название от правил оставляем; кривое ИИ переписывает
+                val res = if (quickMode || res0.source != "ai" || !titleOk(fresh.title)) res0
+                    else res0.copy(title = fresh.title, summary = fresh.summary.ifBlank { res0.summary })
                 if (res.source != "ai") return@forEachIndexed
                 dao.update(
                     fresh.copy(
@@ -435,7 +447,7 @@ class AiRefiner(private val app: CrowApp) {
                 app.prefs.aiLoading = false
             }
             _state.value = State(
-                lastResult = (if (fastMode) tr("Ворон проверил карточек: $improved", "Cards checked by the crow: $improved") else tr("ИИ уточнил карточек: $improved", "Cards refined by AI: $improved")) +
+                lastResult = (if (quickMode) tr("Ворон проверил карточек: $improved", "Cards checked by the crow: $improved") else tr("ИИ уточнил карточек: $improved", "Cards refined by AI: $improved")) +
                     if (moved.isNotEmpty()) tr(". Переложил в другие папки: ${moved.size}", ". Moved to other folders: ${moved.size}") else tr(". Все лежали на своих местах", ". Everything was in its place"),
                 moved = moved, checked = improved,
             )

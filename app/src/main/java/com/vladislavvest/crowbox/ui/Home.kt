@@ -153,7 +153,13 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f).clickable { crowMenu = true }) {
                         Text("Crowbox", style = MaterialTheme.typography.displaySmall)
-                        Text(tr("Нажми на ворона, чтобы дать задание", "Tap the crow to give it a task"), style = MaterialTheme.typography.bodySmall)
+                        if (ai.running && ai.forCard == null) {
+                            // видно сразу под вороном, что ИИ работает
+                            val n = if (ai.total > 0) tr(" ${(ai.done + 1).coerceAtMost(ai.total)} из ${ai.total}", " ${(ai.done + 1).coerceAtMost(ai.total)} of ${ai.total}") else ""
+                            Text(tr("🧠 Ворон думает…", "🧠 The crow is thinking…") + n, style = MaterialTheme.typography.bodySmall, color = Pal.Amber)
+                        } else {
+                            Text(tr("Нажми на ворона, чтобы дать задание", "Tap the crow to give it a task"), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     IconButton(onClick = openSettings) {
                         Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Amber)
@@ -285,13 +291,13 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             app.prefs.aiOfferHideUntil = offerHideUntil
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(tr("Выбрать модель самому: Меню ☰ → «ИИ на телефоне».", "Pick a model yourself: Menu ☰ → «On-device AI»."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                        Text(tr("Выбрать модель самому: Меню ☰ → ИИ.", "Pick a model yourself: Menu ☰ → AI."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                     } else if (model !is ModelManager.State.Ready) {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             if (model is ModelManager.State.Downloading) tr("ИИ скачивается… Пока разбираю по простым правилам.", "AI is downloading… Sorting by simple rules for now.")
-                            else if (app.refiner.fastMode) tr("ИИ ещё не скачан, поэтому папки выбираю по простым правилам. Скачай в меню ☰ лёгкий ИИ (350 МБ): он сам будет выбирать папки, быстро и без интернета.", "AI isn't downloaded yet, so I pick folders by simple rules. Download the light AI in menu ☰ (350 MB): it will pick folders by itself, fast and offline.")
-                            else tr("ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в меню ☰.", "AI isn't downloaded yet, so I sort by simple rules. You can download it in menu ☰."),
+                            else if (app.refiner.fastMode) tr("ИИ ещё не скачан, поэтому папки выбираю по простым правилам. Скачай лёгкий ИИ (350 МБ) в Меню ☰ → ИИ: он сам будет выбирать папки, быстро и без интернета.", "AI isn't downloaded yet, so I pick folders by simple rules. Download the light AI in menu ☰ (350 MB): it will pick folders by itself, fast and offline.")
+                            else tr("ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в Меню ☰ → ИИ.", "AI isn't downloaded yet, so I sort by simple rules. You can download it in menu ☰."),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
