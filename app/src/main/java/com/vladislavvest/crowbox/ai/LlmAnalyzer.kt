@@ -22,6 +22,16 @@ class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boo
     /** Исправления хозяина («название → папка»): ИИ видит их как примеры. */
     var examples: List<Pair<String, String>> = emptyList()
 
+    /** Похожие карточки, которые хозяин уже разложил: (название, ключ папки). Задаётся перед каждым скрином. */
+    var similar: List<Pair<String, String>> = emptyList()
+
+    private fun similarBlock(cats: List<Cat>): String {
+        val ok = similar.filter { (_, k) -> cats.any { it.key == k } }.take(4)
+        if (ok.isEmpty()) return ""
+        return "\nПохожие скрины, которые хозяин уже разложил (название → папка), учти их:\n" +
+            ok.joinToString("\n") { (t, k) -> "«${t.take(60)}» → $k" }
+    }
+
     /** Как хозяин сам называл карточки: образцы для названия. */
     var titleExamples: List<Pair<String, String>> = emptyList()
 
@@ -50,7 +60,7 @@ class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boo
         val text = if (heads.isEmpty()) body
             else "Крупный шрифт (обычно это название, бери title отсюда): " + heads.joinToString(" / ") + "\n\n" + body
         val config = ConversationConfig(
-            systemInstruction = Contents.of(system(cats) + examplesBlock(cats) + titlesBlock() + if (com.vladislavvest.crowbox.L.en) "\nWrite \"summary\" in English. Keep \"title\" as written on the screen." else ""),
+            systemInstruction = Contents.of(system(cats) + examplesBlock(cats) + similarBlock(cats) + titlesBlock() + if (com.vladislavvest.crowbox.L.en) "\nWrite \"summary\" in English. Keep \"title\" as written on the screen." else ""),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1, seed = 1),
             maxOutputToken = 220,
         )
@@ -73,7 +83,7 @@ class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boo
         // правила и так уверены (переписка, приложение, реквизиты) — ИИ не тратим
         if (fallback.confidence >= 9) return fallback.copy(source = "ai")
         val config = ConversationConfig(
-            systemInstruction = Contents.of(classifySystem(cats) + examplesBlock(cats)),
+            systemInstruction = Contents.of(classifySystem(cats) + examplesBlock(cats) + similarBlock(cats)),
             samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 1),
             maxOutputToken = 8,
         )
