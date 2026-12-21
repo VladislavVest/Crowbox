@@ -69,8 +69,55 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
     val state: StateFlow<State> = _state
     private var watcher: Job? = null
 
+    /** Своя модель из файла («Для продвинутых»). */
+    val customFile: File get() = File(ctx.filesDir, "models/custom.litertlm")
+    val customActive: Boolean get() = CrowApp.instance.prefs.customModel && customFile.exists() && customFile.length() > 1_000_000
+
     val modelFile: File
-        get() = fileOf(kind)
+        get() = if (customActive) customFile else fileOf(kind)
+
+    /** Как назвать модель, которая сейчас работает. */
+    val activeTitle: String
+        get() = if (customActive) tr("своя модель «", "custom model «") + CrowApp.instance.prefs.customModelName + "»" else kind.title
+
+    /** Копирование своей модели: текст прогресса или null. */
+    val customCopy = MutableStateFlow<String?>(null)
+
+    /** Поставить свою модель из выбранного файла. Потом сразу проверяем, запускается ли она. */
+    fun installCustom(uri: Uri, name: String, onDone: (String?) -> Unit) {
+        if (!name.endsWith(".litertlm", ignoreCase = true)) {
+            onDone(tr("Нужен файл модели с окончанием .litertlm (формат LiteRT-LM)", "You need a model file ending in .litertlm (LiteRT-LM format)")); return
+        }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val err = runCatching {
+                customFile.parentFile?.mkdirs()
+                val tmp = File(customFile.parentFile, "custom.part")
+                ctx.contentResolver.openInputStream(uri)!!.use { i ->
+                    tmp.outputStream().use { o ->
+                        val buf = ByteArray(1 shl 20)
+                        var total = 0L
+                        while (true) {
+                            val n = i.read(buf); if (n < 0) break
+                            o.write(buf, 0, n); total += n
+                            customCopy.value = tr("Копирую модель: ${total / MB} МБ…", "Copying the model: ${total / MB} MB…")
+                        }
+                    }
+                }
+                if (tmp.length() < 1_000_000) { tmp.delete(); error(tr("файл слишком маленький для модели", "the file is too small for a model")) }
+                customFile.delete(); tmp.renameTo(customFile)
+                CrowApp.instance.prefs.customModelName = name
+                CrowApp.instance.prefs.customModel = true
+            }.exceptionOrNull()?.let { tr("Не получилось скопировать: ", "Couldn't copy: ") + (it.message ?: it.javaClass.simpleName) }
+            customCopy.value = null
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { refresh(); onDone(err) }
+        }
+    }
+
+    fun removeCustom() {
+        CrowApp.instance.prefs.customModel = false
+        customFile.delete()
+        refresh()
+    }
 
     /**
      * Модель хранится во внутренней памяти приложения: её не стирает чистка кеша и «Очистка» Xiaomi.
@@ -102,7 +149,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
         isDownloaded(k)
     }
 
-    val isReady: Boolean get() = isDownloaded(kind)
+    val isReady: Boolean get() = customActive || isDownloaded(kind)
 
     /** Сколько оперативной памяти в телефоне, ГБ. */
     val ramGb: Double

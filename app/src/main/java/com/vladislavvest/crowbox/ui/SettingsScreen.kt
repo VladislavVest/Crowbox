@@ -187,7 +187,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             GhostButton(tr("Отменить", "Cancel"), color = Pal.Muted) { app.models.cancelOrDelete() }
                         }
                         ModelManager.State.Ready -> {
-                            Text(tr("✓ ${app.models.kind.title} скачан и готов", "✓ ${app.models.kind.title} downloaded and ready"), style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
+                            Text(tr("✓ ${app.models.activeTitle} готов", "✓ ${app.models.activeTitle} ready"), style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
                             Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(tr("Разбирать скрины с помощью ИИ", "Sort screenshots with AI"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -275,6 +275,19 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             GlowButton(tr("Попробовать ещё раз", "Try again")) { app.models.download() }
                         }
                     }
+                }
+
+                // Для продвинутых (свёрнуто)
+                Panel(Modifier.fillMaxWidth()) {
+                    var open by remember { mutableStateOf(false) }
+                    Row(
+                        Modifier.fillMaxWidth().clickable { open = !open },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(tr("🛠 Для продвинутых", "🛠 Advanced"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text(if (open) "▲" else "▼", color = Pal.Muted)
+                    }
+                    if (open) AdvancedAi()
                 }
 
                 // Вид и звук
@@ -691,5 +704,83 @@ private fun ScreenshotsPanel() {
                 }
             }
         }
+    }
+}
+
+
+/** «Для продвинутых»: тонкая настройка ИИ и своя модель из файла. */
+@Composable
+private fun AdvancedAi() {
+    val app = CrowApp.instance
+    val ctx = LocalContext.current
+    var temp by remember { mutableStateOf(app.prefs.aiTemp) }
+    var topK by remember { mutableStateOf(app.prefs.aiTopK.toFloat()) }
+    var tokens by remember { mutableStateOf(app.prefs.aiMaxTokens.toFloat()) }
+    val sliderColors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Pal.Orange, activeTrackColor = Pal.Orange, inactiveTrackColor = Pal.Dusk)
+    Spacer(Modifier.height(6.dp))
+    Text(
+        tr("Влияет на разбор карточек и «Поправить надписи». Если стало хуже, нажми «Сбросить».",
+            "Affects card sorting and «Fix the texts». If it gets worse, tap «Reset»."),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Spacer(Modifier.height(10.dp))
+    Text(tr("Фантазия (temperature): %.2f", "Creativity (temperature): %.2f").format(temp), style = MaterialTheme.typography.bodyMedium)
+    androidx.compose.material3.Slider(value = temp, onValueChange = { temp = (it * 20).toInt() / 20f; app.prefs.aiTemp = temp }, valueRange = 0f..1f, colors = sliderColors)
+    Text(tr("0 — отвечает всегда одинаково и точнее. Больше — разнообразнее, но чаще ошибается.", "0 — always the same and more precise. Higher — more varied, but more mistakes."), style = MaterialTheme.typography.bodySmall)
+    Spacer(Modifier.height(10.dp))
+    Text(tr("Выбор слов (top-k): ${topK.toInt()}", "Word choice (top-k): ${topK.toInt()}"), style = MaterialTheme.typography.bodyMedium)
+    androidx.compose.material3.Slider(value = topK, onValueChange = { topK = it; app.prefs.aiTopK = it.toInt() }, valueRange = 1f..40f, colors = sliderColors)
+    Text(tr("1 — всегда самое вероятное слово, тогда фантазия не действует. Больше — из скольких слов выбирать.", "1 — always the most likely word, then creativity has no effect. Higher — how many words to choose from."), style = MaterialTheme.typography.bodySmall)
+    Spacer(Modifier.height(10.dp))
+    Text(tr("Длина ответа: ${tokens.toInt()} токенов", "Answer length: ${tokens.toInt()} tokens"), style = MaterialTheme.typography.bodyMedium)
+    androidx.compose.material3.Slider(value = tokens, onValueChange = { tokens = it; app.prefs.aiMaxTokens = it.toInt() }, valueRange = 120f..400f, colors = sliderColors)
+    Text(tr("Меньше — быстрее, но ответ может оборваться. Больше — медленнее.", "Lower is faster but the answer may get cut. Higher is slower."), style = MaterialTheme.typography.bodySmall)
+    Spacer(Modifier.height(8.dp))
+    GhostButton(tr("↺ Сбросить по умолчанию", "↺ Reset to defaults"), Modifier.fillMaxWidth(), color = Pal.Muted) {
+        app.prefs.resetAiTuning()
+        temp = app.prefs.aiTemp; topK = app.prefs.aiTopK.toFloat(); tokens = app.prefs.aiMaxTokens.toFloat()
+    }
+
+    Spacer(Modifier.height(16.dp))
+    Text(tr("📂 Своя модель", "📂 Custom model"), style = MaterialTheme.typography.bodyMedium)
+    Text(
+        tr("Любая модель в формате LiteRT-LM (файл .litertlm), например с Hugging Face (litert-community). Нужна память: файл модели плюс примерно столько же оперативки.",
+            "Any model in LiteRT-LM format (a .litertlm file), e.g. from Hugging Face (litert-community). It needs memory: the file size plus about as much RAM."),
+        style = MaterialTheme.typography.bodySmall,
+    )
+    Spacer(Modifier.height(6.dp))
+    val copying by app.models.customCopy.collectAsState()
+    var note by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val name = runCatching {
+            ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+        note = null
+        app.models.installCustom(uri, name) { err ->
+            if (err != null) note = err
+            else { note = tr("Модель скопирована, проверяю, запускается ли…", "Model copied, checking that it starts…"); app.refiner.selfTest() }
+        }
+    }
+    when {
+        copying != null -> ThinkingBar(copying!!)
+        app.models.customActive -> {
+            Text(tr("Сейчас работает: ", "Now running: ") + app.models.activeTitle, style = MaterialTheme.typography.bodySmall, color = Pal.Green)
+            Spacer(Modifier.height(6.dp))
+            GhostButton(tr("↩ Вернуть обычную модель", "↩ Back to the regular model"), Modifier.fillMaxWidth(), color = Pal.Muted) {
+                app.models.removeCustom(); note = null
+            }
+        }
+        else -> GhostButton(tr("📂 Выбрать файл модели", "📂 Choose a model file"), Modifier.fillMaxWidth()) { picker.launch(arrayOf("*/*")) }
+    }
+    note?.let {
+        Spacer(Modifier.height(6.dp))
+        Text(it, style = MaterialTheme.typography.bodySmall, color = if (app.models.customActive) Pal.Muted else Pal.Red)
+    }
+    val check by app.refiner.check.collectAsState()
+    if (app.models.customActive && check.text.isNotBlank() && note != null) {
+        Spacer(Modifier.height(4.dp))
+        if (check.running) ThinkingBar(check.text)
+        else Text(check.text, style = MaterialTheme.typography.bodySmall, color = if (check.ok == true) Pal.Green else Pal.Red)
     }
 }
