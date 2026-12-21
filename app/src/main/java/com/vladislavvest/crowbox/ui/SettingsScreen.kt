@@ -74,6 +74,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
     var eventSounds by remember { mutableStateOf(app.prefs.eventSounds) }
     var autoScan by remember { mutableStateOf(app.prefs.autoScan) }
     var weekly by remember { mutableStateOf(app.prefs.weeklyReminder) }
+    var bgScan by remember { mutableStateOf(app.prefs.bgScan) }
     val wallpaper by app.wallpaper.collectAsState()
     val wallPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) app.scope.launch(Dispatchers.IO) {
@@ -432,6 +433,22 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 weekly = it
                                 app.prefs.weeklyReminder = it
                                 com.vladislavvest.crowbox.notify.Reminder.schedule(app)
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Разбирать новые скрины в фоне", "Sort new screenshots in the background"), style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Раз в день, когда телефон заряжается. Заходишь, а всё уже разложено", "Once a day while the phone is charging. You open the app and everything is already sorted"), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = bgScan,
+                            onCheckedChange = {
+                                bgScan = it
+                                app.prefs.bgScan = it
+                                runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(app) }
                             },
                             colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
                         )

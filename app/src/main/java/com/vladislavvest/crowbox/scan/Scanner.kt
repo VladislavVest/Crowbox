@@ -51,6 +51,9 @@ class Scanner(private val app: CrowApp) {
         }
     }
 
+    /** Дождаться, пока закончится проверка скринов (для разбора в фоне). */
+    suspend fun awaitIdle() { job?.join() }
+
     fun cancel() {
         job?.cancel()
         _progress.value = _progress.value.copy(running = false, lastResult = tr("Остановлено", "Stopped"))
