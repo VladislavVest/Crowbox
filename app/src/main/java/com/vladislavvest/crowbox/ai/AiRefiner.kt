@@ -201,6 +201,7 @@ class AiRefiner(private val app: CrowApp) {
                     val heads = headlinesOf(fresh)
                     val rules = RuleAnalyzer.analyze(fresh.ocrText, cats, heads).copy(title = fresh.title, summary = fresh.summary, category = fresh.category)
                     val res = try {
+                        llm.similar = similarOf(fresh)
                         llm.analyze(fresh.ocrText, rules, cats, heads)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -246,6 +247,20 @@ class AiRefiner(private val app: CrowApp) {
             }
         }
     }
+
+    /**
+     * «Ворон смотрит на прошлые карточки»: ищем по индексу похожие карточки, которые уже
+     * разложены ИИ или поправлены руками, и показываем их ИИ как образец.
+     */
+    private suspend fun similarOf(card: Card): List<Pair<String, String>> = runCatching {
+        val words = SimilarCards.keywords(card.title + " " + card.summary + " " + card.ocrText)
+        if (words.size < 2) return emptyList()
+        val dao = app.db.cards()
+        val ids = dao.ftsIds(words.joinToString(" OR ") { "$it*" }, 40).filter { it != card.id }
+        if (ids.isEmpty()) return emptyList()
+        val cands = dao.byIds(ids).filter { (it.source == "manual" || it.source == "ai") && !app.isLocked(it.category) }
+        SimilarCards.pick(words, cands).map { it.title to it.category }
+    }.getOrDefault(emptyList())
 
     /** Крупные строки скрина: читаем картинку ещё раз (в карточке они не хранятся). */
     private suspend fun headlinesOf(card: Card): List<String> {
@@ -366,6 +381,7 @@ class AiRefiner(private val app: CrowApp) {
                 // название и описание из карточки: они учитывали крупный шрифт скрина
                 val rules = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary)
                 val res = runCatching {
+                    llm.similar = similarOf(fresh)
                     if (fastMode) llm.classify(fresh.ocrText, rules, cats) else llm.analyze(fresh.ocrText, rules, cats)
                 }.getOrNull()
                     ?: return@forEachIndexed
