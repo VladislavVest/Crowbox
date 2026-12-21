@@ -249,9 +249,6 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 ThinkingBar(check.text)
                             } else {
                                 GhostButton(tr("🩺 Проверить ИИ", "🩺 Test the AI"), Modifier.fillMaxWidth()) { app.refiner.selfTest() }
-                                Spacer(Modifier.height(8.dp))
-                                val ctx = androidx.compose.ui.platform.LocalContext.current
-                                GhostButton(tr("🔋 Разрешить ИИ работать в фоне", "🔋 Let the AI work in the background"), Modifier.fillMaxWidth(), color = Pal.Muted) { openBatterySettings(ctx) }
                                 if (check.text.isNotBlank()) {
                                     Spacer(Modifier.height(6.dp))
                                     Text(
@@ -259,6 +256,15 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                         color = when (check.ok) { true -> Pal.Green; false -> Pal.Red; else -> Pal.Muted },
                                     )
                                 }
+                                if (check.busy) {
+                                    Spacer(Modifier.height(6.dp))
+                                    GhostButton(tr("⏹ Остановить работу ИИ", "⏹ Stop AI work"), Modifier.fillMaxWidth(), color = Pal.Red) {
+                                        app.refiner.stop(); app.refiner.clearCheck()
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
+                                GhostButton(tr("🔋 Разрешить ИИ работать в фоне", "🔋 Let the AI work in the background"), Modifier.fillMaxWidth(), color = Pal.Muted) { openBatterySettings(ctx) }
                             }
                             Spacer(Modifier.height(8.dp))
                             GhostButton(tr("Удалить модель (освободить место)", "Delete the model (free up space)"), color = Pal.Muted) { app.models.cancelOrDelete() }
