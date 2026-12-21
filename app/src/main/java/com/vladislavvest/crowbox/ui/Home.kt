@@ -264,7 +264,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(tr("Найти: название или слово", "Search: title or word"), style = MaterialTheme.typography.bodyMedium, color = Pal.Muted, maxLines = 1) },
+                    placeholder = { Text(if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.1f) tr("Поиск", "Search") else tr("Найти: название или слово", "Search: title or word"), style = MaterialTheme.typography.bodyMedium, color = Pal.Muted, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Filled.Search, null, tint = Pal.Muted) },
                     trailingIcon = {
                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, tr("Очистить", "Clear"), tint = Pal.Muted) }
@@ -309,7 +309,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     ) { if (isLocked && !secretOpen) pinFor = cat.key else openCategory(cat.key) }
                 }
                 item(key = "new") {
-                    Panel(Modifier.fillMaxWidth().height(118.dp), onClick = { newCategory = true }) {
+                    Panel(Modifier.fillMaxWidth().height(tileHeight()), onClick = { newCategory = true }) {
                         Spacer(Modifier.weight(1f))
                         Text("＋", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
                         Text(tr("Своя категория", "New folder"), style = MaterialTheme.typography.titleSmall, color = Pal.Amber, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -354,9 +354,17 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     }
 }
 
+/** Высота плитки папки: с крупным шрифтом выше, чтобы подписи не обрезались. */
+@Composable
+private fun tileHeight(): androidx.compose.ui.unit.Dp {
+    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    return 118.dp * fs + (if (fs > 1.1f) 16.dp else 0.dp)
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, locked: Boolean = false, onLongClick: () -> Unit, onClick: () -> Unit) {
-    Panel(Modifier.fillMaxWidth().height(118.dp), onClick = onClick, onLongClick = onLongClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
+    Panel(Modifier.fillMaxWidth().height(tileHeight()), onClick = onClick, onLongClick = onLongClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Text(cat.emoji, fontSize = 30.sp)
             Spacer(Modifier.weight(1f))
@@ -377,7 +385,7 @@ private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, locked: Bo
         Text(cat.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
         Spacer(Modifier.weight(1f))
         if (locked) Text(tr("секретная папка", "secret folder"), style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
-        else Row {
+        else androidx.compose.foundation.layout.FlowRow {
             Text(
                 if (total == 0) tr("пусто", "empty") else tr("в планах: $todo", "to do: $todo"),
                 style = MaterialTheme.typography.labelSmall,

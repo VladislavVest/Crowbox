@@ -131,7 +131,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     }
                     Spacer(Modifier.width(8.dp))
                     if (cat.key != Category.OTHER.name) {
-                        Chip(tr("🗑 Убрать", "🗑 Remove"), Pal.Muted) { askDeleteCategory = true }
+                        Chip("🗑", Pal.Muted) { askDeleteCategory = true }
                         Spacer(Modifier.width(8.dp))
                     }
                 }
