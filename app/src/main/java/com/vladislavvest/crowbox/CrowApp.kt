@@ -116,6 +116,15 @@ class CrowApp : Application() {
         fixFunCards()
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
         // Прошлый запуск ИИ уронил приложение (не хватило памяти) — выключаем ИИ, будут правила
+        // Прошлый запуск закрылся, пока видеочип ещё ни разу не ответил (завис или упал) — выключаем видеочип
+        if (prefs.gpuTrying) {
+            prefs.gpuTrying = false
+            if (prefs.useGpu) {
+                prefs.useGpu = false
+                prefs.gpuFailed = com.vladislavvest.crowbox.tr("в прошлый раз видеочип не ответил", "the GPU didn't answer last time")
+            }
+            prefs.aiLoading = false
+        }
         // Если приложение было свёрнуто, его просто выгрузил телефон: это не падение, работу продолжим.
         if (prefs.aiLoading) {
             prefs.aiLoading = false
