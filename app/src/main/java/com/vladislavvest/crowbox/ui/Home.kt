@@ -230,18 +230,18 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             Spacer(Modifier.height(8.dp))
                             GhostButton(tr("Остановить", "Stop"), color = Pal.Muted) { app.refiner.stop() }
                         } else {
-                            ai.lastResult?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = Pal.Gold)
+                            if (ai.checked > 0 && ai.forCard == null) {
+                                CrowReport(ai)
                                 Spacer(Modifier.height(8.dp))
-                            }
-                            if (ai.moved.isNotEmpty()) {
-                                Text(
-                                    ai.moved.take(4).joinToString("\n") { (_, from, to) -> "${app.catOf(from).emoji} → ${app.catOf(to).emoji} ${app.catOf(to).title}" },
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                GhostButton(tr("↩  Вернуть как было", "↩  Undo"), color = Pal.Muted) { app.refiner.undoMoves() }
-                                Spacer(Modifier.height(8.dp))
+                            } else {
+                                ai.lastResult?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = Pal.Gold)
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                if (ai.moved.isNotEmpty()) {
+                                    GhostButton(tr("↩  Вернуть как было", "↩  Undo"), color = Pal.Muted) { app.refiner.undoMoves() }
+                                    Spacer(Modifier.height(8.dp))
+                                }
                             }
                             if (pendingAi > 0 && model is ModelManager.State.Ready && app.prefs.useAi) {
                                 GhostButton(tr("🧠  Уточнить с ИИ: $pendingAi карт.", "🧠  Refine with AI: $pendingAi cards"), Modifier.fillMaxWidth()) { app.refiner.start() }
@@ -431,6 +431,62 @@ private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, locked: Bo
             )
             Spacer(Modifier.width(8.dp))
             if (total > 0) Text(tr("всего: $total", "total: $total"), style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
+        }
+    }
+}
+
+
+/** Облачко ворона после проверки ИИ: «Проверил 12, переложил 3». Нажал — видно, что куда переехало, и можно вернуть. */
+@Composable
+private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State) {
+    val app = CrowApp.instance
+    val firstMoved = remember(ai.checked, ai.lastResult) { ai.moved.size }
+    var open by remember(ai.checked, ai.lastResult) { mutableStateOf(false) }
+    val titles by remember(ai.moved) {
+        kotlinx.coroutines.flow.flow { emit(ai.moved.associate { (id, _, _) -> id to (app.db.cards().byIdOnce(id)?.title ?: "") }) }
+    }.collectAsState(initial = emptyMap())
+    if (firstMoved == 0) {
+        // всё на месте — коротко сказать и спрятаться
+        LaunchedEffect(ai.checked, ai.lastResult) { kotlinx.coroutines.delay(5000); app.refiner.clearResult() }
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Pal.Dusk, RoundedCornerShape(16.dp))
+            .clickable(enabled = firstMoved > 0) { open = !open }
+            .padding(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CrowPicture(Modifier.size(36.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (firstMoved == 0) tr("Проверил ${ai.checked}, всё на месте ✓", "Checked ${ai.checked}, everything is in place ✓")
+                else tr("Проверил ${ai.checked}, переложил $firstMoved", "Checked ${ai.checked}, moved $firstMoved"),
+                style = MaterialTheme.typography.bodyMedium, color = Pal.Gold, modifier = Modifier.weight(1f),
+            )
+            if (firstMoved > 0) Text(if (open) "▲" else tr("что? ▼", "what? ▼"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+        }
+        if (open) {
+            Spacer(Modifier.height(6.dp))
+            if (ai.moved.isEmpty()) {
+                Text(tr("Всё вернул как было. Запомнил, в следующий раз так не сделаю", "Moved everything back. Noted, I won't do that again"), style = MaterialTheme.typography.bodySmall)
+            }
+            ai.moved.forEach { (id, from, to) ->
+                val f = app.catOf(from); val t = app.catOf(to)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                    Text(
+                        (titles[id]?.takeIf { it.isNotBlank() }?.let { "${it.take(32)}: " } ?: "") + "${f.emoji} ${f.title} → ${t.emoji} ${t.title}",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoOne(id) }
+                }
+            }
+            if (ai.moved.size > 1) {
+                Spacer(Modifier.height(6.dp))
+                GhostButton(tr("↩  Вернуть всё", "↩  Undo all"), color = Pal.Muted) { app.refiner.undoMoves() }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(tr("Что вернёшь, ворон запомнит и похожие скрины будет класть так же, как ты.", "Whatever you undo, the crow remembers and will sort similar screenshots your way."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
         }
     }
 }
