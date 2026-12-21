@@ -192,6 +192,7 @@ class AiRefiner(private val app: CrowApp) {
                 llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
                 llm.examples = app.prefs.corrections
                 llm.titleExamples = app.prefs.titleExamples
+                llm.tuning = LlmAnalyzer.Tuning(app.prefs.aiTemp, app.prefs.aiTopK, app.prefs.aiMaxTokens)
                 cards.forEachIndexed { i, card ->
                     coroutineContext.ensureActive()
                     _state.value = State(running = true, step = tr("Ворон думает над надписями ${i + 1} из ${cards.size}: ${card.title.take(30)}", "The crow is working on texts ${i + 1} of ${cards.size}: ${card.title.take(30)}"), done = i, total = cards.size)
@@ -318,7 +319,7 @@ class AiRefiner(private val app: CrowApp) {
                 val think = (System.currentTimeMillis() - t1) / 1000.0
                 val right = (answer.contains("москв", ignoreCase = true) || answer.contains("moscow", ignoreCase = true))
                 _check.value = Check(
-                    text = tr("✓ ИИ работает (${app.models.kind.title}, " + (if (llm.onGpu) "на видеочипе" else "на процессоре") + ").\nЗагрузка: %.1f с, ответ: %.1f с.\nВопрос: столица России?\nОтвет: «%s»%s", "✓ AI works (${app.models.kind.title}, " + (if (llm.onGpu) "on GPU" else "on CPU") + ").\nLoading: %.1f s, answer: %.1f s.\nQuestion: capital of Russia?\nAnswer: «%s»%s").format(
+                    text = tr("✓ ИИ работает (${app.models.activeTitle}, " + (if (llm.onGpu) "на видеочипе" else "на процессоре") + ").\nЗагрузка: %.1f с, ответ: %.1f с.\nВопрос: столица России?\nОтвет: «%s»%s", "✓ AI works (${app.models.activeTitle}, " + (if (llm.onGpu) "on GPU" else "on CPU") + ").\nLoading: %.1f s, answer: %.1f s.\nQuestion: capital of Russia?\nAnswer: «%s»%s").format(
                         load, think, answer.take(80), if (right) "" else tr("\nОтвет странный: лёгкая модель слабая, но она запускается", "\nOdd answer: the light model is weak, but it runs"),
                     ),
                     ok = true,
@@ -326,6 +327,13 @@ class AiRefiner(private val app: CrowApp) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                if (app.models.customActive) {
+                    // своя модель не запустилась — убираем её, чтобы ИИ дальше работал на обычной
+                    kotlinx.coroutines.withContext(Dispatchers.Main) { app.models.removeCustom() }
+                    _check.value = Check(text = tr("✗ Своя модель не запустилась: ${e.message ?: e.javaClass.simpleName}. Вернул обычную модель.",
+                        "✗ The custom model didn't start: ${e.message ?: e.javaClass.simpleName}. Switched back to the regular model."), ok = false)
+                    return@launch
+                }
                 _check.value = Check(text = tr("✗ ИИ не запустился: ${e.message ?: e.javaClass.simpleName}", "✗ AI didn't start: ${e.message ?: e.javaClass.simpleName}"), ok = false)
             } finally {
                 app.prefs.aiLoading = false
@@ -366,6 +374,7 @@ class AiRefiner(private val app: CrowApp) {
             llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
             llm.examples = app.prefs.corrections
                 llm.titleExamples = app.prefs.titleExamples
+                llm.tuning = LlmAnalyzer.Tuning(app.prefs.aiTemp, app.prefs.aiTopK, app.prefs.aiMaxTokens)
             queue.forEachIndexed { i, card ->
                 coroutineContext.ensureActive()
                 _state.value = State(

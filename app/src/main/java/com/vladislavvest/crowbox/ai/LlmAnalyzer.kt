@@ -22,6 +22,10 @@ class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boo
     /** Исправления хозяина («название → папка»): ИИ видит их как примеры. */
     var examples: List<Pair<String, String>> = emptyList()
 
+    /** Настройки из «Для продвинутых». */
+    data class Tuning(val temp: Float = 0.1f, val topK: Int = 1, val maxTokens: Int = 220)
+    var tuning = Tuning()
+
     /** Похожие карточки, которые хозяин уже разложил: (название, ключ папки). Задаётся перед каждым скрином. */
     var similar: List<Pair<String, String>> = emptyList()
 
@@ -61,8 +65,8 @@ class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boo
             else "Крупный шрифт (обычно это название, бери title отсюда): " + heads.joinToString(" / ") + "\n\n" + body
         val config = ConversationConfig(
             systemInstruction = Contents.of(system(cats) + examplesBlock(cats) + similarBlock(cats) + titlesBlock() + if (com.vladislavvest.crowbox.L.en) "\nWrite \"summary\" in English. Keep \"title\" as written on the screen." else ""),
-            samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.1, seed = 1),
-            maxOutputToken = 220,
+            samplerConfig = SamplerConfig(topK = tuning.topK, topP = 1.0, temperature = tuning.temp.toDouble(), seed = 1),
+            maxOutputToken = tuning.maxTokens,
         )
         val answer = send(config, userPrompt(text))
         lastAnswer = answer
