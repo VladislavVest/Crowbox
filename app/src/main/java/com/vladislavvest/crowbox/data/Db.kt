@@ -39,6 +39,16 @@ data class Card(
     @ColumnInfo(defaultValue = "0") val fresh: Int = 0,
 )
 
+/** Поисковый индекс по карточкам: ищет мгновенно даже по тысячам скринов. Обновляется сам. */
+@androidx.room.Fts4(contentEntity = Card::class, tokenizer = androidx.room.FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "cards_fts")
+data class CardFts(
+    val title: String,
+    val summary: String,
+    val details: String,
+    val ocrText: String,
+)
+
 /** Категория: встроенная или созданная самим человеком. */
 @Entity(tableName = "categories")
 data class Cat(
@@ -147,11 +157,18 @@ interface CardDao {
     @Query("DELETE FROM processed")
     suspend fun forgetProcessed()
 
+    /** Карточки по поисковому индексу. [match] — запрос вида «слово* слово*». */
+    @Query("SELECT rowid FROM cards_fts WHERE cards_fts MATCH :match LIMIT :limit")
+    suspend fun ftsIds(match: String, limit: Int = 500): List<Long>
+
+    @Query("SELECT * FROM cards WHERE id IN (:ids)")
+    suspend fun byIds(ids: List<Long>): List<Card>
+
     @Query("SELECT EXISTS(SELECT 1 FROM processed WHERE mediaId = :id)")
     suspend fun isProcessed(id: Long): Boolean
 }
 
-@Database(entities = [Card::class, Processed::class, Cat::class], version = 4, exportSchema = false)
+@Database(entities = [Card::class, Processed::class, Cat::class, CardFts::class], version = 5, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun cards(): CardDao
 
@@ -189,9 +206,18 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** 0.1.25: поисковый индекс. Карточки не меняются, индекс строится из них. */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `cards_fts` USING FTS4(`title` TEXT NOT NULL, `summary` TEXT NOT NULL, `details` TEXT NOT NULL, `ocrText` TEXT NOT NULL, tokenize=unicode61, content=`cards`)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                // триггеры, которые обновляют индекс, Room создаёт сам при каждом открытии базы
+            }
+        }
+
         fun create(ctx: Context): AppDb =
             Room.databaseBuilder(ctx, AppDb::class.java, "crowbox.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
                 })

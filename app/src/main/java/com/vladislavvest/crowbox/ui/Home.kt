@@ -94,8 +94,13 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     var pinFor by remember { mutableStateOf<String?>(null) }
     val locked by app.lockedCats.collectAsState()
     val secretOpen by app.secretOpen.collectAsState()
-    val found = remember(query, allCards, cats, locked, secretOpen) {
-        SmartSearch.filter(allCards.filter { secretOpen || it.category !in locked }, query, cats)
+    // быстрый поиск по индексу базы; если индекс ничего не нашёл — обычный перебор, как раньше
+    var ftsIds by remember { mutableStateOf<Set<Long>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(query, allCards.size) {
+        ftsIds = SmartSearch.ftsQuery(query)?.let { m -> runCatching { dao.ftsIds(m).toSet() }.getOrNull() }
+    }
+    val found = remember(query, allCards, cats, locked, secretOpen, ftsIds) {
+        SmartSearch.filter(allCards.filter { secretOpen || it.category !in locked }, query, cats, ftsIds)
     }
     var crowMenu by remember { mutableStateOf(false) }
 
