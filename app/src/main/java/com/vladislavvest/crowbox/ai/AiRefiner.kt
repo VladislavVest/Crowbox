@@ -30,6 +30,8 @@ class AiRefiner(private val app: CrowApp) {
         val moved: List<Triple<Long, String, String>> = emptyList(),
         /** Итог «Поправить надписи» для одной карточки: показываем его в самой карточке. */
         val forCard: Long? = null,
+        /** Сколько карточек ворон проверил в последний раз (для облачка «Проверил N, переложил M»). */
+        val checked: Int = 0,
     )
 
     private val _state = MutableStateFlow(State())
@@ -133,7 +135,7 @@ class AiRefiner(private val app: CrowApp) {
                 _state.value = State(
                     lastResult = tr("Ворон перепроверил карточек: ${cards.size}", "Cards rechecked: ${cards.size}") +
                         if (moved.isEmpty()) tr(". Все лежат на своих местах", ". Everything is in its place") else tr(". Переложил: ${moved.size}", ". Moved: ${moved.size}"),
-                    moved = moved,
+                    moved = moved, checked = cards.size,
                 )
                 com.vladislavvest.crowbox.ui.Sfx.caw()
             }
@@ -157,12 +159,30 @@ class AiRefiner(private val app: CrowApp) {
         if (moves.isEmpty()) return
         app.scope.launch {
             val dao = app.db.cards()
-            moves.forEach { (id, from, to) ->
-                val c = dao.byIdOnce(id) ?: return@forEach
-                if (c.category == to) dao.update(c.copy(category = from, source = "manual"))
-            }
-            _state.value = State(lastResult = tr("Вернул на место: ${moves.size}", "Moved back: ${moves.size}"))
+            moves.forEach { (id, from, to) -> moveBack(id, from, to) }
+            _state.value = State(lastResult = tr("Вернул на место: ${moves.size}. Запомнил, в следующий раз так не сделаю", "Moved back: ${moves.size}. Noted, I won't do that again"))
         }
+    }
+
+    /** Вернуть одну карточку из облачка. Это как ручная правка: ворон запоминает и учится. */
+    fun undoOne(id: Long) {
+        val m = _state.value.moved.firstOrNull { it.first == id } ?: return
+        _state.value = _state.value.copy(moved = _state.value.moved - m)
+        app.scope.launch { moveBack(m.first, m.second, m.third) }
+    }
+
+    private suspend fun moveBack(id: Long, from: String, to: String) {
+        val dao = app.db.cards()
+        val c = dao.byIdOnce(id) ?: return
+        if (c.category != to) return
+        dao.update(c.copy(category = from, source = "manual"))
+        // как «Сменить» руками: похожие скрины ИИ дальше будет класть так же
+        app.prefs.rememberCorrection(c.title + ". " + c.summary, from)
+    }
+
+    /** Убрать облачко с итогом. */
+    fun clearResult() {
+        if (job?.isActive != true) _state.value = State()
     }
 
     /** Надписи до «Поправить надписи»: карточка → (название, описание). Чтобы вернуть как было. */
@@ -417,7 +437,7 @@ class AiRefiner(private val app: CrowApp) {
             _state.value = State(
                 lastResult = (if (fastMode) tr("Ворон проверил карточек: $improved", "Cards checked by the crow: $improved") else tr("ИИ уточнил карточек: $improved", "Cards refined by AI: $improved")) +
                     if (moved.isNotEmpty()) tr(". Переложил в другие папки: ${moved.size}", ". Moved to other folders: ${moved.size}") else tr(". Все лежали на своих местах", ". Everything was in its place"),
-                moved = moved,
+                moved = moved, checked = improved,
             )
             if (improved > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {
