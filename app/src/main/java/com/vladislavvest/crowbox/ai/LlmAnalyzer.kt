@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 /** Разбор скриншота маленькой языковой моделью прямо на телефоне. */
-class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseable {
+class LlmAnalyzer private constructor(private val engine: Engine, val onGpu: Boolean = false) : AutoCloseable {
 
     /** Исправления хозяина («название → папка»): ИИ видит их как примеры. */
     var examples: List<Pair<String, String>> = emptyList()
@@ -108,6 +108,17 @@ class LlmAnalyzer private constructor(private val engine: Engine) : AutoCloseabl
     companion object {
         /** Загружает модель (может занять 10–30 секунд). */
         fun open(ctx: Context, model: File): LlmAnalyzer {
+            val prefs = com.vladislavvest.crowbox.CrowApp.instance.prefs
+            // «Считать на видеочипе»: пробуем GPU, не вышло — тихо назад на процессор и снимаем галочку
+            if (prefs.useGpu) {
+                val gpu = runCatching {
+                    Engine(EngineConfig(modelPath = model.absolutePath, backend = Backend.GPU(), cacheDir = ctx.cacheDir.absolutePath))
+                        .also { it.initialize() }
+                }
+                gpu.getOrNull()?.let { return LlmAnalyzer(it, onGpu = true) }
+                prefs.useGpu = false
+                prefs.gpuFailed = gpu.exceptionOrNull()?.message?.take(120) ?: "видеочип не поддерживается"
+            }
             val engine = Engine(
                 EngineConfig(
                     modelPath = model.absolutePath,
