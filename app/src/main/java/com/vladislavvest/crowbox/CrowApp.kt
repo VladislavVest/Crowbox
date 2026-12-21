@@ -93,6 +93,9 @@ class CrowApp : Application() {
     /** Размер текста (1.0 — обычный). */
     val textScale = MutableStateFlow(1f)
 
+    /** Затемнение фона (1.0 — как задумано). */
+    val bgDim = MutableStateFlow(1f)
+
     /** Автопроверку скринов при открытии делаем один раз за запуск. */
     var autoScanDone = false
 
@@ -101,6 +104,7 @@ class CrowApp : Application() {
         instance = this
         L.apply(prefs.lang)
         textScale.value = prefs.textScale
+        bgDim.value = prefs.bgDim
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)
         lockedCats.value = prefs.lockedCats
@@ -115,7 +119,11 @@ class CrowApp : Application() {
         // Если приложение было свёрнуто, его просто выгрузил телефон: это не падение, работу продолжим.
         if (prefs.aiLoading) {
             prefs.aiLoading = false
-            if (prefs.bgSince == 0L) {
+            if (prefs.bgSince == 0L && prefs.useGpu) {
+                // упало на видеочипе — возвращаемся на процессор, ИИ не выключаем
+                prefs.useGpu = false
+                prefs.gpuFailed = "приложение закрылось, пока ИИ считал на видеочипе"
+            } else if (prefs.bgSince == 0L) {
                 prefs.aiCrashed = true
                 prefs.useAi = false
                 prefs.aiPending = null

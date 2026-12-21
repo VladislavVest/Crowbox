@@ -110,6 +110,21 @@ class Prefs(ctx: Context) {
         get() = sp.getFloat("textScale", 1f)
         set(v) = sp.edit { putFloat("textScale", v) }
 
+    /** «Считать на видеочипе» (GPU). По умолчанию выключено. */
+    var useGpu: Boolean
+        get() = sp.getBoolean("useGpu", false)
+        set(v) = sp.edit(commit = true) { putBoolean("useGpu", v) }
+
+    /** Почему видеочип не подошёл (пусто — всё хорошо). */
+    var gpuFailed: String
+        get() = sp.getString("gpuFailed", "") ?: ""
+        set(v) = sp.edit { putString("gpuFailed", v) }
+
+    /** Затемнение фона: 0.5–1.5, 1.0 — как задумано. */
+    var bgDim: Float
+        get() = sp.getFloat("bgDim", 1f)
+        set(v) = sp.edit { putFloat("bgDim", v) }
+
     /** Один раз предлагали снять ограничения батареи. */
     var batteryAsked: Boolean
         get() = sp.getBoolean("batteryAsked", false)

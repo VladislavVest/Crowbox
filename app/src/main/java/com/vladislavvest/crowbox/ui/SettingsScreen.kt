@@ -217,6 +217,32 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
+                            var gpu by remember { mutableStateOf(app.prefs.useGpu) }
+                            val checkNow by app.refiner.check.collectAsState()
+                            // после проверки галочка могла сняться сама — показываем как есть
+                            androidx.compose.runtime.LaunchedEffect(checkNow.running) { gpu = app.prefs.useGpu }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tr("⚡ Считать на видеочипе", "⚡ Use the GPU"), style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        tr("Попробуй: на многих телефонах ИИ так думает в 2–5 раз быстрее, а на слабых может выйти медленнее. Если не заработает, ворон сам вернётся к обычному режиму. Сравни время в «Проверить ИИ».",
+                                            "Give it a try: on many phones the AI thinks 2–5 times faster, on slow ones it can be slower. If it doesn't work, the crow switches back by itself. Compare the time in «Test the AI»."),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Switch(
+                                    checked = gpu,
+                                    onCheckedChange = { gpu = it; app.prefs.useGpu = it; if (it) app.prefs.gpuFailed = "" },
+                                    colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                                )
+                            }
+                            if (!gpu && app.prefs.gpuFailed.isNotBlank() && !checkNow.running) {
+                                Text(
+                                    tr("Видеочип не подошёл, ворон вернулся к обычному режиму: ", "The GPU didn't work, the crow went back to normal mode: ") + app.prefs.gpuFailed,
+                                    style = MaterialTheme.typography.bodySmall, color = Pal.Red,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
                             val check by app.refiner.check.collectAsState()
                             if (check.running) {
                                 ThinkingBar(check.text)
@@ -336,6 +362,21 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             }
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    val bgDim by app.bgDim.collectAsState()
+                    Text(tr("Затемнение фона: ${(bgDim * 100).toInt()}%", "Background dimming: ${(bgDim * 100).toInt()}%"), style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.Slider(
+                        value = bgDim,
+                        onValueChange = { app.bgDim.value = it; app.prefs.bgDim = it },
+                        valueRange = 0.5f..1.5f,
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = Pal.Orange, activeTrackColor = Pal.Orange, inactiveTrackColor = Pal.Dusk,
+                        ),
+                    )
+                    Text(
+                        tr("Темнее — текст читается лучше на светлой картинке. 100% — как задумано.", "Darker makes text easier to read on a light picture. 100% is the default."),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
 
                 // Удобства
