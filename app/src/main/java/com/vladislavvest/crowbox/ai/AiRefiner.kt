@@ -262,18 +262,30 @@ class AiRefiner(private val app: CrowApp) {
     }
 
     /** «Проверить ИИ»: загрузить модель, задать короткий вопрос, показать ответ и время. */
-    data class Check(val running: Boolean = false, val text: String = "", val ok: Boolean? = null)
+    data class Check(val running: Boolean = false, val text: String = "", val ok: Boolean? = null, val busy: Boolean = false)
     private val _check = MutableStateFlow(Check())
     val check: StateFlow<Check> = _check
 
     private var checkJob: Job? = null
+
+    fun clearCheck() { if (!_check.value.running) _check.value = Check() }
 
     fun stopSelfTest() {
         if (checkJob?.isActive == true) { checkJob?.cancel(); _check.value = Check(text = tr("Проверка остановлена", "Test stopped")) }
     }
 
     fun selfTest() {
-        if (_check.value.running || job?.isActive == true) return
+        if (_check.value.running) return
+        // ИИ уже занят другой работой (например, сам уточняет карточки) — говорим об этом, а не молчим
+        if (job?.isActive == true) {
+            val step = _state.value.step.ifBlank { tr("уточняет карточки", "refining cards") }
+            _check.value = Check(
+                text = tr("ИИ сейчас занят: $step. Дождись или нажми «Остановить работу ИИ», потом проверь снова",
+                    "The AI is busy right now: $step. Wait, or tap «Stop AI work», then test again"),
+                ok = false, busy = true,
+            )
+            return
+        }
         if (!app.models.isReady) { _check.value = Check(text = tr("Модель не скачана. Выбери ИИ выше и нажми «Скачать»", "The model isn't downloaded. Choose an AI above and tap «Download»"), ok = false); return }
         _check.value = Check(running = true, text = if (app.prefs.useGpu) tr("Загружаю модель на видеочип… В первый раз это может занять 1–2 минуты", "Loading the model on the GPU… The first time can take 1–2 minutes") else tr("Загружаю модель…", "Loading the model…"))
         AiWorkService.start(app)
