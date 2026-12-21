@@ -69,7 +69,7 @@ object Actions {
             if (cal.timeInMillis < today.timeInMillis) return
             if (cal.timeInMillis - now > 400L * 86_400_000) return
             val shown = "%d %s%s".format(
-                cal.get(Calendar.DAY_OF_MONTH), monthGen[cal.get(Calendar.MONTH)],
+                cal.get(Calendar.DAY_OF_MONTH), (if (com.vladislavvest.crowbox.L.en) monthEn else monthGen)[cal.get(Calendar.MONTH)],
                 if (h != null) ", %d:%02d".format(h, m) else "",
             )
             if (out.none { it.atMs == cal.timeInMillis }) out += Act.Event(cal.timeInMillis, h == null, shown)
@@ -89,6 +89,7 @@ object Actions {
         return out.sortedBy { it.atMs }.take(2)
     }
 
+    private val monthEn = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
     private val monthGen = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
 
     /** Всё, что можно сделать с карточкой. */
