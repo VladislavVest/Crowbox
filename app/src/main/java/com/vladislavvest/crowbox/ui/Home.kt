@@ -285,7 +285,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             app.prefs.aiOfferHideUntil = offerHideUntil
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(tr("Выбрать модель самому: Меню ☰ → «ИИ на телефоне».", "Pick a model yourself: Menu ☰ → «AI on the phone»."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                        Text(tr("Выбрать модель самому: Меню ☰ → «ИИ на телефоне».", "Pick a model yourself: Menu ☰ → «On-device AI»."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                     } else if (model !is ModelManager.State.Ready) {
                         Spacer(Modifier.height(10.dp))
                         Text(
