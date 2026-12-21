@@ -125,7 +125,7 @@ class Scanner(private val app: CrowApp) {
                     found.isNotEmpty() -> Progress(lastResult = tr("Новых скриншотов нет: все ${found.size} шт. $period уже разобраны", "No new screenshots: all ${found.size} $period are already sorted"))
                     seen > 0 -> Progress(
                         lastResult = tr("Вижу $seen картинок $period, но не понял, какие из них скриншоты. ", "I see $seen pictures $period, but can't tell which are screenshots. ") +
-                            tr("Выбери папку со скринами: Меню ☰ → Скриншоты → Папки.", "Choose your screenshot folder: Menu ☰ → Screenshots → Folders.")
+                            tr("Выбери папку со скринами: Меню ☰ → Скриншоты → «Показать папки на телефоне».", "Choose your screenshot folder: Menu ☰ → Screenshots → «Show folders on the phone».")
                     )
                     else -> Progress(lastResult = tr("Новых картинок $period нет. Можно пересмотреть скрины за больший срок в Меню ☰ → Скриншоты.", "No new pictures $period. You can re-sort screenshots for a longer period in Menu ☰ → Screenshots."))
                 }

@@ -28,7 +28,7 @@ object RuleAnalyzer {
 
     /** Подсказки для своих категорий с частыми названиями. */
     private val customHints = mapOf(
-        "игр" to listOf("игра", "игру", "steam", "playstation", "xbox", "nintendo", "геймплей", "прохождени", "уровень", "dlc", "game", "gta", "minecraft", "epic games"),
+        "игр" to listOf("игра", "игру", "играем", "шахмат", "chess", "гроссмейстер", "шашк", "lichess", "дебют", "steam", "playstation", "xbox", "nintendo", "геймплей", "прохождени", "уровень", "dlc", "game", "gta", "minecraft", "epic games"),
         "машин" to listOf("авто", "пробег", "л.с.", "двигател", "коробка", "привод", "bmw", "toyota", "kia", "lada", "дром", "drom", "авито авто"),
         "авто" to listOf("машин", "пробег", "двигател", "коробка", "привод", "bmw", "toyota", "kia", "lada", "drom"),
         "спорт" to listOf("матч", "тренировк", "футбол", "хоккей", "фитнес", "спортзал", "упражнени"),
@@ -57,7 +57,8 @@ object RuleAnalyzer {
     fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList()): Analysis {
         // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
         // крупные строки (заголовок) считаем дважды: суть скрина обычно там
-        val lower = (text.lines() + headlines).filterNot { isAdLine(it) || isUiLine(it) }.joinToString("\n").lowercase()
+        // строки «@автор» (имя канала) тоже не суть: «@МузейГарриПоттера» не делает скрин «местом»
+        val lower = (text.lines() + headlines).filterNot { isAdLine(it) || isUiLine(it) || it.trim().startsWith("@") }.joinToString("\n").lowercase()
         val scores = HashMap<String, Int>()
         Markers.byCategory.forEach { (cat, set) -> scores[cat.name] = Markers.score(lower, set) }
         fun add(c: Category, n: Int) { scores[c.name] = (scores[c.name] ?: 0) + n }
@@ -146,9 +147,12 @@ object RuleAnalyzer {
                 text.lines().map(::tidy).firstOrNull { l -> set.strong.any { m -> Markers.count(l.lowercase(), m) > 0 } && l.count(Char::isLetter) >= 3 }
             }
         } else null
+        // Shorts / Reels / TikTok: название — подпись под видео (строка после «@автор»), а не надписи в кадре
+        val caption = shortCaption(text)?.takeIf(::good)
         val title = when {
             chat && categoryKey == Category.OTHER.name -> tr("💬 Переписка", "💬 Chat")
             chatPoint != null -> chatPoint
+            caption != null -> caption
             trackTitle != null && trackTitle.isNotBlank() -> trackTitle
             else -> headlines.map(::tidy).firstOrNull(::good)
                 ?: quotedRe.find(text)?.groupValues?.get(1)?.let(::tidy)?.takeIf(::good)
@@ -190,6 +194,26 @@ object RuleAnalyzer {
         .joinToString("\n")
 
     /** Переписка: баннеры мессенджеров, «в сети», много строк со временем сообщений. */
+    /** Экран коротких видео (Shorts, Reels, TikTok, VK Клипы): есть «@автор» и кнопки «Подписаться»/«Ремикс»/«Поделиться». */
+    fun isShortVideo(text: String): Boolean {
+        val l = text.lowercase()
+        val handle = text.lines().any { it.trim().matches(Regex("@[\\p{L}\\p{N}_.]{3,}.*")) }
+        val ui = listOf("подписаться", "ремикс", "remix", "subscribe", "shorts", "reels", "клипы", "поделит").count { it in l }
+        return handle && ui >= 2
+    }
+
+    /** Подпись под коротким видео: первая содержательная строка после строки «@автор». */
+    fun shortCaption(text: String): String? {
+        if (!isShortVideo(text)) return null
+        val lines = text.lines().map { it.trim() }
+        val i = lines.indexOfLast { it.matches(Regex("@[\\p{L}\\p{N}_.]{3,}.*")) }
+        if (i < 0) return null
+        return lines.drop(i + 1).map { tidy(it.replace(Regex("\\s*[—–-]?\\s*(\\.\\.\\.|…)\\s*$"), "")) }
+            .firstOrNull { it.count(Char::isLetter) >= 5 && !isUiLine(it) }
+            ?.trim('«', '»', '"', ' ')
+            ?.take(60)
+    }
+
     fun isChat(text: String): Boolean {
         val lower = text.lowercase()
         var score = Markers.chat.sumOf { Markers.count(lower, it) }

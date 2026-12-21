@@ -89,18 +89,56 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
 
     fun open(url: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
+    // Меню — короткий список разделов, каждый раздел открывается своим экраном
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(enabled = section != null) { section = null }
+    val sections = menuSections()
+
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(tr("Меню", "Menu"), onBack) {
-                Chip(tr("❓ Справка", "❓ Help"), Pal.Amber, onClick = openHelp)
-                Spacer(Modifier.width(8.dp))
+            TopBar(sections.firstOrNull { it.first == section }?.second ?: tr("Меню", "Menu"), { if (section != null) section = null else onBack() }) {
+                if (section == null) {
+                    Chip(tr("❓ Справка", "❓ Help"), Pal.Amber, onClick = openHelp)
+                    Spacer(Modifier.width(8.dp))
+                }
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (section == null) {
+                    Panel(Modifier.fillMaxWidth()) {
+                        sections.forEachIndexed { i, (key, title, hint) ->
+                            if (i > 0) androidx.compose.material3.HorizontalDivider(color = Pal.PanelBorder.copy(alpha = 0.5f))
+                            Row(
+                                Modifier.fillMaxWidth().clickable { Sfx.pop(); section = key }.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                    Text(hint, style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                                }
+                                Text("›", style = MaterialTheme.typography.titleLarge, color = Pal.Amber)
+                            }
+                        }
+                    }
+                    androidx.compose.foundation.layout.FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Chip(tr("❓ Справка", "❓ Help"), Pal.Amber, onClick = openHelp)
+                        Chip(tr("💬 Отзыв", "💬 Feedback"), Pal.Amber) { open(CrowApp.FEEDBACK_URL) }
+                        Chip(tr("🧡 Поддержать", "🧡 Support"), Pal.Orange) { section = "support" }
+                    }
+                    Text(
+                        "Crowbox ${app.updater.currentVersion} · Vestimo Studio",
+                        style = MaterialTheme.typography.bodySmall, color = Pal.Muted,
+                        modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
                 // Язык и размер текста
-                Panel(Modifier.fillMaxWidth()) {
+                if (section == "lang") Panel(Modifier.fillMaxWidth()) {
                     val activity = ctx as? android.app.Activity
                     Text(tr("🌍 Язык и текст", "🌍 Language and text"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
@@ -129,7 +167,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     }
                 }
                 // ИИ
-                Panel(Modifier.fillMaxWidth()) {
+                if (section == "ai") Panel(Modifier.fillMaxWidth()) {
                     Text(tr("🧠 ИИ на телефоне", "🧠 On-device AI"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -278,8 +316,8 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     }
                 }
 
-                // Для продвинутых (свёрнуто)
-                Panel(Modifier.fillMaxWidth()) {
+                // Для продвинутых (свёрнуто, в самом низу раздела ИИ)
+                if (section == "ai") Panel(Modifier.fillMaxWidth()) {
                     var open by remember { mutableStateOf(false) }
                     Row(
                         Modifier.fillMaxWidth().clickable { open = !open },
@@ -292,7 +330,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                 }
 
                 // Вид и звук
-                Panel(Modifier.fillMaxWidth()) {
+                if (section == "look") Panel(Modifier.fillMaxWidth()) {
                     Text(tr("🎨 Вид и звук", "🎨 Look and sound"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -406,9 +444,9 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     )
                 }
 
-                // Удобства
-                Panel(Modifier.fillMaxWidth()) {
-                    Text(tr("✨ Удобства", "✨ Conveniences"), style = MaterialTheme.typography.titleMedium)
+                // Скриншоты: когда смотреть и какие папки
+                if (section == "shots") Panel(Modifier.fillMaxWidth()) {
+                    Text(tr("⏱ Когда разбирать", "⏱ When to sort"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -418,22 +456,6 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         Switch(
                             checked = autoScan,
                             onCheckedChange = { autoScan = it; app.prefs.autoScan = it },
-                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(tr("Напоминать раз в неделю", "Weekly reminder"), style = MaterialTheme.typography.bodyMedium)
-                            Text(tr("Например: «Фильмы: в планах 3»", "For example: «Movies: 3 to do»"), style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(
-                            checked = weekly,
-                            onCheckedChange = {
-                                weekly = it
-                                app.prefs.weeklyReminder = it
-                                com.vladislavvest.crowbox.notify.Reminder.schedule(app)
-                            },
                             colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
                         )
                     }
@@ -453,10 +475,59 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
                         )
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text(tr("Пересмотреть заново за неделю, месяц или всё время можно кнопками на главном экране.", "To re-sort for a week, a month or all time, use the buttons on the home screen."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                }
+                if (section == "shots") ScreenshotsPanel(dataPart = false)
+
+                // Напоминания
+                if (section == "remind") Panel(Modifier.fillMaxWidth()) {
+                    Text(tr("🔔 Напоминания", "🔔 Reminders"), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Напоминать раз в неделю", "Weekly reminder"), style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Например: «Фильмы: в планах 3»", "For example: «Movies: 3 to do»"), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = weekly,
+                            onCheckedChange = {
+                                weekly = it
+                                app.prefs.weeklyReminder = it
+                                com.vladislavvest.crowbox.notify.Reminder.schedule(app)
+                            },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(tr("Напомнить про одну карточку: открой её и нажми «⏰ Напомнить про эту карточку». Сроки (промокоды, билеты) ворон ставит сам.", "To be reminded about one card: open it and tap «⏰ Remind me about this card». Deadlines (promo codes, tickets) the crow sets by itself."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                }
+
+                // Секретные папки и данные
+                if (section == "data") {
+                    Panel(Modifier.fillMaxWidth()) {
+                        Text(tr("🔒 Секретные папки", "🔒 Secret folders"), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(6.dp))
+                        val lockedNow by app.lockedCats.collectAsState()
+                        Text(
+                            tr("Чтобы спрятать папку под пароль, открой её и нажми замок 🔓 вверху. Пароль один на все секретные папки.", "To hide a folder behind a password, open it and tap the lock 🔓 at the top. One password for all secret folders.") +
+                                if (lockedNow.isEmpty()) tr("\nСейчас секретных папок нет.", "\nNo secret folders yet.")
+                                else tr("\nСейчас под паролем: ", "\nLocked now: ") + lockedNow.joinToString(", ") { app.catOf(it).let { c -> "${c.emoji} ${c.title}" } },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    ScreenshotsPanel(dataPart = true)
+                    Panel(Modifier.fillMaxWidth()) {
+                        Text(tr("🛡 Твои данные", "🛡 Your data"), style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(6.dp))
+                        Text(tr("Скрины и карточки никуда не отправляются, всё остаётся на телефоне.", "Screenshots and cards are never sent anywhere, everything stays on the phone."), style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(10.dp))
+                        GhostButton(tr("🔒  Политика конфиденциальности", "🔒  Privacy policy"), Modifier.fillMaxWidth(), color = Pal.Muted) { open(CrowApp.PRIVACY_URL) }
+                    }
                 }
 
                 // Обновления
-                Panel(Modifier.fillMaxWidth()) {
+                if (section == "updates") Panel(Modifier.fillMaxWidth()) {
                     Text(tr("🔄 Обновления", "🔄 Updates"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     if (!com.vladislavvest.crowbox.BuildConfig.SELF_UPDATE) {
@@ -487,11 +558,8 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     }
                 }
 
-                // Сканирование
-                ScreenshotsPanel()
-
                 // Поддержать автора
-                Panel(Modifier.fillMaxWidth()) {
+                if (section == "support") Panel(Modifier.fillMaxWidth()) {
                     Text(tr("🧡 Поддержать автора", "🧡 Support the author"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(tr("Crowbox бесплатный и без рекламы. Если он тебе пригодился, можно поддержать автора на Boosty.", "Crowbox is free and ad-free. If it helped you, you can support the author on Boosty."), style = MaterialTheme.typography.bodySmall)
@@ -504,13 +572,12 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                 }
 
                 // О разработчике
-                Panel(Modifier.fillMaxWidth()) {
+                if (section == "support") Panel(Modifier.fillMaxWidth()) {
                     Text(tr("ℹ️ О разработчике", "ℹ️ About the developer"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text("Vestimo Studio", style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(4.dp))
                     val who = listOfNotNull(
-                        CrowApp.DEVELOPER_NAME.takeIf { it.isNotBlank() }?.let { tr("Разработчик: $it", "Developer: $it") },
                         tr("Контакт: t.me/vestimo13", "Contact: t.me/vestimo13"),
                     )
                     Text(who.joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
@@ -615,7 +682,7 @@ fun UpdateDialog() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ScreenshotsPanel() {
+private fun ScreenshotsPanel(dataPart: Boolean) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     var cleaned by remember { mutableStateOf<String?>(null) }
@@ -654,6 +721,16 @@ private fun ScreenshotsPanel() {
     var buckets by remember { mutableStateOf<List<Bucket>?>(null) }
     var chosen by remember { mutableStateOf(app.prefs.screenshotBuckets) }
 
+    if (dataPart) {
+        Panel(Modifier.fillMaxWidth()) {
+            Text(tr("🧽 Начать с чистого листа", "🧽 Start from scratch"), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(tr("Удалит все карточки, и ворон разберёт скрины заново. Сами скриншоты останутся в галерее.", "Deletes all cards so the crow sorts screenshots again. The screenshots stay in the gallery."), style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(10.dp))
+            GhostButton(resetDone ?: tr("🔄  Начать с чистого листа", "🔄  Start from scratch"), color = Pal.Muted) { askReset = true }
+        }
+        return
+    }
     Panel(Modifier.fillMaxWidth()) {
         Text(tr("📷 Скриншоты", "📷 Screenshots"), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
@@ -671,8 +748,6 @@ private fun ScreenshotsPanel() {
                 cleaned = if (n == 0) tr("✓ Повторов не нашёл", "✓ No duplicates found") else tr("✓ Убрал повторов: $n", "✓ Duplicates removed: $n")
             }
         }
-        Spacer(Modifier.height(8.dp))
-        GhostButton(resetDone ?: tr("🔄  Начать с чистого листа", "🔄  Start from scratch"), color = Pal.Muted) { askReset = true }
 
         Spacer(Modifier.height(14.dp))
         Text(tr("Папки со скринами", "Screenshot folders"), style = MaterialTheme.typography.bodyMedium)
@@ -723,6 +798,19 @@ private fun ScreenshotsPanel() {
     }
 }
 
+
+/** Разделы меню: ключ, название, подсказка. */
+@Composable
+private fun menuSections(): List<Triple<String, String, String>> = listOf(
+    Triple("ai", tr("🧠 ИИ", "🧠 AI"), tr("Модель, проверка, видеочип, для продвинутых", "Model, test, GPU, advanced")),
+    Triple("shots", tr("📸 Скриншоты", "📸 Screenshots"), tr("Какие папки смотреть, разбор раз в день, повторы", "Which folders, daily sorting, duplicates")),
+    Triple("look", tr("🎨 Вид и звук", "🎨 Look and sound"), tr("Ворон, снег, обои, звуки, порядок папок", "Crow, snow, wallpaper, sounds, folder order")),
+    Triple("lang", tr("🌐 Язык и текст", "🌐 Language and text"), tr("Русский или английский, размер текста", "Russian or English, text size")),
+    Triple("remind", tr("🔔 Напоминания", "🔔 Reminders"), tr("Раз в неделю о том, что в планах", "Weekly about your to-dos")),
+    Triple("data", tr("🔒 Секретные папки и данные", "🔒 Secret folders and data"), tr("Пароль, начать с чистого листа", "Password, start from scratch")),
+    Triple("updates", tr("🔄 Обновления", "🔄 Updates"), tr("Версия ${CrowApp.instance.updater.currentVersion}", "Version ${CrowApp.instance.updater.currentVersion}")),
+    Triple("support", tr("🧡 Поддержать и связаться", "🧡 Support and contact"), tr("Boosty, отзыв, Telegram", "Boosty, feedback, Telegram")),
+)
 
 /** «Для продвинутых»: тонкая настройка ИИ и своя модель из файла. */
 @Composable
