@@ -152,7 +152,11 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     FlyingCrow(56.dp) { crowMenu = true }
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f).clickable { crowMenu = true }) {
-                        Text("Crowbox", style = MaterialTheme.typography.displaySmall)
+                        // с луной в шапке места меньше: название уменьшается, а не переносится
+                        androidx.compose.foundation.text.BasicText(
+                            "Crowbox", style = MaterialTheme.typography.displaySmall, maxLines = 1,
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = MaterialTheme.typography.displaySmall.fontSize),
+                        )
                         if (ai.running && ai.forCard == null) {
                             // видно сразу под вороном, что ИИ работает
                             val n = if (ai.total > 0) tr(" ${(ai.done + 1).coerceAtMost(ai.total)} из ${ai.total}", " ${(ai.done + 1).coerceAtMost(ai.total)} of ${ai.total}") else ""
@@ -161,6 +165,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             Text(tr("Нажми на ворона, чтобы дать задание", "Tap the crow to give it a task"), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    MoonBadge(32.dp)
                     IconButton(onClick = openSettings) {
                         Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Amber)
                     }

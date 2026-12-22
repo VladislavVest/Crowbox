@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -240,5 +242,79 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
             modifier = Modifier.weight(1f),
         )
         actions()
+    }
+}
+
+
+/** Фаза луны по дате, как в Pumpky: возраст в днях, доля освещённости, растёт ли. */
+object MoonPhase {
+    private const val SYNODIC = 29.530588853
+    private const val REF = 947182440000L // 6 января 2000, 18:14 UTC — новолуние
+
+    data class Phase(val age: Double, val illum: Double, val waxing: Boolean)
+
+    fun of(timeMs: Long = System.currentTimeMillis()): Phase {
+        val days = (timeMs - REF) / 86_400_000.0
+        val age = ((days % SYNODIC) + SYNODIC) % SYNODIC
+        val illum = (1 - kotlin.math.cos(2 * PI * age / SYNODIC)) / 2
+        return Phase(age, illum, age < SYNODIC / 2)
+    }
+
+    fun name(p: Phase): String = when {
+        p.illum < 0.03 -> tr("Новолуние", "New moon")
+        p.illum > 0.97 -> tr("Полнолуние", "Full moon")
+        p.illum in 0.45..0.55 -> if (p.waxing) tr("Первая четверть", "First quarter") else tr("Последняя четверть", "Last quarter")
+        p.waxing -> tr("Растущая луна", "Waxing moon")
+        else -> tr("Убывающая луна", "Waning moon")
+    }
+}
+
+/** Луна с настоящей фазой по календарю. Стоит в шапке рядом с кнопками, чтобы была видна целиком и ничего не закрывала. */
+@Composable
+fun MoonBadge(size: androidx.compose.ui.unit.Dp = 34.dp, modifier: Modifier = Modifier, timeMs: Long? = null) {
+    val app = CrowApp.instance
+    val stamp by app.wallpaper.collectAsState()
+    if (stamp > 0L) return // на своих обоях луну не рисуем
+    val phase = remember(timeMs) { MoonPhase.of(timeMs ?: System.currentTimeMillis()) }
+    val ctx = LocalContext.current
+    Canvas(modifier.size(size).clickable {
+        android.widget.Toast.makeText(ctx, MoonPhase.name(phase) + " · " + (phase.illum * 100).toInt() + "%", android.widget.Toast.LENGTH_SHORT).show()
+    }) {
+        val r = this.size.minDimension * 0.30f
+        val c = center
+        val light = (0.35f + 0.65f * phase.illum.toFloat())
+        drawCircle(
+            Brush.radialGradient(listOf(Color(0xFFFFE9B0).copy(alpha = 0.35f * light), Color.Transparent), center = c, radius = r * 1.65f),
+            radius = r * 1.65f, center = c,
+        )
+        // тёмная часть диска чуть видна («пепельный свет»)
+        drawCircle(Color(0xFF39425E), radius = r, center = c)
+        val lit = moonLitPath(c, r, phase.illum.toFloat(), phase.waxing)
+        drawPath(lit, Brush.radialGradient(listOf(Color(0xFFFFF6DA), Color(0xFFF2D58E)), center = Offset(c.x - r * 0.3f, c.y - r * 0.3f), radius = r * 1.6f))
+        clipPath(lit) {
+            drawCircle(Color(0xFFD9BE7A).copy(alpha = 0.55f), radius = r * 0.28f, center = Offset(c.x - r * 0.25f, c.y - r * 0.2f))
+            drawCircle(Color(0xFFD9BE7A).copy(alpha = 0.45f), radius = r * 0.2f, center = Offset(c.x + r * 0.3f, c.y + r * 0.25f))
+            drawCircle(Color(0xFFD9BE7A).copy(alpha = 0.4f), radius = r * 0.13f, center = Offset(c.x + r * 0.05f, c.y + r * 0.5f))
+        }
+    }
+}
+
+/** Освещённая часть диска: край-полукруг со стороны солнца и терминатор-эллипс. */
+private fun moonLitPath(c: Offset, r: Float, illum: Float, waxing: Boolean): androidx.compose.ui.graphics.Path {
+    val disc = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
+    if (illum > 0.985f) return disc
+    // половина диска со стороны света: растущая — справа, убывающая — слева
+    val half = androidx.compose.ui.graphics.Path().apply {
+        val rect = if (waxing) androidx.compose.ui.geometry.Rect(c.x, c.y - r, c.x + r, c.y + r)
+            else androidx.compose.ui.geometry.Rect(c.x - r, c.y - r, c.x, c.y + r)
+        addRect(rect)
+    }
+    val halfDisc = androidx.compose.ui.graphics.Path().apply { op(disc, half, androidx.compose.ui.graphics.PathOperation.Intersect) }
+    val rx = r * kotlin.math.abs(1 - 2 * illum)
+    val ellipse = androidx.compose.ui.graphics.Path().apply {
+        addOval(androidx.compose.ui.geometry.Rect(c.x - rx, c.y - r, c.x + rx, c.y + r))
+    }
+    return androidx.compose.ui.graphics.Path().apply {
+        op(halfDisc, ellipse, if (illum < 0.5f) androidx.compose.ui.graphics.PathOperation.Difference else androidx.compose.ui.graphics.PathOperation.Union)
     }
 }

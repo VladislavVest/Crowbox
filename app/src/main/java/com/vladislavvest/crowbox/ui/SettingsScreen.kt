@@ -97,7 +97,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize()) {
             TopBar(sections.firstOrNull { it.first == section }?.second ?: tr("Меню", "Menu"), { if (section != null) section = null else onBack() }) {
-
+                if (section == null) { MoonBadge(40.dp); Spacer(Modifier.width(12.dp)) }
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),

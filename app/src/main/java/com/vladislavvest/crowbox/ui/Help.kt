@@ -37,45 +37,33 @@ private class HelpPage(val emoji: String, val title: String, val text: String)
 private val pages get() = listOf(
     HelpPage(
         "crow", tr("Привет! Я ворон Crowbox", "Hi! I'm Crowbox the crow"),
-        tr("Я нахожу твои новые скриншоты, читаю на них текст и раскладываю по папкам: фильмы, книги, музыка, покупки, реквизиты и другие.\n\n", "I find your new screenshots, read the text on them and sort them into folders: movies, books, music, shopping, bank details and more.\n\n") +
-            tr("Всё происходит прямо на телефоне. Скрины никуда не отправляются.", "Everything happens right on your phone. Screenshots are never sent anywhere."),
+        tr("❓ Что я делаю?\nНахожу новые скриншоты, читаю на них текст и раскладываю по папкам. Всё прямо на телефоне, скрины никуда не отправляются.\n\n❓ Как читать справку?\nЛистай пальцем влево. Тут ответы на частые вопросы: что нажать и зачем.",
+            "❓ What do I do?\nI find new screenshots, read the text and sort them into folders. Everything stays on your phone.\n\n❓ How to read this help?\nSwipe left. Here are answers to common questions: what to tap and why."),
     ),
     HelpPage(
-        "🔍", tr("Как добавить скрины", "How to add screenshots"),
-        tr("Нажми «Проверить новые скрины», и я разберу всё новое. Я сам проверяю при каждом открытии, а раз в день, пока телефон заряжается, и в фоне. Настроить: Меню ☰ → Скриншоты.\n\n", "Tap «Check new screenshots» and I'll sort everything new. I check by myself every time you open the app, and once a day in the background while the phone charges. Settings: Menu ☰ → Screenshots.\n\n") +
-            tr("Хочешь разобрать старые скрины? Кнопки «неделю, месяц, год, всё время» на главном.\n\n", "Want to sort old screenshots? Use the «week, month, year, all time» buttons on the home screen.\n\n") +
-            tr("Картинку, текст или ссылку можно прислать и из любого приложения через «Поделиться» → Crowbox.", "You can also send a picture, text or link from any app via «Share» → Crowbox."),
+        "📸", tr("Скриншоты", "Screenshots"),
+        tr("❓ Как разобрать новые скрины?\nПросто открой Crowbox, я проверю сам. Или нажми «🔍 Проверить новые скрины» на главном.\n\n❓ Как разобрать старые?\nНа главном под кнопкой нажми «неделю», «месяц», «год» или «всё время».\n\n❓ Как добавить картинку или ссылку?\nНа главном «＋ Добавить картинку вручную». Или в любом приложении «Поделиться» → Crowbox.\n\n❓ Я не вижу свои скрины\nМеню ☰ → Скриншоты → «Показать папки на телефоне» и отметь папку со скринами.",
+            "❓ How to sort new screenshots?\nJust open Crowbox, I check by myself. Or tap «🔍 Check new screenshots» on the home screen.\n\n❓ How to sort old ones?\nOn the home screen under the button tap «week», «month», «year» or «all time».\n\n❓ How to add a picture or a link?\nOn the home screen tap «＋ Add a picture manually». Or in any app: «Share» → Crowbox.\n\n❓ I don't see my screenshots\nMenu ☰ → Screenshots → «Show folders on the phone» and tick the screenshot folder."),
     ),
     HelpPage(
-        "🧠", tr("Сначала быстро, потом точнее", "Fast first, then more precise"),
-        tr("Сначала я раскладываю скрины по простым правилам: это мгновенно.\n\n", "First I sort screenshots by simple rules: it's instant.\n\n") +
-            tr("Если скачан ИИ (Меню ☰ → ИИ), он потом в фоне проверяет каждую карточку и сам перекладывает, если я ошибся. ", "If the AI is downloaded (Menu ☰ → AI), it then checks every card in the background and moves it if I got it wrong. ") +
-            tr("Когда он закончит, у ворона на главном появится облачко «Проверил 12, переложил 3». Нажми на него: видно, что куда переехало, и любое можно вернуть, а ворон это запомнит.", "When it's done, a bubble appears by the crow on the home screen: «Checked 12, moved 3». Tap it to see what moved where and undo any of it, the crow will remember."),
+        "✏️", tr("Карточки", "Cards"),
+        tr("❓ Как исправить название или описание?\nОткрой карточку → нажми ✏️ вверху → поправь → «Сохранить». Ворон запомнит, как ты называешь такие скрины.\n\n❓ Как переложить в другую папку?\nОткрой карточку → «🗂 Не та категория? Сменить» → выбери папку. Ворон научится и похожие скрины положит так же.\n\n❓ Как переложить или удалить несколько сразу?\nВ папке зажми карточку пальцем, отметь нужные → «🗂 Перенести», «📤 Поделиться» или «🗑 Удалить».\n\n❓ Как отметить, что уже посмотрел?\nВ карточке нажми «Посмотрел», «Прочитал» и т.п. Карточка уйдёт во вкладку «✓ Готово».",
+            "❓ How to fix a title or description?\nOpen the card → tap ✏️ at the top → edit → «Save». The crow remembers how you name such screenshots.\n\n❓ How to move a card to another folder?\nOpen the card → «🗂 Wrong folder? Change» → pick a folder. The crow learns and sorts similar screenshots the same way.\n\n❓ How to move or delete several at once?\nIn a folder long-press a card, tick the ones you need → «🗂 Move», «📤 Share» or «🗑 Delete».\n\n❓ How to mark something as done?\nIn the card tap «Watched», «Read» and so on. The card moves to the «✓ Done» tab."),
     ),
     HelpPage(
-        "🎓", tr("Научи ворона", "Teach the crow"),
-        tr("Карточка не в той папке? Открой её и нажми «Сменить» или на название папки под заголовком.\n\n", "Card in the wrong folder? Open it and tap «Change» or the folder name under the title.\n\n") +
-            tr("Я запоминаю твои исправления, и ИИ дальше раскладывает похожие скрины так же. Чем больше поправишь, тем умнее я становлюсь.", "I remember your fixes, and the AI then sorts similar screenshots the same way. The more you fix, the smarter I get."),
+        "🧠", tr("ИИ", "AI"),
+        tr("❓ Как включить ИИ?\nМеню ☰ → ИИ → выбери модель (⭐ подходит твоему телефону) → «Скачать». Он бесплатный и работает без интернета, дальше всё сам.\n\n❓ Как понять, что ИИ работает?\nПод вороном на главном видно «🧠 Ворон думает… 2 из 5». Проверить: Меню ☰ → ИИ → «🩺 Проверить ИИ».\n\n❓ Что ИИ поменял?\nПосле проверки у ворона появится облачко «Проверил 12, переложил 3, переименовал 2». Нажми на него: видно, что изменилось, и у каждой строки «↩ вернуть».\n\n❓ Как переписать название с ИИ?\nОткрой карточку → «✨ Поправить надписи». Не понравилось → «↩ Вернуть надписи как было».",
+            "❓ How to turn on the AI?\nMenu ☰ → AI → pick a model (⭐ fits your phone) → «Download». It's free and works offline, then it does everything by itself.\n\n❓ How to tell the AI is working?\nUnder the crow on the home screen you see «🧠 The crow is thinking… 2 of 5». To test: Menu ☰ → AI → «🩺 Test the AI».\n\n❓ What did the AI change?\nAfter a check a bubble appears by the crow: «Checked 12, moved 3, renamed 2». Tap it to see the changes, each line has «↩ undo».\n\n❓ How to rewrite a title with AI?\nOpen the card → «✨ Fix the texts». Don't like it → «↩ Restore previous texts»."),
     ),
     HelpPage(
-        "✅", tr("Что ещё умею", "What else I can do"),
-        tr("• «Посмотрел», «Прочитал»: карточка уходит во вкладку «Готово»\n", "• «Watched», «Read»: the card goes to the «Done» tab\n") +
-            tr("• Зажми карточку пальцем, чтобы выбрать несколько: перенести, удалить или поделиться списком\n", "• Long-press a card to select several: move, delete or share as a list\n") +
-            tr("• ⏰ Напомнить про карточку в нужный день\n", "• ⏰ Remind you about a card on the right day\n") +
-            tr("• 🔍 Найти фильм или книгу в интернете\n", "• 🔍 Find a movie or book online\n") +
-            tr("• Свои папки: плитка «＋ Своя категория» на главном\n", "• Your own folders: the «＋ New folder» tile on the home screen\n") +
-            tr("• Нажми на ворона на главном, чтобы дать ему задание", "• Tap the crow on the home screen to give it a task"),
+        "🪶", tr("Задания ворону", "Crow tasks"),
+        tr("❓ Как дать задание?\nНажми на ворона на главном. Там «🔄 Перепроверь все папки», «🔁 Найди повторы», «✨ Поправить надписи в папке…», «🧹 Уборка».\n\n❓ А для души?\nТам же: «🎲 Что посмотреть сегодня?», «📊 Итоги месяца» и «🪺 Гнездо ворона» с сокровищами.\n\n❓ Кнопки «Сразу в дело»\nВ карточке: позвонить по номеру, открыть адрес на карте, добавить дату в календарь, «🔳 Открыть QR-код». Перед QR ворон покажет, куда он ведёт.",
+            "❓ How to give a task?\nTap the crow on the home screen. There: «🔄 Recheck all folders», «🔁 Find duplicates», «✨ Fix texts in a folder…», «🧹 Clean up».\n\n❓ And for fun?\nSame place: «🎲 What to watch tonight?», «📊 Month in review» and «🪺 Crow's nest» with treasures.\n\n❓ «Act on it» buttons\nIn a card: call a number, open an address on the map, add a date to the calendar, «🔳 Open QR code». Before a QR the crow shows where it leads."),
     ),
     HelpPage(
-        "🎲", tr("Для души и для дела", "For fun and for business"),
-        tr("• В карточке есть кнопки «Сразу в дело»: позвонить по номеру со скрина, открыть адрес на карте, добавить дату в календарь, открыть ссылку\n", "• Cards have «Act on it» buttons: call a number from the screenshot, open an address on the map, add a date to the calendar, open a link\n") +
-            tr("• 🎲 «Что посмотреть сегодня?»: ворон сам выберет фильм, книгу или музыку из твоих планов\n", "• 🎲 «What to watch tonight?»: the crow picks a movie, book or music from your to-do list\n") +
-            tr("• 📊 Итоги месяца: сколько наскринил и сколько сделал\n", "• 📊 Month in review: how much you saved and how much you did\n") +
-            tr("• 🪺 Гнездо ворона: за карточки и сделанные дела ворон собирает блестяшки и сокровища\n", "• 🪺 Crow's nest: for cards and finished things the crow collects shinies and treasures\n") +
-            tr("• 🧹 Уборка: ворон найдёт повторы и старое и спросит, можно ли убрать\n", "• 🧹 Clean up: the crow finds duplicates and old stuff and asks if it can remove them\n") +
-            tr("• Нажми на ворона: он каркнет и сделает круг. Какого ворона показывать (чёрный, серый, белый, новогодний) и снег выбираются в Меню ☰ → Вид и звук\n", "• Tap the crow: it caws and flies a circle. Which crow to show (black, grey, white, New Year) and snow are in Menu ☰ → Look and sound\n") +
-            tr("• Зажми папку пальцем: переименовать, поменять порядок или убрать\n", "• Long-press a folder: rename, reorder or remove\n") +
-            tr("• 🔒 Секретная папка: открой папку и нажми замочек вверху. С главного экрана она будет открываться только по паролю, каждый раз", "• 🔒 Secret folder: open a folder and tap the lock at the top. From the home screen it will open only with the PIN, every time"),
+        "🗂", tr("Папки и настройки", "Folders and settings"),
+        tr("❓ Как сделать свою папку?\nНа главном плитка «＋ Своя категория». Зажми любую папку пальцем: переименовать, поменять порядок или убрать.\n\n❓ Как спрятать папку под пароль?\nОткрой папку → нажми замок 🔓 вверху → придумай пароль. Теперь она открывается только по паролю.\n\n❓ Как напомнить про карточку?\nОткрой карточку → «⏰ Напомнить про эту карточку» → выбери день. Сроки промокодов и билетов ворон ставит сам.\n\n❓ Где поменять ворона, звук, язык?\nМеню ☰: «🎨 Вид и звук» (ворон, снег, обои, звуки), «🌐 Язык и текст», «🔔 Напоминания». Луна в шапке показывает настоящую фазу, нажми на неё.",
+            "❓ How to make my own folder?\nOn the home screen tap the «＋ New folder» tile. Long-press any folder: rename, reorder or remove.\n\n❓ How to lock a folder with a password?\nOpen the folder → tap the lock 🔓 at the top → set a password. Now it opens only with the password.\n\n❓ How to get a reminder about a card?\nOpen the card → «⏰ Remind me about this card» → pick a day. Deadlines for promo codes and tickets the crow sets by itself.\n\n❓ Where to change the crow, sound, language?\nMenu ☰: «🎨 Look and sound» (crow, snow, wallpaper, sounds), «🌐 Language and text», «🔔 Reminders». The moon in the header shows the real phase, tap it."),
     ),
 )
 
