@@ -289,4 +289,14 @@ class CorpusTest {
         assertTrue(b.summary, b.summary == "Eagle Eye · 2008, фантастика, боевик, триллер")
         assertTrue(!RuleAnalyzer.isGoodTitle("2021, фантастика, фэнтези, боевик"))
     }
+
+    @Test fun salemOrigMisread22dec() {
+        val text = "kinopoisk.ru\nСалем\n7.4 41K Зает\n2014 - 2017, ужасы, драма, фэнтези\nСША, 3 сезона, 18+"
+        val a = RuleAnalyzer.analyze(text, cats, listOf("Салем"))
+        assertTrue(a.title, a.title == "Салем")
+        assertTrue(a.summary, a.summary == "2014 - 2017, ужасы, драма, фэнтези")
+        val (_, s) = com.vladislavvest.crowbox.ai.AiRefiner.repair("Салем", "Зает · 2014 - 2017, ужасы, драма, фэнтези", a)
+        assertTrue("$s", s == a.summary)
+        assertTrue(com.vladislavvest.crowbox.ai.AiRefiner.moviePage(a, text) != null)
+    }
 }

@@ -164,15 +164,18 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
 
     companion object {
         /** Из описания релиза — только «Что нового», без разметки, несколько строк. */
-        fun shortNotes(body: String, maxLines: Int = 6): String {
+        fun shortNotes(body: String, maxLines: Int = 10): String {
             val lines = body.lines()
             val start = lines.indexOfFirst { it.contains("Что нового") }
             val section = if (start >= 0) lines.drop(start + 1).takeWhile { l -> !(l.contains("**") && !l.trimStart().startsWith("-")) && !l.startsWith("#") }
             else lines
-            return section.map { it.trim().removePrefix("-").removePrefix("*").trim().replace("**", "") }
+            // «- ✏️ **Ворон говорит, что переименовал**: длинное пояснение» → «✏️ Ворон говорит, что переименовал»
+            val items = section.map { it.trim().removePrefix("-").removePrefix("*").trim() }
                 .filter { it.isNotBlank() }
-                .take(maxLines)
-                .joinToString("\n") { "• " + if (it.length > 140) it.take(137).trimEnd() + "…" else it }
+                .map { l -> Regex("^(.*?)\\*\\*(.+?)\\*\\*\\s*:").find(l)?.let { m -> (m.groupValues[1] + m.groupValues[2]).trim() } ?: l.replace("**", "") }
+            val shown = items.take(maxLines).joinToString("\n") { "• " + if (it.length > 140) it.take(137).trimEnd() + "…" else it }
+            val more = items.size - maxLines
+            return if (more > 0) shown + "\n" + tr("…и ещё $more", "…and $more more") else shown
         }
 
         /** «v.0.1.2», «V0.1.2», «0.1.2» → «0.1.2». */

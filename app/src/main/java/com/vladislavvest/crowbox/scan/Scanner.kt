@@ -104,7 +104,10 @@ class Scanner(private val app: CrowApp) {
             var since = prefs.lastScanSec
             if (since == 0L) since = System.currentTimeMillis() / 1000 - prefs.firstScanDays * 86_400L
             val access = ScreenshotSource.access(app)
-            val (found, seen) = ScreenshotSource.newShots(app, since, prefs.screenshotBuckets)
+            val (found, allNew) = ScreenshotSource.newShots(app, since, prefs.screenshotBuckets)
+            val seen = allNew.size
+            // в каких папках лежат новые картинки, которые ворон не принял за скрины
+            val otherFolders = allNew.filter { s -> found.none { it.id == s.id } }.map { it.bucket.ifBlank { "?" } }.distinct().take(3).joinToString(", ") { "«$it»" }
             val shots = if (rescan) {
                 // заново: пропускаем только скрины, у которых карточка ещё есть
                 val withCards = dao.allOnce().map { it.mediaId }.toSet()
@@ -115,7 +118,14 @@ class Scanner(private val app: CrowApp) {
             if (shots.isEmpty()) {
                 if (prefs.lastScanSec == 0L) prefs.lastScanSec = System.currentTimeMillis() / 1000
                 val days = ((System.currentTimeMillis() / 1000 - since) / 86_400).coerceAtLeast(1)
-                val period = if (since <= 1L) tr("за всё время", "for all time") else tr("за последние $days дн.", "for the last $days days")
+                val period = when {
+                    since <= 1L -> tr("за всё время", "for all time")
+                    !rescan && prefs.lastScanSec != 0L -> tr("с прошлой проверки", "since the last check")
+                    days == 1L -> tr("за последний день", "for the last day")
+                    else -> tr("за последние $days ${dayWord(days)}", "for the last $days days")
+                }
+                // скрины раньше уже находились: пара новых обычных картинок (фото, сохранёнки) — не повод звать выбирать папку
+                val shotsFoundBefore = prefs.screenshotBuckets.isNotEmpty() || dao.allOnce().any { it.mediaId != 0L }
                 _progress.value = when {
                     access == Access.PARTIAL -> Progress(
                         lastResult = tr("Телефону разрешено показывать мне только выбранные фото, поэтому скринов я не вижу. ", "The phone lets me see only selected photos, so I can't see screenshots. ") +
@@ -123,8 +133,12 @@ class Scanner(private val app: CrowApp) {
                         needFullAccess = true,
                     )
                     found.isNotEmpty() -> Progress(lastResult = tr("Новых скриншотов нет: все ${found.size} шт. $period уже разобраны", "No new screenshots: all ${found.size} $period are already sorted"))
+                    seen > 0 && shotsFoundBefore -> Progress(
+                        lastResult = tr("Новых скриншотов $period нет. Нашёл $seen ${pictureWord(seen)} в папке $otherFolders, это не скрины. ", "No new screenshots $period. There are $seen pictures in $otherFolders, not screenshots. ") +
+                            tr("Если там тоже скрины, отметь эту папку: Меню ☰ → Скриншоты → «Показать папки на телефоне».", "If those are screenshots too, pick that folder: Menu ☰ → Screenshots → «Show folders on the phone».")
+                    )
                     seen > 0 -> Progress(
-                        lastResult = tr("Вижу $seen картинок $period, но не понял, какие из них скриншоты. ", "I see $seen pictures $period, but can't tell which are screenshots. ") +
+                        lastResult = tr("Вижу $seen ${pictureWord(seen)} $period, но не понял, какие из них скриншоты. ", "I see $seen pictures $period, but can't tell which are screenshots. ") +
                             tr("Выбери папку со скринами: Меню ☰ → Скриншоты → «Показать папки на телефоне».", "Choose your screenshot folder: Menu ☰ → Screenshots → «Show folders on the phone».")
                     )
                     else -> Progress(lastResult = tr("Новых картинок $period нет. Можно пересмотреть скрины за больший срок в Меню ☰ → Скриншоты.", "No new pictures $period. You can re-sort screenshots for a longer period in Menu ☰ → Screenshots."))
@@ -341,3 +355,15 @@ class Scanner(private val app: CrowApp) {
         return true
     }
 }
+
+private fun ruForm(n: Long, one: String, few: String, many: String): String {
+    val m100 = n % 100; val m10 = n % 10
+    return when {
+        m100 in 11..14 -> many
+        m10 == 1L -> one
+        m10 in 2..4 -> few
+        else -> many
+    }
+}
+private fun dayWord(n: Long) = ruForm(n, "день", "дня", "дней")
+private fun pictureWord(n: Int) = ruForm(n.toLong(), "картинку", "картинки", "картинок")

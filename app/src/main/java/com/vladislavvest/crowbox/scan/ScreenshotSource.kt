@@ -90,11 +90,11 @@ object ScreenshotSource {
     }
 
     /** Скриншоты новее [sinceSec]: из выбранных папок или найденные по названию. */
-    fun newShots(ctx: Context, sinceSec: Long, chosenBuckets: Set<String>): Pair<List<Shot>, Int> {
+    fun newShots(ctx: Context, sinceSec: Long, chosenBuckets: Set<String>): Pair<List<Shot>, List<Shot>> {
         val all = images(ctx, sinceSec)
         val shots = if (chosenBuckets.isNotEmpty()) all.filter { it.bucket in chosenBuckets }
         else all.filter { looksLikeScreenshot(it.name, it.bucket, it.path) }
-        return shots to all.size
+        return shots to all
     }
 
     /** Все папки с картинками на телефоне. */

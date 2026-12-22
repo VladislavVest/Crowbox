@@ -175,7 +175,7 @@ object RuleAnalyzer {
         val movieCard = if (categoryKey == Category.MOVIES.name) {
             val genre = text.lines().map { tidy(it) }.firstOrNull { genreLineRe.containsMatchIn(it.lowercase()) }
             val orig = text.lines().firstOrNull { ratingRe.containsMatchIn(it) }?.replace(ratingRe, "")?.let(::tidy)
-                ?.takeIf { it.count(Char::isLetter) >= 3 && !it.equals(title, true) }
+                ?.takeIf { it.count(Char::isLetter) >= 3 && !it.equals(title, true) && origOk(it) }
             genre?.let { g -> listOfNotNull(orig, g).joinToString(" · ") }
         } else null
         val summary = movieCard ?: text.lines()
@@ -310,6 +310,14 @@ object RuleAnalyzer {
         val t = if (joined) "$two $one" else one
         return fixSequelMark(calmCaps(t), text).take(60)
     }
+
+    /**
+     * Оригинальное название под рейтингом пишется латиницей («Salem»). Если там кириллица («Зает»),
+     * его прочитало неверно — лучше не показывать, оставить год и жанры.
+     */
+    fun origOk(o: String): Boolean = o.none { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' } && !homoglyphMix(o)
+
+    fun isGenreLine(l: String): Boolean = genreLineRe.containsMatchIn(tidy(l).lowercase())
 
     fun dropBadge(t: String): String = t.replace(badgeRe, "").let { if (it.count(Char::isLetter) >= 3) it else t }
 

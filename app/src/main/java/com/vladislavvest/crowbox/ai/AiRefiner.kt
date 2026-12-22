@@ -29,7 +29,9 @@ class AiRefiner(private val app: CrowApp) {
             !RuleAnalyzer.titleLike(title) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
         }
         // у фильма описание со скрина: «Chaos Walking · 2021, фантастика», а не «Кино бесплатно»
-        val movie = a.category == Category.MOVIES.name && " · " in a.summary && " · " !in summary
+        val movie = a.category == Category.MOVIES.name && a.summary != summary &&
+            (" · " in a.summary || RuleAnalyzer.isGenreLine(a.summary)) &&
+            (" · " !in summary || !RuleAnalyzer.origOk(summary.substringBefore(" · ")))
         val s = a.summary.trim().takeIf { (summaryBroken(summary, title) || movie) && it.isNotBlank() && !summaryBroken(it, t ?: title) }
         return t to s
     }
@@ -38,7 +40,7 @@ class AiRefiner(private val app: CrowApp) {
     internal fun moviePage(a: Analysis, text: String): Pair<String, String>? {
         if (a.category != Category.MOVIES.name) return null
         val t = RuleAnalyzer.moviePageTitle(text) ?: return null
-        if (a.title != t || " · " !in a.summary) return null
+        if (a.title != t || !(" · " in a.summary || RuleAnalyzer.isGenreLine(a.summary))) return null
         return t to a.summary
     }
 
@@ -73,6 +75,8 @@ class AiRefiner(private val app: CrowApp) {
         val skippedCat: String? = null,
         /** Сколько скринов не удалось перечитать (тогда берётся старый текст). */
         val unread: Int = 0,
+        /** Из них: скрина уже нет на телефоне (удалён). */
+        val gone: Int = 0,
     )
 
     private val _state = MutableStateFlow(State())
@@ -340,7 +344,7 @@ class AiRefiner(private val app: CrowApp) {
                     val newSummary = when {
                         page != null -> page.second
                         head != null && head.category == Category.MOVIES.name && " · " in head.summary -> head.summary
-                        fixSummary != null && " · " in fixSummary -> fixSummary
+                        fixSummary != null && (" · " in fixSummary || RuleAnalyzer.isGenreLine(fixSummary)) -> fixSummary
                         resAi.source == "ai" && RewriteCheck.summaryOk(resAi.summary) && !summaryBroken(resAi.summary, resAi.title) -> resAi.summary
                         head != null && head.summary.isNotBlank() && !summaryBroken(head.summary, head.title) -> head.summary
                         fixSummary != null -> fixSummary
@@ -375,6 +379,7 @@ class AiRefiner(private val app: CrowApp) {
                     skippedOwn = skippedOwn,
                     skippedCat = if (skippedOwn > 0) category else null,
                     unread = unread,
+                    gone = gone,
                 )
                 if (changed > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -408,11 +413,12 @@ class AiRefiner(private val app: CrowApp) {
      */
     /** Скрины, которые в этот раз не удалось перечитать, и почему (для отчёта и «Что увидел ворон»). */
     private var unread = 0
+    private var gone = 0
     var lastReadError: String? = null
         private set
 
     private suspend fun prescan(cards: List<Card>): Map<Long, Pair<String, List<String>>> {
-        unread = 0
+        unread = 0; gone = 0
         val out = HashMap<Long, Pair<String, List<String>>>()
         cards.forEachIndexed { i, c ->
             coroutineContext.ensureActive()
@@ -431,7 +437,10 @@ class AiRefiner(private val app: CrowApp) {
                     val bmp = com.vladislavvest.crowbox.scan.ScreenshotSource.loadBitmap(app, android.net.Uri.parse(card.imageUri))
                     try { ocr.read(bmp) to ocr.headlines } finally { bmp.recycle() }
                 } finally { runCatching { ocr.close() } }
-            }.onFailure { lastReadError = it.toString().take(200) }.getOrNull()
+            }.onFailure {
+                lastReadError = it.toString().take(200)
+                if (it is java.io.FileNotFoundException || it is SecurityException || it is IllegalArgumentException) gone++
+            }.getOrNull()
         } ?: run { unread++; return card.ocrText to emptyList() }
         val text = if (r.first.count(Char::isLetter) >= card.ocrText.count(Char::isLetter) * 0.8) r.first else card.ocrText
         if (text != card.ocrText) app.db.cards().byIdOnce(card.id)?.let { app.db.cards().update(it.copy(ocrText = text)) }
