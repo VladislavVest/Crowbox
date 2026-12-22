@@ -74,7 +74,7 @@ private fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composabl
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
         },
-        text = { Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) { body() } },
+        text = { ScrollColumn(outer = Modifier.heightIn(max = 520.dp), fill = false) { body() } },
         confirmButton = confirm,
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText, color = Pal.Soft) } },
     )
@@ -170,7 +170,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
     val month = 30L * 86_400_000
     val now = System.currentTimeMillis()
     val groups = remember(cards) {
-        val free = cards.filter { !app.isLocked(it.category) && it.source != "manual" }
+        val free = cards.filter { !app.isLocked(it.category) && !it.folderByHand }
         listOf(
             Triple(tr("🔁 Повторы", "🔁 Duplicates"), Dedup.duplicates(cards.filter { !app.isLocked(it.category) }), true),
             Triple(tr("😂 Приколы старше месяца", "😂 Funny ones older than a month"), free.filter { it.category == Category.FUN.name && it.takenAt < now - month }, true),

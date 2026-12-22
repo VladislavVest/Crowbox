@@ -67,8 +67,8 @@ fun WelcomeScreen(onDone: () -> Unit) {
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             HorizontalPager(pager, Modifier.weight(1f)) { i ->
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                ScrollColumn(
+                    Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

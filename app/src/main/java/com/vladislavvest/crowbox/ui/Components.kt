@@ -12,6 +12,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -38,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -277,11 +283,43 @@ fun MoonBadge(size: androidx.compose.ui.unit.Dp = 34.dp, modifier: Modifier = Mo
     if (stamp > 0L) return // на своих обоях луну не рисуем
     val phase = remember(timeMs) { MoonPhase.of(timeMs ?: System.currentTimeMillis()) }
     val ctx = LocalContext.current
-    Canvas(modifier.size(size).clickable {
+    // нажатие: мягкая вспышка и маленькая молния у луны, через миг тихий гром
+    val flash = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var bolt by remember { mutableStateOf(0) }
+    Canvas(modifier.size(size).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
         android.widget.Toast.makeText(ctx, MoonPhase.name(phase) + " · " + (phase.illum * 100).toInt() + "%", android.widget.Toast.LENGTH_SHORT).show()
+        if (flash.isRunning) return@clickable
+        bolt = (bolt + 1 + (Math.random() * 3).toInt()) % 4
+        scope.launch {
+            flash.snapTo(0f)
+            flash.animateTo(1f, androidx.compose.animation.core.tween(90))
+            flash.animateTo(0f, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        scope.launch { kotlinx.coroutines.delay(450); Sfx.thunder() }
     }) {
         val r = this.size.minDimension * 0.30f
         val c = center
+        val f = flash.value
+        if (f > 0.01f) {
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFFE6ECFF).copy(alpha = 0.45f * f), Color.Transparent), center = c, radius = r * 3.2f),
+                radius = r * 3.2f, center = c,
+            )
+            // маленькая ломаная молния ниже луны, каждый раз чуть другая
+            val side = if (bolt % 2 == 0) -1f else 1f
+            val k = 1f + (bolt / 2) * 0.25f
+            val pts = listOf(0f to 0f, 0.35f to 0.9f, -0.15f to 1.25f, 0.3f to 2.2f, 0.05f to 2.45f, 0.45f to 3.3f)
+            val path = androidx.compose.ui.graphics.Path().apply {
+                pts.forEachIndexed { i, (x, y) ->
+                    val px = c.x + side * (r * 0.9f + x * r * k)
+                    val py = c.y + r * 0.6f + y * r * 0.8f
+                    if (i == 0) moveTo(px, py) else lineTo(px, py)
+                }
+            }
+            drawPath(path, Color(0xFFBFD3FF).copy(alpha = 0.35f * f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.35f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            drawPath(path, Color(0xFFF4F7FF).copy(alpha = 0.9f * f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.1f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
         val light = (0.35f + 0.65f * phase.illum.toFloat())
         drawCircle(
             Brush.radialGradient(listOf(Color(0xFFFFE9B0).copy(alpha = 0.35f * light), Color.Transparent), center = c, radius = r * 1.65f),
@@ -316,5 +354,59 @@ private fun moonLitPath(c: Offset, r: Float, illum: Float, waxing: Boolean): and
     }
     return androidx.compose.ui.graphics.Path().apply {
         op(halfDisc, ellipse, if (illum < 0.5f) androidx.compose.ui.graphics.PathOperation.Difference else androidx.compose.ui.graphics.PathOperation.Union)
+    }
+}
+
+/**
+ * Колонка с прокруткой и подсказкой «дальше есть ещё»: внизу затемнение и золотая стрелка ↓.
+ * Нажатие на стрелку листает дальше, в самом конце она исчезает.
+ */
+@Composable
+fun ScrollColumn(
+    modifier: Modifier = Modifier,
+    outer: Modifier = Modifier.fillMaxSize(),
+    fill: Boolean = true,
+    verticalArrangement: androidx.compose.foundation.layout.Arrangement.Vertical = androidx.compose.foundation.layout.Arrangement.Top,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    state: androidx.compose.foundation.ScrollState = androidx.compose.foundation.rememberScrollState(),
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Box(outer) {
+        androidx.compose.foundation.layout.Column(
+            (if (fill) Modifier.fillMaxSize() else Modifier).verticalScroll(state).then(modifier),
+            verticalArrangement = verticalArrangement,
+            horizontalAlignment = horizontalAlignment,
+            content = content,
+        )
+        ScrollHint(state, Modifier.align(Alignment.BottomCenter).then(if (fill) Modifier.navigationBarsPadding() else Modifier))
+    }
+}
+
+@Composable
+fun ScrollHint(state: androidx.compose.foundation.ScrollState, modifier: Modifier = Modifier) {
+    val more = state.maxValue > 0 && state.value < state.maxValue - 8
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.animation.AnimatedVisibility(more, modifier, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        Box(
+            Modifier.fillMaxWidth().height(64.dp).background(
+                Brush.verticalGradient(listOf(Color.Transparent, Pal.Night.copy(alpha = 0.85f)))
+            ),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(
+                Modifier.padding(bottom = 6.dp).size(38.dp).clip(CircleShape)
+                    .background(Pal.Deep.copy(alpha = 0.9f))
+                    .border(1.dp, Pal.Gold.copy(alpha = 0.8f), CircleShape)
+                    .clickable {
+                        scope.launch {
+                            val step = (state.viewportSize * 0.8f).coerceAtLeast(200f)
+                            state.animateScrollTo((state.value + step.toInt()).coerceAtMost(state.maxValue))
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("↓", color = Pal.Gold, style = MaterialTheme.typography.titleMedium)
+            }
+        }
     }
 }

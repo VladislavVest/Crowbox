@@ -94,7 +94,13 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                         CrowApp.instance.prefs.rememberCorrection(updated.title + ". " + updated.summary, updated.category)
                         CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
                     }
-                    scope.launch { dao.update(updated.copy(source = "manual")) }
+                    val textChanged = updated.title.trim() != c.title.trim() || updated.summary.trim() != c.summary.trim()
+                    val src = when {
+                        textChanged -> "manual"
+                        updated.category != c.category -> c.movedByHand()
+                        else -> c.source
+                    }
+                    scope.launch { dao.update(updated.copy(source = src)) }
                     editing = false
                 })
             } else {
@@ -191,7 +197,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                 CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
                 CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
                 android.widget.Toast.makeText(ctx, tr("Спасибо! Ворон запомнил, куда класть такие скрины", "Thanks! The crow learned where to put screenshots like this"), android.widget.Toast.LENGTH_SHORT).show()
-                scope.launch { dao.update(c.copy(category = key, source = "manual")) }
+                scope.launch { dao.update(c.copy(category = key, source = c.movedByHand())) }
             }
         }
     }
@@ -216,8 +222,9 @@ private fun ViewCard(
 ) {
     val ctx = LocalContext.current
     val date = remember(c.takenAt) { SimpleDateFormat(tr("d MMMM yyyy, HH:mm", "MMM d, yyyy, HH:mm"), com.vladislavvest.crowbox.L.locale).format(Date(c.takenAt)) }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()
+    ScrollColumn(
+        Modifier.padding(horizontal = 16.dp).navigationBarsPadding(),
+        outer = Modifier.fillMaxSize(),
     ) {
         if (c.imageUri.isNotBlank()) {
             AsyncImage(
@@ -237,7 +244,7 @@ private fun ViewCard(
             val deadline = remember(c.id, c.ocrText) { com.vladislavvest.crowbox.ai.Deadline.find(c.ocrText, ref = c.takenAt) }
             if (deadline != null && !c.done) Chip(com.vladislavvest.crowbox.ai.Deadline.label(deadline), Pal.Red)
             Chip(
-                when (c.source) { "ai" -> tr("🧠 разобрал ИИ", "🧠 sorted by AI"); "manual" -> tr("✏️ поправлено тобой", "✏️ edited by you"); else -> tr("⚙️ разобрано без ИИ", "⚙️ sorted without AI") },
+                when (c.source) { "ai" -> tr("🧠 разобрал ИИ", "🧠 sorted by AI"); "manual" -> tr("✏️ поправлено тобой", "✏️ edited by you"); "folder" -> tr("📁 папку выбрал ты", "📁 folder picked by you"); else -> tr("⚙️ разобрано без ИИ", "⚙️ sorted without AI") },
                 Pal.Muted,
             )
         }
@@ -347,8 +354,9 @@ private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
     var link by remember { mutableStateOf(c.link) }
     var category by remember { mutableStateOf(c.category) }
     val cats by CrowApp.instance.categories.collectAsState()
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding().navigationBarsPadding()
+    ScrollColumn(
+        Modifier.padding(horizontal = 16.dp).navigationBarsPadding(),
+        outer = Modifier.fillMaxSize().imePadding(),
     ) {
         Text(tr("Категория", "Folder"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
         Spacer(Modifier.height(6.dp))

@@ -75,7 +75,7 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
                     dao.saveCategory(cat)
                     // Подходящие карточки из «Другого» сразу переезжают в новую категорию
                     val cats = dao.categoriesOnce()
-                    dao.allOnce().filter { it.category == com.vladislavvest.crowbox.data.Category.OTHER.name && it.source != "manual" }
+                    dao.allOnce().filter { it.category == com.vladislavvest.crowbox.data.Category.OTHER.name && !it.folderByHand }
                         .forEach { c ->
                             if (com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(c.ocrText, cats).category == cat.key) {
                                 dao.update(c.copy(category = cat.key, fresh = 2))

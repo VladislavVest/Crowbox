@@ -14,6 +14,8 @@ object Sfx {
     private var ding = 0
     private var click = 0
     private var ready = false
+    private val thunder = IntArray(3)
+    private var lastThunder = -1
 
     fun init(ctx: Context) {
         val p = SoundPool.Builder()
@@ -29,6 +31,9 @@ object Sfx {
         caw = p.load(ctx, R.raw.caw, 1)
         ding = p.load(ctx, R.raw.ding, 1)
         click = p.load(ctx, R.raw.click, 1)
+        thunder[0] = p.load(ctx, R.raw.thunder1, 1)
+        thunder[1] = p.load(ctx, R.raw.thunder2, 1)
+        thunder[2] = p.load(ctx, R.raw.thunder3, 1)
         pool = p
     }
 
@@ -61,6 +66,17 @@ object Sfx {
         if (!ready || !prefs.sound) return
         val v = (prefs.soundVolume * 3f).coerceIn(0.08f, 0.6f)
         pool?.play(caw, v, v, 1, 0, 0.82f + (Math.random() * 0.36).toFloat())
+    }
+
+    /** Тихий далёкий гром (нажали на луну): три записи по очереди в случайном порядке, без повтора подряд. */
+    fun thunder() {
+        val prefs = CrowApp.instance.prefs
+        if (!ready || !prefs.sound) return
+        val v = (prefs.soundVolume * 2.5f).coerceIn(0.05f, 0.45f)
+        var i = (Math.random() * 3).toInt().coerceIn(0, 2)
+        if (i == lastThunder) i = (i + 1 + (Math.random() * 2).toInt()) % 3
+        lastThunder = i
+        pool?.play(thunder[i], v, v, 1, 0, 0.94f + (Math.random() * 0.1).toFloat())
     }
 
     /** «Карр» — ворон закончил разбор. */

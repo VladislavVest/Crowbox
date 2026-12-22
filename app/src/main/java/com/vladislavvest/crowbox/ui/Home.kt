@@ -149,7 +149,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
         ) {
             item(span = { GridItemSpan(2) }) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().zIndex(5f), verticalAlignment = Alignment.CenterVertically) {
-                    FlyingCrow(56.dp) { crowMenu = true }
+                    FlyingCrow(64.dp) { crowMenu = true }
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f).clickable { crowMenu = true }) {
                         // с луной в шапке места меньше: название уменьшается, а не переносится
@@ -242,7 +242,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             GhostButton(tr("Остановить", "Stop"), color = Pal.Muted) { app.refiner.stop() }
                         } else {
                             if (ai.checked > 0 && ai.forCard == null) {
-                                CrowReport(ai)
+                                CrowReport(ai, openCard)
                                 Spacer(Modifier.height(8.dp))
                             } else {
                                 ai.lastResult?.let {
@@ -449,7 +449,7 @@ private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, locked: Bo
 
 /** Облачко ворона после проверки ИИ: «Проверил 12, переложил 3, переименовал 2». Нажал — видно, что изменилось, и можно вернуть. */
 @Composable
-private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State) {
+private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCard: (Long) -> Unit = {}) {
     val app = CrowApp.instance
     val firstMoved = remember(ai.checked, ai.lastResult) { ai.moved.size }
     val firstRenamed = remember(ai.checked, ai.lastResult) { ai.renamed.size }
@@ -504,7 +504,10 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State) {
             }
             ai.renamed.forEach { (id, old, new) ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
-                    Text("«${old.take(30)}» → «${new.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Text(
+                        if (old == new) tr("«${new.take(40)}»: переписал суть", "«${new.take(40)}»: rewrote the summary") else "«${old.take(30)}» → «${new.take(40)}»",
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { openCard(id) },
+                    )
                     Spacer(Modifier.width(6.dp))
                     Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
                 }

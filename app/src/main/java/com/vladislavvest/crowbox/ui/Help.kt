@@ -77,8 +77,8 @@ fun HelpScreen(onDone: () -> Unit) {
             TopBar(tr("Как это работает", "How it works"), onBack = { CrowApp.instance.prefs.helpShown = true; onDone() })
             HorizontalPager(pager, Modifier.weight(1f)) { i ->
                 val p = pages[i]
-                Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                ScrollColumn(
+                    Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

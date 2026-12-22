@@ -123,7 +123,7 @@ class CorpusTest {
     @Test fun headlineWinsOverUi() {
         val a = RuleAnalyzer.analyze("= ЕИНОПОИСК войти\n19K The Jester 2\nДжестер 2\n2025, ужасы\n18+\nСмотреть фильм", cats, headlines = listOf("ДЖЕСТЕР 2"))
         assertTrue(a.category, a.category == "MOVIES")
-        assertTrue(a.title, a.title == "ДЖЕСТЕР 2")
+        assertTrue(a.title, a.title == "Джестер 2")
     }
 
     @Test fun notMusic() {
@@ -146,5 +146,47 @@ class CorpusTest {
         println("Верно: ${samples.size - wrong.size} из ${samples.size}")
         wrong.forEach(::println)
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    @Test fun kinopoiskPosters22dec() {
+        // «Поступь хаоса»: заголовок в две строки капсом, ниже рейтинг и оригинальное название
+        val chaosText = "ПОСТУПЬ\nХАОСА\n6.5 225K Chaos Walking\n2021, фантастика, фэнтези, боевик\nСША, 1 ч 49 мин, 16+\nОценить Буду смотреть"
+        val heads = com.vladislavvest.crowbox.scan.Ocr.pickHeadlines(chaosText.lines(), listOf(77, 80, 26, 28, 26, 24))
+        val chaos = RuleAnalyzer.analyze(chaosText, cats, heads)
+        assertTrue(chaos.title, chaos.title == "Поступь хаоса")
+        assertTrue(chaos.summary, chaos.summary == "2021, фантастика, фэнтези, боевик")
+        assertTrue(chaos.category, chaos.category == "MOVIES")
+        // «Любовь и монстры»: крупное название, рейтинг в суть не попадает
+        val loveText = "Любовь и монстры\n6.7 75K Love and Monsters\n2020, комедия, фантастика, боевик\nКанада, 1 ч 49 мин, 12+\nОценить Буду смотреть Добавить Еще\nСемь лет назад человечество взорвало подлетавший к Земле астероид"
+        val love = RuleAnalyzer.analyze(loveText, cats, listOf("Любовь и монстры"))
+        assertTrue(love.title, love.title == "Любовь и монстры")
+        assertTrue(love.summary, !love.summary.contains("75K") && !love.summary.startsWith("6.7"))
+        // «Апостол»: второй проход по светлым буквам дал крупное слово — оно и есть название
+        val apText = "Апостол\nКукольный хоррор о беглом преступнике,\nкоторый попадает в глухую деревню, где тайны\nживут дольше людей."
+        val ap = RuleAnalyzer.analyze(apText, cats, listOf("Апостол"))
+        assertTrue(ap.title, ap.title == "Апостол")
+        assertTrue(ap.summary, ap.summary.startsWith("Кукольный хоррор"))
+    }
+
+    @Test fun brightPassWords() {
+        val ok = com.vladislavvest.crowbox.scan.Ocr::brightWordOk
+        assertTrue(ok("Апостол", 74f, 127, 23))
+        assertTrue(!ok("Кукольный", 95f, 30, 23)) // обычный текст, не крупный
+        assertTrue(!ok("ЕСИ", 90f, 120, 23)) // коротко
+        assertTrue(!ok("Апостол", 40f, 127, 23)) // неуверенно
+    }
+
+    @Test fun handEditedTitles() {
+        val ocr = "ПОСТУПЬ\nХАОСА\n6.5 225K Chaos Walking"
+        // старая карточка «manual»: папку меняли руками, а название взято со скрина — его можно улучшить
+        assertTrue(!com.vladislavvest.crowbox.data.Card(title = "ХАОСА", ocrText = ocr, source = "manual").titleByHand(emptyList()))
+        // своё название, которого нет на скрине, не трогаем никогда
+        assertTrue(com.vladislavvest.crowbox.data.Card(title = "Посмотреть с Лёшей", ocrText = ocr, source = "manual").titleByHand(emptyList()))
+        assertTrue(com.vladislavvest.crowbox.data.Card(title = "ХАОСА", ocrText = ocr, source = "manual").titleByHand(listOf("Хаоса")))
+        // выбрал только папку: название остаётся за вороном, папка за человеком
+        val f = com.vladislavvest.crowbox.data.Card(title = "ХАОСА", ocrText = ocr, source = "folder")
+        assertTrue(f.folderByHand && !f.titleByHand(emptyList()))
+        assertTrue(com.vladislavvest.crowbox.data.Card(source = "rules").movedByHand() == "folder")
+        assertTrue(com.vladislavvest.crowbox.data.Card(source = "manual").movedByHand() == "manual")
     }
 }

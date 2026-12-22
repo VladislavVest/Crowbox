@@ -154,7 +154,7 @@ object RuleAnalyzer {
             chatPoint != null -> chatPoint
             caption != null -> caption
             trackTitle != null && trackTitle.isNotBlank() -> trackTitle
-            else -> headlines.map(::tidy).firstOrNull(::good)
+            else -> headlines.map(::tidy).firstOrNull(::good)?.let(::calmCaps)
                 ?: quotedRe.find(text)?.groupValues?.get(1)?.let(::tidy)?.takeIf(::good)
                 ?: text.lines().filterNot(::isBackHeader).map(::tidy).firstOrNull { l ->
                     val words = l.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
@@ -166,8 +166,10 @@ object RuleAnalyzer {
 
         // Коротко: первая содержательная строка (не заголовок, не кнопка, не баннер)
         val summary = text.lines()
-            .map(::tidy)
-            .filter { it.count(Char::isLetter) >= 8 && it != title && !title.startsWith(it) && good(it) }
+            .map { tidy(it.replace(ratingRe, "")) }
+            .filter { it.count(Char::isLetter) >= 8 && !it.equals(title, true) && !title.startsWith(it, true) && good(it) }
+            // на русском постере строка-оригинальное название («Chaos Walking») — не суть, жанр и год полезнее
+            .filterNot { l -> cyrillic && l.none { it in 'а'..'я' || it in 'А'..'Я' } && l.split(' ').size <= 4 && headlines.isNotEmpty() }
             .firstOrNull()?.let { if (it.length > 90) it.take(90).substringBeforeLast(' ') + "…" else it }
             ?: ""
 
@@ -245,6 +247,17 @@ object RuleAnalyzer {
     }
 
     /** Убираем обрывки по краям: «© Заблокировано», «= ЕИНОПОИСК», «+ Reels»». */
+    /** Рейтинг и число оценок в начале строки («6.5 225K Chaos Walking»). */
+    private val ratingRe = Regex("^\\s*\\d[.,]\\d\\s+\\d+([.,]\\d+)?\\s*[KКMМkк]?\\s+")
+
+    /** «ПОСТУПЬ ХАОСА» → «Поступь хаоса»: крупный заголовок капсом пишем обычно. */
+    fun calmCaps(t: String): String {
+        val letters = t.filter(Char::isLetter)
+        if (letters.length < 4 || letters.count(Char::isUpperCase) * 10 < letters.length * 9) return t
+        val low = t.lowercase()
+        return low.replaceFirstChar { it.uppercaseChar() }
+    }
+
     fun tidy(line: String): String = line.trim().replace(Regex("\\s+\\d{1,2}:\\d{2}$"), "")
         .trimStart { !it.isLetterOrDigit() && it != '«' && it != '"' }
         .trimEnd { !it.isLetterOrDigit() && it != '»' && it != '"' && it != ')' && it != '!' && it != '?' && it != '.' }

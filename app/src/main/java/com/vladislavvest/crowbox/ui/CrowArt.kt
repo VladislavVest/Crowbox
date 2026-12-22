@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -77,6 +78,46 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
     val vx = sin(a)
     val vy = path.dir * path.k * cos(path.k * a)
     val flying = a > 0f
+    // Ворон иногда оживает: наклонит голову, переступит, встряхнётся, оглянется.
+    // Рисуется только слой (без перерисовки экрана), а между движениями ничего не работает.
+    val tilt = remember { Animatable(0f) }
+    val hop = remember { Animatable(0f) }
+    val puff = remember { Animatable(0f) }
+    val look = remember { Animatable(1f) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        val scale = runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f)
+        if (scale == 0f) return@LaunchedEffect
+        var last = -1
+        while (true) {
+            kotlinx.coroutines.delay(6000L + Random.nextLong(9000L))
+            if (angle.isRunning) continue
+            var move = Random.nextInt(4)
+            if (move == last) move = (move + 1) % 4
+            last = move
+            when (move) {
+                0 -> { // наклонил голову, подумал, вернул
+                    val d = if (Random.nextBoolean()) 9f else -9f
+                    tilt.animateTo(d, tween(260, easing = FastOutSlowInEasing))
+                    kotlinx.coroutines.delay(700)
+                    tilt.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+                }
+                1 -> repeat(2) { // переступил с лапы на лапу
+                    hop.animateTo(-3f, tween(110)); hop.animateTo(0f, tween(130))
+                }
+                2 -> { // встряхнулся
+                    puff.animateTo(1f, tween(140))
+                    tilt.animateTo(4f, tween(60)); tilt.animateTo(-4f, tween(90)); tilt.animateTo(2f, tween(80)); tilt.animateTo(0f, tween(80))
+                    puff.animateTo(0f, tween(220))
+                }
+                else -> { // оглянулся в другую сторону
+                    look.animateTo(-1f, tween(180))
+                    kotlinx.coroutines.delay(900)
+                    look.animateTo(1f, tween(180))
+                }
+            }
+        }
+    }
     CrowPicture(
         Modifier
             .zIndex(10f)
@@ -84,8 +125,11 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
             .graphicsLayer {
                 translationX = dx
                 translationY = dy
-                scaleX = if (flying && vx < 0f) -1f else 1f
-                rotationZ = if (flying) (vy * 10f * if (vx < 0f) -1f else 1f).coerceIn(-18f, 18f) else 0f
+                scaleX = if (flying && vx < 0f) -1f else if (flying) 1f else look.value
+                scaleY = 1f + puff.value * 0.06f
+                if (!flying) { translationY = dy + hop.value * density.density }
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f)
+                rotationZ = if (flying) (vy * 10f * if (vx < 0f) -1f else 1f).coerceIn(-18f, 18f) else tilt.value
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Sfx.cawTap()

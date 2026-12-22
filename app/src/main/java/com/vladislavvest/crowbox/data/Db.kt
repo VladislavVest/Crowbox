@@ -32,12 +32,31 @@ data class Card(
     val link: String = "",
     val done: Boolean = false,
     val ocrText: String = "",
-    /** ai — разобрал ИИ, rules — разобрано по правилам, manual — правил человек */
+    /** ai — разобрал ИИ, rules — по правилам, folder — папку выбрал человек, manual — человек правил надписи */
     val source: String = "rules",
     val createdAt: Long = System.currentTimeMillis(),
     /** 2 — новая, категорию ещё не открывали; 1 — категорию открыли, карточку ещё нет; 0 — просмотрена. */
     @ColumnInfo(defaultValue = "0") val fresh: Int = 0,
-)
+) {
+    /** Папку выбрал человек: ворон её не меняет. */
+    val folderByHand: Boolean get() = source == "manual" || source == "folder"
+
+    /** Источник после того, как человек сам сменил папку (надписи при этом остаются за вороном). */
+    fun movedByHand(): String = if (source == "manual") "manual" else "folder"
+
+    /**
+     * Название писал человек: ворон его не трогает никогда.
+     * У старых карточок «manual» значило и смену папки, поэтому название, взятое прямо со скрина,
+     * считаем не своим, если человек не ставил его образцом.
+     */
+    fun titleByHand(ownTitles: Collection<String>): Boolean {
+        if (source != "manual") return false
+        val t = title.trim()
+        if (ownTitles.any { it.trim().equals(t, true) }) return true
+        val norm = { x: String -> x.lowercase().replace('ё', 'е').replace(Regex("\\s+"), " ").trim() }
+        return t.isBlank() || !norm(ocrText).contains(norm(t))
+    }
+}
 
 /** Поисковый индекс по карточкам: ищет мгновенно даже по тысячам скринов. Обновляется сам. */
 @androidx.room.Fts4(contentEntity = Card::class, tokenizer = androidx.room.FtsOptions.TOKENIZER_UNICODE61)

@@ -126,7 +126,9 @@ class AiRefiner(private val app: CrowApp) {
         if (job?.isActive == true) return
         launchJob("recheck:" + (category ?: "*")) { done ->
             val dao = app.db.cards()
-            val cards = dao.allOnce().filter { it.id !in done && it.source != "manual" && it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category) }
+            val own = app.prefs.titleExamples.map { it.second }
+            // карточку, где человек и папку выбрал, и название написал сам, не трогаем
+            val cards = dao.allOnce().filter { it.id !in done && !(it.folderByHand && it.titleByHand(own)) && it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category) }
             if (cards.isEmpty()) {
                 _state.value = State(lastResult = tr("Перепроверять нечего: здесь только карточки, которые ты поправил сам", "Nothing to recheck: there are only cards you edited yourself"))
                 return@launchJob
@@ -139,7 +141,7 @@ class AiRefiner(private val app: CrowApp) {
                 val moved = ArrayList<Triple<Long, String, String>>()
                 cards.forEach { c ->
                     val r = RuleAnalyzer.analyze(c.ocrText, cats)
-                    if (r.category != c.category && r.category != Category.OTHER.name) {
+                    if (!c.folderByHand && r.category != c.category && r.category != Category.OTHER.name) {
                         dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
                         moved += Triple(c.id, c.category, r.category)
                     }
@@ -196,15 +198,16 @@ class AiRefiner(private val app: CrowApp) {
         val dao = app.db.cards()
         val c = dao.byIdOnce(id) ?: return
         if (c.title != new) return
-        dao.update(c.copy(title = old, source = "manual"))
-        if (c.ocrText.isNotBlank()) app.prefs.rememberTitle(c.ocrText, old)
+        val prev = previous.remove(id)
+        dao.update(c.copy(title = old, summary = prev?.second ?: c.summary, source = if (old != new) "manual" else c.source))
+        if (old != new && c.ocrText.isNotBlank()) app.prefs.rememberTitle(c.ocrText, old)
     }
 
     private suspend fun moveBack(id: Long, from: String, to: String) {
         val dao = app.db.cards()
         val c = dao.byIdOnce(id) ?: return
         if (c.category != to) return
-        dao.update(c.copy(category = from, source = "manual"))
+        dao.update(c.copy(category = from, source = c.movedByHand()))
         // как «Сменить» руками: похожие скрины ИИ дальше будет класть так же
         app.prefs.rememberCorrection(c.title + ". " + c.summary, from)
     }
@@ -228,7 +231,7 @@ class AiRefiner(private val app: CrowApp) {
         launchJob(if (onlyId != null) "rewrite:id:$onlyId" else "rewrite:cat:$category") { done ->
             val dao = app.db.cards()
             val queue = if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId))
-            else dao.allOnce().filter { it.category == category && it.source != "manual" && it.id !in done }
+            else app.prefs.titleExamples.map { it.second }.let { own -> dao.allOnce().filter { it.category == category && !it.titleByHand(own) && it.id !in done } }
             val cards = queue.filter { it.ocrText.isNotBlank() && !app.isLocked(it.category) }
             if (cards.isEmpty()) {
                 _state.value = State(lastResult = tr("Тут нечего переписывать: нет текста со скрина", "Nothing to rewrite: no text from the screenshot"))
@@ -238,6 +241,7 @@ class AiRefiner(private val app: CrowApp) {
             var llm: LlmAnalyzer? = null
             var changed = 0
             var rejected = 0
+            val renamedNow = ArrayList<Triple<Long, String, String>>()
             var failure: String? = null
             try {
                 app.prefs.aiLoading = true
@@ -253,7 +257,7 @@ class AiRefiner(private val app: CrowApp) {
                     val cats = app.categories.value
                     val heads = headlinesOf(fresh)
                     val rules = RuleAnalyzer.analyze(fresh.ocrText, cats, heads).copy(title = fresh.title, summary = fresh.summary, category = fresh.category)
-                    val res = try {
+                    val resAi = try {
                         llm.similar = similarOf(fresh)
                         llm.analyze(fresh.ocrText, rules, cats, heads)
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -263,11 +267,14 @@ class AiRefiner(private val app: CrowApp) {
                         return@forEachIndexed
                     }
                     app.prefs.aiLoading = false
-                    if (res.source != "ai") {
+                    if (resAi.source != "ai") {
                         failure = tr("ИИ ответил непонятно", "AI gave an unclear answer") + llm.lastAnswer.trim().take(60).let { if (it.isNotEmpty()) ": «$it»" else "" }
                         return@forEachIndexed
                     }
-                    val titleOk = RewriteCheck.titleOk(res.title, fresh.title, fresh.ocrText)
+                    // заголовок со скрина (крупный шрифт) надёжнее выдумки ИИ, если старое название слабое
+                    val headTitle = RuleAnalyzer.analyze(fresh.ocrText, cats, heads).title.takeIf { titleWeak(fresh.title) && !titleWeak(it) && it != fresh.title }
+                    val res = if (headTitle != null && !RewriteCheck.titleOk(resAi.title, fresh.title, fresh.ocrText)) resAi.copy(title = headTitle) else resAi
+                    val titleOk = res.title == headTitle || RewriteCheck.titleOk(res.title, fresh.title, fresh.ocrText)
                     val summaryOk = res.summary != fresh.summary && RewriteCheck.summaryOk(res.summary)
                     if (!titleOk && !summaryOk) { rejected++; return@forEachIndexed }
                     previous.putIfAbsent(fresh.id, fresh.title to fresh.summary)
@@ -279,15 +286,19 @@ class AiRefiner(private val app: CrowApp) {
                         )
                     )
                     changed++
+                    renamedNow += Triple(fresh.id, fresh.title, if (titleOk) res.title.take(90) else fresh.title)
                 }
                 _state.value = State(
                     lastResult = when {
-                        changed > 0 -> tr("ИИ переписал надписи: $changed. Если стало хуже, в карточке есть «Вернуть как было»", "AI rewrote texts: $changed. If it got worse, the card has «Restore previous texts»")
+                        changed > 0 && onlyId != null -> tr("ИИ переписал надписи. Если стало хуже, ниже есть «Вернуть как было»", "AI rewrote the texts. If it got worse, there's «Restore previous texts» below")
+                        changed > 0 -> tr("ИИ переписал надписи: $changed", "AI rewrote texts: $changed")
                         failure != null -> failure
                         rejected > 0 -> tr("ИИ не придумал лучше, оставил как было", "AI didn't come up with anything better, kept it as is")
                         else -> tr("ИИ не нашёл, что улучшить в надписях", "AI found nothing to improve in the texts")
                     },
                     forCard = onlyId,
+                    checked = if (onlyId == null) cards.size else 0,
+                    renamed = if (onlyId == null) renamedNow else emptyList(),
                 )
                 if (changed > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -311,7 +322,7 @@ class AiRefiner(private val app: CrowApp) {
         val dao = app.db.cards()
         val ids = dao.ftsIds(words.joinToString(" OR ") { "$it*" }, 40).filter { it != card.id }
         if (ids.isEmpty()) return emptyList()
-        val cands = dao.byIds(ids).filter { (it.source == "manual" || it.source == "ai") && !app.isLocked(it.category) }
+        val cands = dao.byIds(ids).filter { (it.folderByHand || it.source == "ai") && !app.isLocked(it.category) }
         SimilarCards.pick(words, cands).map { it.title to it.category }
     }.getOrDefault(emptyList())
 
@@ -438,10 +449,17 @@ class AiRefiner(private val app: CrowApp) {
                 // Человек мог успеть поправить или удалить карточку — перечитываем
                 val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
                 app.prefs.markAiDone(fresh.id)
-                if (fresh.source == "manual" || (!force && fresh.source != "rules")) return@forEachIndexed
+                val lockFolder = fresh.folderByHand
+                val lockTitle = fresh.titleByHand(app.prefs.titleExamples.map { it.second })
+                if ((lockFolder && lockTitle) || (!force && fresh.source != "rules")) return@forEachIndexed
                 val cats = app.categories.value
+                // слабое название (одно слово, капс): сначала пробуем крупный заголовок скрина
+                val fromHeads = if (!lockTitle && titleWeak(fresh.title)) {
+                    RuleAnalyzer.analyze(fresh.ocrText, cats, headlinesOf(fresh)).takeIf { !titleWeak(it.title) && it.title != fresh.title }
+                } else null
+                val base = if (fromHeads != null) fresh.copy(title = fromHeads.title, summary = fromHeads.summary.ifBlank { fresh.summary }) else fresh
                 // название и описание из карточки: они учитывали крупный шрифт скрина
-                val rules0 = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = fresh.title, summary = fresh.summary)
+                val rules0 = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = base.title, summary = base.summary)
                 // средняя и умная модель смотрят все карточки: «уверенность» правил (кроме переписки) ИИ не запрещает
                 val rules = if (quickMode || rules0.confidence >= 12) rules0 else rules0.copy(confidence = minOf(rules0.confidence, 8))
                 val res0 = runCatching {
@@ -450,12 +468,19 @@ class AiRefiner(private val app: CrowApp) {
                 }.getOrNull()
                     ?: return@forEachIndexed
                 // хорошее название от правил оставляем; слабое ИИ переписывает, если новое взято из слов со скрина
-                val res = if (quickMode || res0.source != "ai") res0 else {
-                    val rename = titleWeak(fresh.title) && RewriteCheck.titleOk(res0.title, fresh.title, fresh.ocrText)
-                    if (rename) res0.copy(summary = if (RewriteCheck.summaryOk(res0.summary)) res0.summary else fresh.summary)
-                    else res0.copy(title = fresh.title, summary = fresh.summary.ifBlank { res0.summary })
+                val res1 = if (quickMode || res0.source != "ai") res0 else {
+                    val rename = !lockTitle && titleWeak(base.title) && RewriteCheck.titleOk(res0.title, base.title, fresh.ocrText)
+                    if (rename) res0.copy(summary = if (RewriteCheck.summaryOk(res0.summary)) res0.summary else base.summary)
+                    else res0.copy(title = base.title, summary = base.summary.ifBlank { res0.summary })
                 }
-                if (res.source != "ai") return@forEachIndexed
+                if (res1.source != "ai" && fromHeads == null) return@forEachIndexed
+                // ИИ не ответил, но заголовок со скрина нашёлся — его и ставим
+                val res = when {
+                    res1.source == "ai" -> res1
+                    else -> res1.copy(category = fresh.category, title = base.title, summary = base.summary, action = fresh.action, details = fresh.details, link = fresh.link)
+                }.let { r -> if (lockFolder) r.copy(category = fresh.category, action = fresh.action) else r }
+                    .let { r -> if (lockTitle) r.copy(title = fresh.title, summary = fresh.summary) else r }
+                if (res.category == fresh.category && res.title == fresh.title && res.summary == fresh.summary && fresh.source != "rules") { improved++; return@forEachIndexed }
                 dao.update(
                     fresh.copy(
                         category = res.category,
@@ -464,7 +489,7 @@ class AiRefiner(private val app: CrowApp) {
                         action = res.action,
                         details = res.details,
                         link = res.link,
-                        source = "ai",
+                        source = if (lockFolder) fresh.source else "ai",
                     )
                 )
                 improved++

@@ -33,7 +33,7 @@ object Dedup {
             val dup = keep.any { k ->
                 sameText(k.ocrText, c.ocrText) || (sameTitle(k.title, c.title) && k.category == c.category)
             }
-            if (dup && c.source != "manual") dups += c else keep += c
+            if (dup && !c.folderByHand) dups += c else keep += c
         }
         return dups
     }

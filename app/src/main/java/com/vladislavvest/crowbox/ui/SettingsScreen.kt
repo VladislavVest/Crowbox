@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -99,8 +100,9 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
             TopBar(sections.firstOrNull { it.first == section }?.second ?: tr("Меню", "Menu"), { if (section != null) section = null else onBack() }) {
                 if (section == null) { MoonBadge(40.dp); Spacer(Modifier.width(12.dp)) }
             }
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
+            ScrollColumn(
+                Modifier.padding(horizontal = 16.dp).navigationBarsPadding(),
+                outer = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (section == null) {
@@ -119,16 +121,21 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             }
                         }
                     }
-                    androidx.compose.foundation.layout.FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.Ember, Pal.Orange, Pal.Amber)))
+                                .clickable { Sfx.pop(); if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true }
+                                .padding(horizontal = 24.dp, vertical = 11.dp),
+                        ) {
+                            Text(tr("🧡 Поддержать автора", "🧡 Support the author"), style = MaterialTheme.typography.labelLarge, color = Pal.Night)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(tr("Crowbox бесплатный и без рекламы", "Crowbox is free and has no ads"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
                         Chip(tr("❓ Справка", "❓ Help"), Pal.Amber, onClick = openHelp)
                         Chip(tr("💬 Отзыв", "💬 Feedback"), Pal.Amber) { open(CrowApp.FEEDBACK_URL) }
-                        Chip(tr("🧡 Поддержать", "🧡 Support"), Pal.Orange) {
-                            if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true
-                        }
                     }
                     Text(
                         "Crowbox ${app.updater.currentVersion} · Vestimo Studio · ✈️ @vestimo13",
@@ -600,7 +607,7 @@ fun UpdateDialog() {
                 onDismissRequest = { },
                 title = { Row(verticalAlignment = Alignment.CenterVertically) { CrowPicture(Modifier.size(40.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Вышел Crowbox ${st.version}", "Crowbox ${st.version} is out"), style = MaterialTheme.typography.titleMedium) } },
                 text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ScrollColumn(outer = Modifier, fill = false) {
                         if (notes.isNotBlank()) {
                             Text(tr("Что нового:", "What's new:"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                             Spacer(Modifier.height(4.dp))

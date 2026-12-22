@@ -287,7 +287,7 @@ class Scanner(private val app: CrowApp) {
     fun retryLinks() {
         app.scope.launch(Dispatchers.IO) {
             val dao = app.db.cards()
-            dao.allOnce().filter { it.link.isNotBlank() && (it.source == "link" || (it.source != "manual" && (it.title.startsWith("http") || ((it.title.endsWith("Скриншот") || it.title.endsWith("Screenshot")) && it.mediaId == 0L && it.imageUri.isBlank())))) }.forEach { c ->
+            dao.allOnce().filter { it.link.isNotBlank() && (it.source == "link" || (!it.folderByHand && (it.title.startsWith("http") || ((it.title.endsWith("Скриншот") || it.title.endsWith("Screenshot")) && it.mediaId == 0L && it.imageUri.isBlank())))) }.forEach { c ->
                 val p = LinkPreview.fetch(c.link) ?: return@forEach
                 val upd = linkCard(c.link, p, c)
                 if (upd.source != "link") saveLock.withLock { dao.update(upd.copy(fresh = 2, imageUri = upd.imageUri.ifBlank { c.imageUri })) }

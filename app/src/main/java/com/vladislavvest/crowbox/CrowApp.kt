@@ -170,7 +170,7 @@ class CrowApp : Application() {
             runCatching {
                 val dao = db.cards()
                 val cats = dao.categoriesOnce()
-                dao.allOnce().filter { it.source != "manual" && it.ocrText.isNotBlank() }.forEach { c ->
+                dao.allOnce().filter { !it.folderByHand && it.ocrText.isNotBlank() }.forEach { c ->
                     val r = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(c.ocrText, cats)
                     val better = when {
                         r.category == c.category -> false

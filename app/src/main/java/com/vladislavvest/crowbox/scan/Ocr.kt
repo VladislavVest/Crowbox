@@ -67,8 +67,56 @@ class Ocr(private val ctx: Context) : AutoCloseable {
             it.delete()
         }
         t.clear()
-        headlines = pickHeadlines(lines, heights)
-        return clean(lines.joinToString("\n"))
+        // Тёмный постер или кадр из видео: крупная светлая надпись витым шрифтом («Апостол»)
+        // часто не читается с первого раза. Читаем ещё раз только светлые буквы.
+        val extra = runCatching { if (lines.size < 30 && isDark(bitmap)) brightTitles(t, bitmap, top, heights, lines) else emptyList() }.getOrDefault(emptyList())
+        headlines = extra + pickHeadlines(lines, heights).filterNot { h -> extra.any { h.equals(it, true) } }
+        return clean((extra + lines).joinToString("\n"))
+    }
+
+    /** Экран в основном тёмный (средняя яркость низкая). */
+    private fun isDark(bitmap: Bitmap): Boolean {
+        val small = Bitmap.createScaledBitmap(bitmap, 36, 80, true)
+        val px = IntArray(36 * 80)
+        small.getPixels(px, 0, 36, 0, 0, 36, 80)
+        if (small !== bitmap) small.recycle()
+        return px.map { lum(it) }.average() < 90
+    }
+
+    private fun lum(c: Int) = ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10
+
+    /** Второй проход по светлым буквам: крупные уверенные слова, которых нет в обычном тексте. */
+    private fun brightTitles(t: TessBaseAPI, bitmap: Bitmap, top: Int, heights: List<Int>, lines: List<String>): List<String> {
+        val w = bitmap.width; val h = bitmap.height
+        val px = IntArray(w * h)
+        bitmap.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) px[i] = if (lum(px[i]) > 170) 0xFF000000.toInt() else -1
+        val bw = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+        val known = lines.joinToString(" ").lowercase()
+        val median = heights.filter { it > 0 }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
+        val found = ArrayList<Pair<String, Int>>()
+        try {
+            t.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+            t.setImage(bw)
+            t.setRectangle(0, top, w, h - top)
+            t.getUTF8Text()
+            val it = t.resultIterator
+            if (it != null) {
+                it.begin()
+                do {
+                    val word = it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)?.trim().orEmpty().trim { !it.isLetter() }
+                    val conf = it.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD)
+                    val wh = runCatching { it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD).height() }.getOrDefault(0)
+                    if (brightWordOk(word, conf, wh, median) && word.lowercase() !in known) found += word to wh
+                } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
+                it.delete()
+            }
+        } finally {
+            t.clear()
+            t.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+            bw.recycle()
+        }
+        return found.sortedByDescending { it.second }.map { it.first }.distinct().take(2)
     }
 
     override fun close() {
@@ -81,6 +129,11 @@ class Ocr(private val ctx: Context) : AutoCloseable {
             .map { it.trim() }
             .filter { line -> line.count { it.isLetterOrDigit() } >= 2 && !isGarbage(line) }
             .joinToString("\n")
+
+        /** Слово со второго прохода годится в заголовок: уверенное, из букв и намного крупнее текста. */
+        fun brightWordOk(word: String, conf: Float, height: Int, median: Int): Boolean =
+            word.length >= 4 && word.all { it.isLetter() || it == '-' } && conf >= 70f && height >= median * 2.5 &&
+                !isGarbage(word)
 
         /** Строки заметно крупнее обычного текста, от самой крупной. */
         fun pickHeadlines(lines: List<String>, heights: List<Int>): List<String> {
