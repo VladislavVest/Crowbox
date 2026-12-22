@@ -25,6 +25,40 @@ object Dedup {
         return na == nb
     }
 
+    private fun core(s: String) = s.lowercase().replace('ё', 'е').filter { it.isLetterOrDigit() }
+
+    /** Оригинальное название из сути фильма: «Chaos Walking · 2021, фантастика» → «Chaos Walking». */
+    private fun original(c: com.vladislavvest.crowbox.data.Card): String? =
+        c.summary.substringBefore(" · ", "").takeIf { it.isNotBlank() && it.length <= 60 }
+
+    /**
+     * Одно и то же (фильм, книга, игра) на двух разных скринах: одинаковое название или оригинальное название,
+     * или одно название целиком внутри другого («Апостол» и «Апостол (фильм)»). Номер продолжения различает: «Джестер» ≠ «Джестер 2».
+     */
+    fun sameThing(a: com.vladislavvest.crowbox.data.Card, b: com.vladislavvest.crowbox.data.Card): Boolean {
+        if (a.id == b.id || a.category != b.category) return false
+        if (a.category in setOf("OTHER", "FINANCE", "FUN", "USEFUL")) return false
+        val ta = core(a.title); val tb = core(b.title)
+        if (ta.length < 4 || tb.length < 4) return false
+        if (listOf("скриншот", "картинка", "переписка").any { ta.contains(it) || tb.contains(it) }) return false
+        if (ta == tb) return true
+        val oa = original(a)?.let(::core); val ob = original(b)?.let(::core)
+        if (oa != null && oa.length >= 4 && (oa == ob || oa == tb)) return true
+        if (ob != null && ob.length >= 4 && ob == ta) return true
+        val (s, l) = if (ta.length <= tb.length) ta to tb else tb to ta
+        if (s.length >= 5 && l.startsWith(s)) {
+            val rest = l.removePrefix(s)
+            return rest.none(Char::isDigit) && s.length * 10 >= l.length * 6
+        }
+        return false
+    }
+
+    /** Двойник карточки среди остальных (самый ранний), если хозяин не сказал «это разное». */
+    fun twinOf(card: com.vladislavvest.crowbox.data.Card, all: List<com.vladislavvest.crowbox.data.Card>, notTwins: Set<String>): com.vladislavvest.crowbox.data.Card? =
+        all.filter { sameThing(card, it) && pairKey(card.id, it.id) !in notTwins }.minByOrNull { it.createdAt }
+
+    fun pairKey(a: Long, b: Long) = if (a < b) "$a-$b" else "$b-$a"
+
     /** Повторы: все карточки, кроме самой ранней, и кроме поправленных руками. */
     fun duplicates(cards: List<com.vladislavvest.crowbox.data.Card>): List<com.vladislavvest.crowbox.data.Card> {
         val keep = ArrayList<com.vladislavvest.crowbox.data.Card>()

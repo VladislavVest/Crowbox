@@ -82,7 +82,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
     }
 
     fun deleteCard(card: Card) {
-        Sfx.pop()
+        Sfx.paper()
         scope.launch {
             dao.delete(card)
             snackbar.currentSnackbarData?.dismiss()
@@ -160,7 +160,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                             onClick = { if (selected.isNotEmpty()) toggle(card.id) else openCard(card.id) },
                             onLongClick = { toggle(card.id) },
                             selected = card.id in selected,
-                            onToggle = { if (!card.done) Sfx.ding(); CrowApp.instance.addShinies(if (card.done) -com.vladislavvest.crowbox.data.Nest.PER_DONE else com.vladislavvest.crowbox.data.Nest.PER_DONE); scope.launch { dao.update(card.copy(done = !card.done)) } },
+                            onToggle = { if (!card.done) CrowApp.instance.cheer(); CrowApp.instance.addShinies(if (card.done) -com.vladislavvest.crowbox.data.Nest.PER_DONE else com.vladislavvest.crowbox.data.Nest.PER_DONE); scope.launch { dao.update(card.copy(done = !card.done)) } },
                             onDelete = { deleteCard(card) },
                         )
                     }
@@ -209,7 +209,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     deleteSelected = false
                     val ids = selected
                     selected = emptySet()
-                    scope.launch { cards.filter { it.id in ids }.forEach { dao.delete(it) } }
+                    CrowApp.instance.deleteCards(cards.filter { it.id in ids })
                 }) { Text(tr("Удалить", "Delete"), color = Pal.Red) }
             },
             dismissButton = { TextButton(onClick = { deleteSelected = false }) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },

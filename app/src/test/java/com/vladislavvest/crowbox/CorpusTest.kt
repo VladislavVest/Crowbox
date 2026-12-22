@@ -224,4 +224,28 @@ class CorpusTest {
         val chat = RuleAnalyzer.analyze("Лёша был(а) недавно\nПривет! Ты видел трейлер?\nДа, давай посмотрим «Дом у озера» в субботу\nДоговорились", cats)
         assertTrue(chat.title, !chat.title.contains("был(а)"))
     }
+
+    @Test fun titlesKept22dec() {
+        val ocr = com.vladislavvest.crowbox.scan.Ocr
+        assertTrue(ocr.splitGlued("Накрючке", "Ha") == "На крючке")
+        assertTrue(ocr.splitGlued("Волшебный лес", "Волшебный лее") == "Волшебный лес")
+        // обрывок фразы — не название
+        assertTrue(RuleAnalyzer.cutOff("Город Салем XVII века становится т"))
+        assertTrue(!RuleAnalyzer.titleLike("Город Салем XVII века становится т"))
+        assertTrue(RuleAnalyzer.titleLike("Салем"))
+        val a = RuleAnalyzer.analyze("Салем\nГород Салем XVII века становится т\nместом страшных событий", cats, listOf("Город Салем XVII века становится т", "Салем"))
+        assertTrue(a.title, a.title == "Салем")
+    }
+
+    @Test fun twins22dec() {
+        val D = com.vladislavvest.crowbox.scan.Dedup
+        fun c(id: Long, t: String, s: String = "", cat: String = "MOVIES") = com.vladislavvest.crowbox.data.Card(id = id, title = t, summary = s, category = cat)
+        assertTrue(D.sameThing(c(1, "Поступь хаоса"), c(2, "ПОСТУПЬ ХАОСА")))
+        assertTrue(D.sameThing(c(1, "Поступь хаоса", "Chaos Walking · 2021, фантастика"), c(2, "Chaos Walking")))
+        assertTrue(D.sameThing(c(1, "Апостол"), c(2, "АПОСТОЛ.")))
+        assertTrue(!D.sameThing(c(1, "Джестер"), c(2, "Джестер 2")))
+        assertTrue(!D.sameThing(c(1, "Дом"), c(2, "Дом у озера")))
+        assertTrue(!D.sameThing(c(1, "Сбер реквизиты", cat = "FINANCE"), c(2, "Сбер реквизиты", cat = "FINANCE")))
+        assertTrue(D.twinOf(c(2, "Апостол"), listOf(c(1, "Апостол"), c(2, "Апостол")), setOf("1-2")) == null)
+    }
 }

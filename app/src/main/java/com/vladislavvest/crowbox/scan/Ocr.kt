@@ -84,7 +84,7 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         val median = if (texty.isEmpty()) 20 else texty[texty.size / 2]
         found.filter { it.height >= median * 1.5 && it.rect != null && cleanLine(it.text) && it.text.count(Char::isLetter) >= 2 }
             .sortedByDescending { it.height }.take(4)
-            .forEach { l -> runCatching { reread(t, bitmap, l.rect!!) }.getOrNull()?.let { l.text = it } }
+            .forEach { l -> runCatching { reread(t, bitmap, l.rect!!) }.getOrNull()?.let { l.text = splitGlued(it, l.text) } }
         // все строки потом раскладываем сверху вниз: подпись под заголовком идёт сразу за ним
         val items = found.map { Triple(it.rect?.top ?: 0, it.text, it.height) }.toMutableList()
         val known = HashSet<String>()
@@ -257,6 +257,23 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         fun brightWordOk(word: String, conf: Float, height: Int, median: Int): Boolean =
             word.length >= 4 && word.all { it.isLetter() || it == '-' } && conf >= 70f && height >= median * 2.5 &&
                 !isGarbage(word)
+
+        private const val lookLat = "ABCEHKMOPTXYaceopxy"
+        private const val lookCyr = "АВСЕНКМОРТХУасеорху"
+
+        /**
+         * Уменьшенная строка иногда читается слитно: «Накрючке». Если в первом прочтении было короткое
+         * отдельное слово («Ha»), это подсказка, где пробел: «На крючке».
+         */
+        fun splitGlued(alt: String, orig: String): String {
+            val hints = orig.split(Regex("\\s+")).filter { w -> w.isNotEmpty() && w.all(Char::isLetter) && w.length <= 3 }
+                .map { w -> w.map { c -> lookLat.indexOf(c).let { i -> if (i >= 0) lookCyr[i] else c } }.joinToString("").lowercase() }
+            return alt.split(' ').joinToString(" ") { w ->
+                val lw = w.lowercase()
+                val h = hints.firstOrNull { lw.startsWith(it) && lw.length >= it.length + 3 }
+                if (h != null) w.substring(0, h.length) + " " + w.substring(h.length) else w
+            }
+        }
 
         /** В строке нет значков интерфейса, которые OCR читает как «{ } _ > ©». */
         fun cleanLine(l: String) = l.none { it in "{}[]<>|_=©®@#" }

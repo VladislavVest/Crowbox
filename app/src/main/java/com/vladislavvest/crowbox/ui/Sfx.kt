@@ -16,6 +16,7 @@ object Sfx {
     private var ready = false
     private val thunder = IntArray(3)
     private var lastThunder = -1
+    private var paper = 0
 
     fun init(ctx: Context) {
         val p = SoundPool.Builder()
@@ -31,6 +32,7 @@ object Sfx {
         caw = p.load(ctx, R.raw.caw, 1)
         ding = p.load(ctx, R.raw.ding, 1)
         click = p.load(ctx, R.raw.click, 1)
+        paper = p.load(ctx, R.raw.paper, 1)
         thunder[0] = p.load(ctx, R.raw.thunder1, 1)
         thunder[1] = p.load(ctx, R.raw.thunder2, 1)
         thunder[2] = p.load(ctx, R.raw.thunder3, 1)
@@ -77,6 +79,22 @@ object Sfx {
         if (i == lastThunder) i = (i + 1 + (Math.random() * 2).toInt()) % 3
         lastThunder = i
         pool?.play(thunder[i], v, v, 1, 0, 0.94f + (Math.random() * 0.1).toFloat())
+    }
+
+    /** Довольное тихое «кар» (отметили «Готово»): выше и тише обычного. */
+    fun cheer() {
+        val prefs = CrowApp.instance.prefs
+        if (!ready || !prefs.sound || !prefs.eventSounds) return
+        val v = (prefs.soundVolume * 1.6f).coerceIn(0.04f, 0.3f)
+        pool?.play(caw, v, v, 1, 0, 1.18f + (Math.random() * 0.1).toFloat())
+    }
+
+    /** Тихий шорох бумаги: карточку удалили. */
+    fun paper() {
+        val prefs = CrowApp.instance.prefs
+        if (!ready || !prefs.sound) return
+        val v = (prefs.soundVolume * 2.5f).coerceIn(0.05f, 0.5f)
+        pool?.play(paper, v, v, 1, 0, 0.95f + (Math.random() * 0.1).toFloat())
     }
 
     /** «Карр» — ворон закончил разбор. */

@@ -298,7 +298,7 @@ fun MoonBadge(size: androidx.compose.ui.unit.Dp = 34.dp, modifier: Modifier = Mo
         }
         scope.launch { kotlinx.coroutines.delay(450); Sfx.thunder() }
     }) {
-        val r = this.size.minDimension * 0.30f
+        val r = this.size.minDimension * 0.33f
         val c = center
         val f = flash.value
         if (f > 0.01f) {
@@ -320,19 +320,47 @@ fun MoonBadge(size: androidx.compose.ui.unit.Dp = 34.dp, modifier: Modifier = Mo
             drawPath(path, Color(0xFFBFD3FF).copy(alpha = 0.35f * f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.35f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             drawPath(path, Color(0xFFF4F7FF).copy(alpha = 0.9f * f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.1f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
+        // Луна как настоящая: моря (тёмные пятна) на своих местах, кратер Тихо с лучами, край чуть темнее,
+        // неосвещённая часть видна еле-еле («пепельный свет»)
         val light = (0.35f + 0.65f * phase.illum.toFloat())
         drawCircle(
-            Brush.radialGradient(listOf(Color(0xFFFFE9B0).copy(alpha = 0.35f * light), Color.Transparent), center = c, radius = r * 1.65f),
-            radius = r * 1.65f, center = c,
+            Brush.radialGradient(listOf(Color(0xFFFFE9B0).copy(alpha = 0.32f * light), Color.Transparent), center = c, radius = r * 1.7f),
+            radius = r * 1.7f, center = c,
         )
-        // тёмная часть диска чуть видна («пепельный свет»)
-        drawCircle(Color(0xFF39425E), radius = r, center = c)
-        val lit = moonLitPath(c, r, phase.illum.toFloat(), phase.waxing)
-        drawPath(lit, Brush.radialGradient(listOf(Color(0xFFFFF6DA), Color(0xFFF2D58E)), center = Offset(c.x - r * 0.3f, c.y - r * 0.3f), radius = r * 1.6f))
-        clipPath(lit) {
-            drawCircle(Color(0xFFD9BE7A).copy(alpha = 0.55f), radius = r * 0.28f, center = Offset(c.x - r * 0.25f, c.y - r * 0.2f))
-            drawCircle(Color(0xFFD9BE7A).copy(alpha = 0.45f), radius = r * 0.2f, center = Offset(c.x + r * 0.3f, c.y + r * 0.25f))
-            drawCircle(Color(0xFFD9BE7A).copy(alpha = 0.4f), radius = r * 0.13f, center = Offset(c.x + r * 0.05f, c.y + r * 0.5f))
+        val disc = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
+        clipPath(disc) {
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFF7F1E1), Color(0xFFE6DCC4), Color(0xFFC9BDA2)), center = Offset(c.x - r * 0.15f, c.y - r * 0.2f), radius = r * 1.25f), radius = r, center = c)
+            // моря: (x, y, радиус, насыщенность) в долях радиуса, как на видимой стороне Луны
+            val maria = listOf(
+                floatArrayOf(-0.42f, -0.30f, 0.36f, 0.55f), // Море Дождей
+                floatArrayOf(-0.62f, 0.05f, 0.40f, 0.45f),  // Океан Бурь
+                floatArrayOf(-0.50f, 0.42f, 0.22f, 0.35f),  // Море Влажности
+                floatArrayOf(0.05f, -0.35f, 0.22f, 0.55f),  // Море Ясности
+                floatArrayOf(0.28f, -0.05f, 0.27f, 0.55f),  // Море Спокойствия
+                floatArrayOf(0.55f, -0.30f, 0.14f, 0.6f),   // Море Кризисов
+                floatArrayOf(0.45f, 0.30f, 0.20f, 0.45f),   // Море Изобилия
+                floatArrayOf(0.30f, 0.32f, 0.16f, 0.4f),    // Море Нектара
+                floatArrayOf(-0.15f, 0.38f, 0.22f, 0.4f),   // Море Облаков
+                floatArrayOf(-0.10f, 0.02f, 0.16f, 0.35f),
+            )
+            maria.forEach { m ->
+                val mc = Offset(c.x + m[0] * r, c.y + m[1] * r)
+                drawCircle(Brush.radialGradient(listOf(Color(0xFF8C8471).copy(alpha = m[3]), Color(0xFF8C8471).copy(alpha = m[3] * 0.6f), Color.Transparent), center = mc, radius = m[2] * r * 1.25f), radius = m[2] * r * 1.25f, center = mc)
+            }
+            // Тихо: светлая точка внизу и тонкие лучи
+            val tycho = Offset(c.x - r * 0.12f, c.y + r * 0.72f)
+            for (k in 0 until 7) {
+                val ang = k * 0.9f + 0.4f
+                drawLine(Color.White.copy(alpha = 0.18f), tycho, Offset(tycho.x + kotlin.math.cos(ang) * r * 0.7f, tycho.y + kotlin.math.sin(ang) * r * 0.7f), strokeWidth = r * 0.03f)
+            }
+            drawCircle(Color.White.copy(alpha = 0.85f), radius = r * 0.05f, center = tycho)
+            drawCircle(Color.White.copy(alpha = 0.6f), radius = r * 0.035f, center = Offset(c.x - r * 0.38f, c.y - r * 0.02f)) // Коперник
+            // край диска чуть темнее
+            drawCircle(Brush.radialGradient(listOf(Color.Transparent, Color.Transparent, Color(0xFF5E5646).copy(alpha = 0.35f)), center = c, radius = r), radius = r, center = c)
+            // неосвещённая часть
+            val lit = moonLitPath(c, r, phase.illum.toFloat(), phase.waxing)
+            val dark = androidx.compose.ui.graphics.Path().apply { op(disc, lit, androidx.compose.ui.graphics.PathOperation.Difference) }
+            drawPath(dark, Color(0xFF141826).copy(alpha = 0.88f))
         }
     }
 }
@@ -408,5 +436,29 @@ fun ScrollHint(state: androidx.compose.foundation.ScrollState, modifier: Modifie
                 Text("↓", color = Pal.Gold, style = MaterialTheme.typography.titleMedium)
             }
         }
+    }
+}
+
+
+/** «Карточка удалена · Вернуть»: пару секунд внизу экрана после удаления. */
+@Composable
+fun UndoDeleteBar(modifier: Modifier = Modifier) {
+    val app = CrowApp.instance
+    val cards by app.justDeleted.collectAsState()
+    if (cards.isEmpty()) return
+    androidx.compose.runtime.LaunchedEffect(cards) { kotlinx.coroutines.delay(4000); if (app.justDeleted.value === cards) app.justDeleted.value = emptyList() }
+    androidx.compose.foundation.layout.Row(
+        modifier.navigationBarsPadding().padding(16.dp).fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .background(Pal.Dusk.copy(alpha = 0.97f))
+            .border(1.dp, Pal.PanelBorder, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (cards.size == 1) tr("🗑 Карточка удалена", "🗑 Card deleted") else tr("🗑 Удалено карточек: ${cards.size}", "🗑 Cards deleted: ${cards.size}"),
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
+        )
+        Chip(tr("↩ Вернуть", "↩ Undo"), Pal.Amber) { app.undoDelete() }
     }
 }

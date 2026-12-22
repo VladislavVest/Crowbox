@@ -185,7 +185,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
 
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         if (res.resultCode == android.app.Activity.RESULT_OK) {
-            app.scope.launch { chosen.forEach { dao.delete(it) } }
+            app.deleteCards(chosen.toList())
             toast(ctx, tr("🧹 Убрано: ${chosen.size}. Скрины в корзине галереи, их можно вернуть 30 дней", "🧹 Removed: ${chosen.size}. Screenshots are in the gallery trash, you can restore them for 30 days"))
         }
         onDismiss()
@@ -200,7 +200,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
                 trash.launch(IntentSenderRequest.Builder(pi.intentSender).build())
             }.onFailure { toast(ctx, tr("Телефон не дал удалить скрины", "The phone didn't allow deleting the screenshots")); onDismiss() }
         } else {
-            app.scope.launch { chosen.forEach { dao.delete(it) } }
+            app.deleteCards(chosen.toList())
             toast(ctx, tr("🧹 Убрано карточек: ${chosen.size}", "🧹 Cards removed: ${chosen.size}"))
             onDismiss()
         }

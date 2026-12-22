@@ -152,7 +152,7 @@ object RuleAnalyzer {
         } else null
         // Shorts / Reels / TikTok: название — подпись под видео (строка после «@автор»), а не надписи в кадре
         // Крупный заголовок в кадре («Апостол») важнее подписи под видео
-        val headTitle = headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
+        val headTitle = headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) && titleLike(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
         val caption = if (headTitle != null) null else shortCaption(text)?.takeIf(::good)
         val title = when {
             chat && categoryKey == Category.OTHER.name -> tr("💬 Переписка", "💬 Chat")
@@ -332,7 +332,7 @@ object RuleAnalyzer {
         // однословные кнопки («назад», «далее», «поиск») ищем только в коротких строках: «десять лет назад» — не кнопка
         val wordsN = l.split(Regex("\\s+")).size
         if (uiPhrases.any { p -> low.contains(p) && (' ' in p || '(' in p || wordsN <= 4) }) return false
-        if (com.vladislavvest.crowbox.scan.Ocr.isGarbage(l) || looksBroken(l)) return false
+        if (com.vladislavvest.crowbox.scan.Ocr.isGarbage(l) || looksBroken(l) || cutOff(l)) return false
         // на русском экране строка из латинских обрывков («dam Un aaa», «undstein») — мусор распознавания
         val words = l.split(Regex("\\s+")).filter { w -> w.any(Char::isLetter) }
         val allLatin = words.all { w -> w.all { !it.isLetter() || it in 'a'..'z' || it in 'A'..'Z' } }
@@ -341,6 +341,23 @@ object RuleAnalyzer {
     }
 
     /** «Катамаа raniatca № плоды о» — кракозябры: русские и латинские обрывки вперемешку. */
+    private val tailOk = setOf("и", "в", "с", "к", "о", "у", "я", "а", "2", "3", "4", "5")
+
+    /** Строка оборвана на полуслове: «…века становится т». */
+    fun cutOff(t: String): Boolean {
+        val ws = t.trim().split(Regex("\\s+"))
+        val letters = ws.last().filter(Char::isLetterOrDigit)
+        // «25 л», «500 г» — единицы после числа, не обрыв
+        if (ws.size >= 2 && ws[ws.size - 2].any(Char::isDigit)) return false
+        return ws.size >= 3 && letters.length in 1..2 && letters.lowercase() !in tailOk && letters.first().isLowerCase()
+    }
+
+    /** Заголовок похож на название, а не на фразу из описания: короткий и не оборван. */
+    fun titleLike(t: String): Boolean {
+        val words = t.trim().split(Regex("\\s+")).filter { w -> w.any(Char::isLetterOrDigit) }
+        return words.size in 1..8 && !cutOff(t) && t.length <= 60
+    }
+
     fun looksBroken(t: String): Boolean {
         val words = t.split(Regex("\\s+")).filter { it.any(Char::isLetter) }
         val lat = words.count { w -> w.all { !it.isLetter() || it in 'a'..'z' || it in 'A'..'Z' } }

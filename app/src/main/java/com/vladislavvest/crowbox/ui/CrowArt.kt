@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -249,3 +250,29 @@ fun Snow() {
 }
 
 private operator fun FloatArray.component5() = this[4]
+
+
+/** Ворон радуется «Готово»: выглядывает в углу, подпрыгивает два раза и прячется. */
+@Composable
+fun CrowCheer(modifier: Modifier = Modifier) {
+    val n by CrowApp.instance.cheers.collectAsState()
+    if (n == 0) return
+    val hop = remember { Animatable(0f) }
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(n) {
+        alpha.snapTo(0f); hop.snapTo(0f)
+        alpha.animateTo(1f, tween(150))
+        repeat(2) { hop.animateTo(-14f, tween(140, easing = FastOutSlowInEasing)); hop.animateTo(0f, tween(160)) }
+        kotlinx.coroutines.delay(500)
+        alpha.animateTo(0f, tween(300))
+    }
+    val d = LocalDensity.current.density
+    CrowPicture(
+        modifier
+            .navigationBarsPaddingCompat()
+            .size(64.dp)
+            .graphicsLayer { translationY = hop.value * d; this.alpha = alpha.value },
+    )
+}
+
+private fun Modifier.navigationBarsPaddingCompat() = this.then(Modifier.padding(end = 16.dp, bottom = 84.dp))

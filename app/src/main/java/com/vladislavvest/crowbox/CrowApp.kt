@@ -79,6 +79,31 @@ class CrowApp : Application() {
 
     /** Выбранный ворон и снег — чтобы экраны сразу менялись. */
     val crowSkin = MutableStateFlow("black")
+    /** Только что удалённые карточки: пару секунд внизу висит «Вернуть». */
+    val justDeleted = MutableStateFlow<List<com.vladislavvest.crowbox.data.Card>>(emptyList())
+
+    /** Удалить карточки с шорохом и возможностью вернуть. */
+    fun deleteCards(cards: List<com.vladislavvest.crowbox.data.Card>) {
+        if (cards.isEmpty()) return
+        com.vladislavvest.crowbox.ui.Sfx.paper()
+        scope.launch { cards.forEach { db.cards().delete(it) } }
+        justDeleted.value = cards
+    }
+
+    /** Отметили «Готово»: ворон тихо каркает и подпрыгивает в углу. */
+    val cheers = MutableStateFlow(0)
+    fun cheer() {
+        com.vladislavvest.crowbox.ui.Sfx.ding()
+        com.vladislavvest.crowbox.ui.Sfx.cheer()
+        cheers.value = cheers.value + 1
+    }
+
+    fun undoDelete() {
+        val cards = justDeleted.value
+        justDeleted.value = emptyList()
+        scope.launch { cards.forEach { db.cards().restore(it) } }
+    }
+
     val snow = MutableStateFlow(true)
 
     /** Блестяшки в гнездо. */

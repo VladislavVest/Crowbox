@@ -165,7 +165,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             Text(tr("Нажми на ворона, чтобы дать задание", "Tap the crow to give it a task"), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    MoonBadge(40.dp)
+                    MoonBadge(48.dp)
                     IconButton(onClick = openSettings) {
                         Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Amber)
                     }

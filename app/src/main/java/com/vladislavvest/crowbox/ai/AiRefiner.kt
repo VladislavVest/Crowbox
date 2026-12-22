@@ -265,7 +265,7 @@ class AiRefiner(private val app: CrowApp) {
                     val cats = app.categories.value
                     val (text, heads) = rescan(fresh)
                     // крупный заголовок, который правила нашли надёжно, ставим даже если ИИ оставит старое
-                    val head = headlineTitle(text, heads, cats)
+                    val head = headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
                     val rules = RuleAnalyzer.analyze(text, cats, heads).copy(title = fresh.title, summary = fresh.summary, category = fresh.category)
                     val resAi = try {
                         llm.similar = similarOf(fresh)
@@ -376,8 +376,25 @@ class AiRefiner(private val app: CrowApp) {
         val a = RuleAnalyzer.analyze(text, cats, heads)
         val norm = { x: String -> x.lowercase().replace('ё', 'е').filter { it.isLetterOrDigit() } }
         val fromHead = heads.any { h -> norm(h).isNotEmpty() && norm(a.title).startsWith(norm(RuleAnalyzer.dropBadge(RuleAnalyzer.tidy(h))).take(6)) }
-        return a.takeIf { fromHead && RuleAnalyzer.isGoodTitle(it.title) }
+        return a.takeIf { fromHead && RuleAnalyzer.isGoodTitle(it.title) && RuleAnalyzer.titleLike(it.title) }
     }
+
+    /**
+     * Заголовок со скрина заменяет нынешнее название, только если оно хуже:
+     * хорошее короткое название («Салем») на фразу «Город Салем XVII века…» не меняем.
+     */
+    private fun headBetter(head: String, current: String, heads: List<String>): Boolean {
+        val n = { x: String -> x.lowercase().replace('ё', 'е').replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim() }
+        val h = n(head); val c = n(current)
+        if (h == c || h.isEmpty()) return false
+        if (titleWeak(current) || !RuleAnalyzer.titleLike(current)) return true
+        // нынешнее название само крупное на скрине — оно и есть заголовок
+        if (heads.any { n(RuleAnalyzer.dropBadge(it)) == c }) return false
+        // одно — часть другого («Салем» и «Город Салем XVII века…»): оставляем короткое и точное
+        if (c.isNotEmpty() && (h.contains(c) || c.contains(h))) return false
+        return true
+    }
+
 
     /** «Проверить ИИ»: загрузить модель, задать короткий вопрос, показать ответ и время. */
     data class Check(val running: Boolean = false, val text: String = "", val ok: Boolean? = null, val busy: Boolean = false)
@@ -496,7 +513,7 @@ class AiRefiner(private val app: CrowApp) {
                 // крупный заголовок со скрина (нынешним чтением) надёжнее и старого названия, и выдумки ИИ
                 val fromHeads = if (!lockTitle) {
                     val (text, heads) = rescan(fresh)
-                    headlineTitle(text, heads, cats)?.takeIf { it.title != fresh.title }
+                    headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
                 } else null
                 val base = if (fromHeads != null) fresh.copy(title = fromHeads.title, summary = fromHeads.summary.ifBlank { fresh.summary }) else fresh
                 // название и описание из карточки: они учитывали крупный шрифт скрина

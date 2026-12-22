@@ -110,7 +110,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                     onChangeCategory = { changeCat = true },
                     onRemind = { remindAsk = true },
                     onFind = { url -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
-                    onToggleDone = { if (!c.done) Sfx.ding(); CrowApp.instance.addShinies(if (c.done) -com.vladislavvest.crowbox.data.Nest.PER_DONE else com.vladislavvest.crowbox.data.Nest.PER_DONE); scope.launch { dao.update(c.copy(done = !c.done)) } },
+                    onToggleDone = { if (!c.done) CrowApp.instance.cheer(); CrowApp.instance.addShinies(if (c.done) -com.vladislavvest.crowbox.data.Nest.PER_DONE else com.vladislavvest.crowbox.data.Nest.PER_DONE); scope.launch { dao.update(c.copy(done = !c.done)) } },
                     onShare = { withImage -> Share.send(ctx, c, withImage) },
                     onOpenLink = {
                         val url = if (c.link.startsWith("http")) c.link else "https://${c.link}"
@@ -130,6 +130,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
         val cc = card
         if (res.resultCode == android.app.Activity.RESULT_OK && cc != null) {
             android.widget.Toast.makeText(ctx, tr("🗑 Скрин в корзине телефона, его можно вернуть 30 дней", "🗑 The screenshot is in the phone's trash, you can restore it for 30 days"), android.widget.Toast.LENGTH_LONG).show()
+            Sfx.paper()
             scope.launch { dao.delete(cc); onBack() }
         }
     }
@@ -176,7 +177,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     GhostButton(tr("Только карточку", "Card only"), Modifier.fillMaxWidth(), color = Pal.Red) {
                         askDelete = false
-                        scope.launch { dao.delete(c); onBack() }
+                        CrowApp.instance.deleteCards(listOf(c)); onBack()
                     }
                     if (canTrash) {
                         GhostButton(tr("И скрин с телефона", "And the screenshot"), Modifier.fillMaxWidth(), color = Pal.Red) { askDelete = false; trashScreenshot(c) }
@@ -293,6 +294,7 @@ private fun ViewCard(
         }
         SmartActions(c)
         QrAction(c)
+        TwinOffer(c)
         Spacer(Modifier.height(14.dp))
         GlowButton(if (c.done) tr("Вернуть в планы", "Back to to-do") else "✓  " + doneLabel(c.category), onClick = onToggleDone)
         var findQuery by remember(c.id) { mutableStateOf<String?>(null) }
@@ -558,3 +560,42 @@ private fun QrAction(c: Card) {
 }
 
 private fun qrToast(ctx: android.content.Context, s: String) = android.widget.Toast.makeText(ctx, s, android.widget.Toast.LENGTH_SHORT).show()
+
+
+/**
+ * Тот же фильм (книга, игра) уже есть в другой карточке: ворон предлагает объединить.
+ * Сам без спроса не объединяет. «Не надо» — больше про эту пару не спрашивает.
+ */
+@Composable
+private fun TwinOffer(c: com.vladislavvest.crowbox.data.Card) {
+    val app = CrowApp.instance
+    val all by app.db.cards().all().collectAsState(initial = emptyList())
+    var dismissed by remember(c.id) { mutableStateOf(app.prefs.notTwins) }
+    val twin = remember(c, all, dismissed) { com.vladislavvest.crowbox.scan.Dedup.twinOf(c, all, dismissed) } ?: return
+    val date = remember(twin.takenAt) { SimpleDateFormat(tr("d MMMM", "MMM d"), com.vladislavvest.crowbox.L.locale).format(Date(twin.takenAt)) }
+    Spacer(Modifier.height(10.dp))
+    Panel(Modifier.fillMaxWidth()) {
+        Text(tr("🪶 Похоже, это уже есть: «${twin.title.take(40)}», скрин от $date", "🪶 Looks like you already have this: «${twin.title.take(40)}», screenshot from $date"), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(tr("🔗 Объединить", "🔗 Merge"), Pal.Amber) {
+                // оставляем ту, что открыта, к ней добавляем текст и описание второй; вторую убираем (можно вернуть)
+                val keep = c; val drop = twin
+                val merged = keep.copy(
+                    summary = keep.summary.ifBlank { drop.summary },
+                    details = listOf(keep.details, drop.details).filter { it.isNotBlank() }.distinct().joinToString("\n"),
+                    link = keep.link.ifBlank { drop.link },
+                    ocrText = (keep.ocrText + "\n" + drop.ocrText).trim().take(20000),
+                    done = keep.done || drop.done,
+                )
+                app.scope.launch { app.db.cards().restore(merged) }
+                app.deleteCards(listOf(drop))
+                android.widget.Toast.makeText(app, tr("Объединил в одну карточку", "Merged into one card"), android.widget.Toast.LENGTH_SHORT).show()
+            }
+            Chip(tr("Это разное", "They're different"), Pal.Muted) {
+                val s = app.prefs.notTwins + com.vladislavvest.crowbox.scan.Dedup.pairKey(c.id, twin.id)
+                app.prefs.notTwins = s; dismissed = s
+            }
+        }
+    }
+}

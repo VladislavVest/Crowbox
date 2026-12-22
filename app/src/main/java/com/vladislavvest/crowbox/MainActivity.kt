@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val nav = rememberNavController()
                 val start = remember { if (app.prefs.helpShown) "home" else "welcome" }
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                 NavHost(navController = nav, startDestination = start) {
                     composable("welcome") {
                         WelcomeScreen(onDone = { nav.navigate("home") { popUpTo("welcome") { inclusive = true } } })
@@ -85,6 +88,9 @@ class MainActivity : ComponentActivity() {
                     composable("settings") {
                         SettingsScreen(onBack = { nav.popBackStack() }, openHelp = { nav.navigate("help") })
                     }
+                }
+                com.vladislavvest.crowbox.ui.CrowCheer(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomEnd).navigationBarsPadding())
+                com.vladislavvest.crowbox.ui.UndoDeleteBar(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
                 }
                 // Открыли из напоминания — сразу к карточке
                 val openCardId by pendingCard

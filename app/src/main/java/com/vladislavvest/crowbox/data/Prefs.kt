@@ -187,6 +187,11 @@ class Prefs(ctx: Context) {
 
     /** Раз в день на зарядке ворон сам ищет новые скрины (notify/BgScan). */
     /** 0.1.25: стандартная папка «Игры» уже добавлена. */
+    /** Пары карточек «это не одно и то же» (хозяин нажал «Не надо»): "id1-id2". */
+    var notTwins: Set<String>
+        get() = sp.getStringSet("notTwins", emptySet()).orEmpty()
+        set(v) = sp.edit { putStringSet("notTwins", v) }
+
     var gamesAdded: Boolean
         get() = sp.getBoolean("gamesAdded", false)
         set(v) = sp.edit { putBoolean("gamesAdded", v) }
