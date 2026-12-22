@@ -249,6 +249,7 @@ private fun ViewCard(
                 Pal.Muted,
             )
         }
+        TwinOffer(c)
         Spacer(Modifier.height(12.dp))
         Panel(Modifier.fillMaxWidth()) {
             if (c.summary.isNotBlank()) {
@@ -294,7 +295,6 @@ private fun ViewCard(
         }
         SmartActions(c)
         QrAction(c)
-        TwinOffer(c)
         Spacer(Modifier.height(14.dp))
         GlowButton(if (c.done) tr("Вернуть в планы", "Back to to-do") else "✓  " + doneLabel(c.category), onClick = onToggleDone)
         var findQuery by remember(c.id) { mutableStateOf<String?>(null) }
@@ -573,7 +573,7 @@ private fun TwinOffer(c: com.vladislavvest.crowbox.data.Card) {
     var dismissed by remember(c.id) { mutableStateOf(app.prefs.notTwins) }
     val twin = remember(c, all, dismissed) { com.vladislavvest.crowbox.scan.Dedup.twinOf(c, all, dismissed) } ?: return
     val date = remember(twin.takenAt) { SimpleDateFormat(tr("d MMMM", "MMM d"), com.vladislavvest.crowbox.L.locale).format(Date(twin.takenAt)) }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(12.dp))
     Panel(Modifier.fillMaxWidth()) {
         Text(tr("🪶 Похоже, это уже есть: «${twin.title.take(40)}», скрин от $date", "🪶 Looks like you already have this: «${twin.title.take(40)}», screenshot from $date"), style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(8.dp))

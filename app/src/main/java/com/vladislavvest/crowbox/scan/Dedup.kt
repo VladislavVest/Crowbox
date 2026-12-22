@@ -15,7 +15,7 @@ object Dedup {
         return common.toDouble() / (wa.size + wb.size - common) >= 0.8
     }
 
-    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    private fun norm(s: String) = core(s)
 
     fun sameTitle(a: String, b: String): Boolean {
         val na = norm(a)
@@ -25,7 +25,10 @@ object Dedup {
         return na == nb
     }
 
-    private fun core(s: String) = s.lowercase().replace('ё', 'е').filter { it.isLetterOrDigit() }
+    // латинские буквы-двойники (OCR путает «В» и «B») считаем русскими
+    private fun core(s: String) = s.lowercase().replace('ё', 'е').map { ch ->
+        val i = "aceopxykmtbh".indexOf(ch); if (i >= 0) "асеорхукмтвн"[i] else ch
+    }.joinToString("").filter { it.isLetterOrDigit() }
 
     /** Оригинальное название из сути фильма: «Chaos Walking · 2021, фантастика» → «Chaos Walking». */
     private fun original(c: com.vladislavvest.crowbox.data.Card): String? =

@@ -19,6 +19,27 @@ import kotlin.coroutines.coroutineContext
  * Карточки сразу видны и ими можно пользоваться, а ИИ потихоньку делает их точнее.
  */
 class AiRefiner(private val app: CrowApp) {
+    companion object {
+    /**
+     * Починка того, что испортили прошлые версии: оборванное название («Город Салем XVII века становится т»)
+     * и описание-надпись из кадра («WORLD LIBRARY / HALLOWEEN 04»). Берём то, что сейчас дают правила.
+     */
+    internal fun repair(title: String, summary: String, a: Analysis): Pair<String?, String?> {
+        val t = a.title.trim().takeIf {
+            !RuleAnalyzer.titleLike(title) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
+        }
+        val s = a.summary.trim().takeIf { summaryBroken(summary, title) && it.isNotBlank() && !summaryBroken(it, t ?: title) }
+        return t to s
+    }
+
+    internal fun summaryBroken(summary: String, title: String): Boolean {
+        val n = { x: String -> x.lowercase().filter { it.isLetterOrDigit() } }
+        val s = summary.trim()
+        return s.isEmpty() || RuleAnalyzer.isLabelLine(s) || n(s) == n(title)
+    }
+
+    }
+
 
     data class State(
         val running: Boolean = false,
@@ -58,7 +79,7 @@ class AiRefiner(private val app: CrowApp) {
         RuleAnalyzer.isGoodTitle(t) && !t.startsWith("🖼") && !t.contains(tr("Скриншот", "Screenshot")) && t.count(Char::isLetter) >= 4
 
     /** Название слабое, ИИ может его переписать (см. RewriteCheck.weakTitle). */
-    fun titleWeak(t: String): Boolean = !titleOk(t) || RewriteCheck.weakTitle(t)
+    fun titleWeak(t: String): Boolean = !titleOk(t) || RewriteCheck.weakTitle(t) || !RuleAnalyzer.titleLike(t)
 
     /** Быстрый режим с лёгкой моделью: запускается сам после проверки скринов (своя настройка, по умолчанию включено). */
     private val fastLight: Boolean get() = fastMode && app.models.kind != ModelManager.Kind.SMART
@@ -266,34 +287,38 @@ class AiRefiner(private val app: CrowApp) {
                     val (text, heads) = rescan(fresh)
                     // крупный заголовок, который правила нашли надёжно, ставим даже если ИИ оставит старое
                     val head = headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
-                    val rules = RuleAnalyzer.analyze(text, cats, heads).copy(title = fresh.title, summary = fresh.summary, category = fresh.category)
+                    val ruleNow = RuleAnalyzer.analyze(text, cats, heads)
+                    val (fixTitle, fixSummary) = repair(fresh.title, fresh.summary, ruleNow)
+                    val rules = ruleNow.copy(title = fixTitle ?: fresh.title, summary = fixSummary ?: fresh.summary, category = fresh.category)
                     val resAi = try {
                         llm.similar = similarOf(fresh)
                         llm.analyze(text, rules, cats, heads)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Throwable) {
-                        if (head == null) {
+                        if (head == null && fixTitle == null && fixSummary == null) {
                             failure = tr("ИИ не запустился: ${e.message ?: e.javaClass.simpleName}", "AI didn't start: ${e.message ?: e.javaClass.simpleName}")
                             return@forEachIndexed
                         }
                         rules.copy(source = "rules")
                     }
                     app.prefs.aiLoading = false
-                    if (resAi.source != "ai" && head == null) {
+                    if (resAi.source != "ai" && head == null && fixTitle == null && fixSummary == null) {
                         failure = tr("ИИ ответил непонятно", "AI gave an unclear answer") + llm.lastAnswer.trim().take(60).let { if (it.isNotEmpty()) ": «$it»" else "" }
                         return@forEachIndexed
                     }
                     val newTitle = when {
                         head != null -> head.title
-                        resAi.source == "ai" && RewriteCheck.titleOk(resAi.title, fresh.title, text) -> resAi.title
+                        resAi.source == "ai" && RewriteCheck.titleOk(resAi.title, fresh.title, text) && RuleAnalyzer.titleLike(resAi.title) -> resAi.title
+                        fixTitle != null -> fixTitle
                         else -> fresh.title
                     }.take(90)
                     // у страницы фильма суть от правил точнее: оригинальное название, год, жанры
                     val newSummary = when {
                         head != null && head.category == Category.MOVIES.name && " · " in head.summary -> head.summary
-                        resAi.source == "ai" && RewriteCheck.summaryOk(resAi.summary) -> resAi.summary
-                        head != null && head.summary.isNotBlank() -> head.summary
+                        resAi.source == "ai" && RewriteCheck.summaryOk(resAi.summary) && !summaryBroken(resAi.summary, resAi.title) -> resAi.summary
+                        head != null && head.summary.isNotBlank() && !summaryBroken(head.summary, head.title) -> head.summary
+                        fixSummary != null -> fixSummary
                         else -> fresh.summary
                     }
                     val titleChanged = newTitle.trim() != fresh.title.trim()
@@ -511,11 +536,18 @@ class AiRefiner(private val app: CrowApp) {
                 val cats = app.categories.value
                 // слабое название (одно слово, капс): сначала пробуем крупный заголовок скрина
                 // крупный заголовок со скрина (нынешним чтением) надёжнее и старого названия, и выдумки ИИ
+                var fix: Pair<String?, String?> = null to null
                 val fromHeads = if (!lockTitle) {
                     val (text, heads) = rescan(fresh)
+                    fix = repair(fresh.title, fresh.summary, RuleAnalyzer.analyze(text, cats, heads))
                     headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
                 } else null
-                val base = if (fromHeads != null) fresh.copy(title = fromHeads.title, summary = fromHeads.summary.ifBlank { fresh.summary }) else fresh
+                val base = when {
+                    fromHeads != null -> fresh.copy(title = fromHeads.title, summary = fromHeads.summary.takeIf { it.isNotBlank() && !summaryBroken(it, fromHeads.title) } ?: fix.second ?: fresh.summary)
+                    fix.first != null || fix.second != null -> fresh.copy(title = fix.first ?: fresh.title, summary = fix.second ?: fresh.summary)
+                    else -> fresh
+                }
+                val fixed = base !== fresh
                 // название и описание из карточки: они учитывали крупный шрифт скрина
                 val rules0 = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = base.title, summary = base.summary)
                 // средняя и умная модель смотрят все карточки: «уверенность» правил (кроме переписки) ИИ не запрещает
@@ -531,7 +563,7 @@ class AiRefiner(private val app: CrowApp) {
                     if (rename) res0.copy(summary = if (RewriteCheck.summaryOk(res0.summary)) res0.summary else base.summary)
                     else res0.copy(title = base.title, summary = base.summary.ifBlank { res0.summary })
                 }
-                if (res1.source != "ai" && fromHeads == null) return@forEachIndexed
+                if (res1.source != "ai" && !fixed) return@forEachIndexed
                 // ИИ не ответил, но заголовок со скрина нашёлся — его и ставим
                 val res = when {
                     res1.source == "ai" -> res1

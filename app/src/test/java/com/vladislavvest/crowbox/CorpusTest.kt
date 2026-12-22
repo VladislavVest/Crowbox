@@ -248,4 +248,16 @@ class CorpusTest {
         assertTrue(!D.sameThing(c(1, "Сбер реквизиты", cat = "FINANCE"), c(2, "Сбер реквизиты", cat = "FINANCE")))
         assertTrue(D.twinOf(c(2, "Апостол"), listOf(c(1, "Апостол"), c(2, "Апостол")), setOf("1-2")) == null)
     }
+
+    @Test fun repairOld22dec() {
+        val R = com.vladislavvest.crowbox.ai.AiRefiner
+        val a = RuleAnalyzer.analyze("Салем\nГород Салем XVII века становится т\nместом страшных событий", cats, listOf("Город Салем XVII века становится т", "Салем"))
+        assertTrue(R.repair("Город Салем XVII века становится т", "Сериал ужасов о ведьмах", a).first == "Салем")
+        assertTrue(R.repair("Салем", "Сериал ужасов о ведьмах", a) == (null to null))
+        assertTrue(R.summaryBroken("WORLD LIBRARY / HALLOWEEN 04", "Волшебный лес"))
+        assertTrue(!R.summaryBroken("Мальчик с суровым отцом вдали от людей", "Волшебный лес"))
+        val D = com.vladislavvest.crowbox.scan.Dedup
+        fun c(id: Long, t: String) = com.vladislavvest.crowbox.data.Card(id = id, title = t, category = "MOVIES")
+        assertTrue(D.sameThing(c(1, "Вышка 2"), c(2, "Bышка 2")))
+    }
 }
