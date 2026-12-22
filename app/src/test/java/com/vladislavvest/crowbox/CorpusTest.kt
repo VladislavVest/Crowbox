@@ -269,4 +269,24 @@ class CorpusTest {
         val (t, s) = R.repair("ХАОСА", "Кино бесплатно", a)
         assertTrue("$s", s == a.summary)
     }
+
+    @Test fun test16fixes22dec() {
+        assertTrue(!RuleAnalyzer.isGoodTitle("Плюс Онлайн-кинотеатр"))
+        val a = RuleAnalyzer.analyze("Салем\n7.4 41K Salem\n2014 – 2017, ужасы, драма, фэнтези\nСША, 3 сезона, 18+", cats, listOf("Салем"))
+        assertTrue(a.summary, a.summary.startsWith("Salem · 2014"))
+    }
+
+    // дословно, как прочитал телефон vlad (test-0.2.1-16, «Что увидел ворон»)
+    @Test fun phoneReadKinopoisk22dec() {
+        val chaos = "xX kinopoisk.ru\nсмотреть кино бесплатно\nОнлайн-кинотеат\nПОСТУПЬ\nХАОСА\n6.5 225K Chaos Walking\n2021, фантастика, фэнтези, боевик\nСША, 14 49 мин, 18+\nЧИТЬ И\nПодписка Яндекс Плюс\n30 дней бесплатно, далее 399 Р в месяц\n4 Открыть в приложении"
+        val a = RuleAnalyzer.analyze(chaos, cats, listOf("смотреть кино бесплатно Онлайн-кинотеат ПОСТУПЬ ХАОСА", "4 Открыть в приложении", "xX kinopoisk.ru"))
+        assertTrue(a.title, a.title == "Поступь хаоса")
+        assertTrue(a.summary, a.summary == "Chaos Walking · 2021, фантастика, фэнтези, боевик")
+        assertTrue(com.vladislavvest.crowbox.ai.AiRefiner.moviePage(a, chaos)?.first == "Поступь хаоса")
+        val hook = "kinopoisk.ru\nПопробовать Плюс Онлайн-кинотеатр\nаТЬ Плюс\nНа крючке\n7.4 146K Eagle Eye\n2008, фантастика, боевик, триллер\nГермания, 1 ч 58 мин, 18+\nОткрыть в приложении\nЕще"
+        val b = RuleAnalyzer.analyze(hook, cats, listOf("Попробовать Плюс Онлайн-кинотеатр", "На крючке"))
+        assertTrue(b.title, b.title == "На крючке")
+        assertTrue(b.summary, b.summary == "Eagle Eye · 2008, фантастика, боевик, триллер")
+        assertTrue(!RuleAnalyzer.isGoodTitle("2021, фантастика, фэнтези, боевик"))
+    }
 }

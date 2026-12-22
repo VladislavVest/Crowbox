@@ -152,7 +152,8 @@ object RuleAnalyzer {
         } else null
         // Shorts / Reels / TikTok: название — подпись под видео (строка после «@автор»), а не надписи в кадре
         // Крупный заголовок в кадре («Апостол») важнее подписи под видео
-        val headTitle = headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) && titleLike(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
+        val pageTitle = if (categoryKey == Category.MOVIES.name && !chat) moviePageTitle(text) else null
+        val headTitle = pageTitle ?: headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) && titleLike(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
         val caption = if (headTitle != null) null else shortCaption(text)?.takeIf(::good)
         val title = when {
             chat && categoryKey == Category.OTHER.name -> tr("💬 Переписка", "💬 Chat")
@@ -264,7 +265,7 @@ object RuleAnalyzer {
     private val ratingRe = Regex("^\\s*(\\d[.,]\\d\\s+\\d+([.,]\\d+)?\\s*[KКMМkк]?|\\d+([.,]\\d+)?[KКMМ])\\s+")
 
     /** Строка года и жанров на странице фильма: «2021, фантастика, фэнтези, боевик». */
-    private val genreLineRe = Regex("^(19|20)\\d\\d,\\s*(драма|ужасы|триллер|фантастика|фэнтези|комедия|боевик|мультфильм|мелодрама|детектив|криминал|приключения|аниме|документальный|семейный|военный|история|биография|мюзикл|вестерн|спорт)")
+    private val genreLineRe = Regex("^(19|20)\\d\\d(\\s*[–—-]\\s*((19|20)\\d\\d|\\.\\.\\.|…))?,\\s*(сериал,\\s*)?(драма|ужасы|триллер|фантастика|фэнтези|комедия|боевик|мультфильм|мелодрама|детектив|криминал|приключения|аниме|документальный|семейный|военный|история|биография|мюзикл|вестерн|спорт)")
 
     private const val lookalike = "ABCEHKMOPTXYaceopxy"
     fun homoglyphMix(l: String): Boolean {
@@ -285,6 +286,31 @@ object RuleAnalyzer {
 
     /** Плашки перед названием: «Популярный», «Новинка», «Хит», «Эксклюзив». */
     private val badgeRe = Regex("^(популярн\\S*|новинка|новое|хит|эксклюзив\\S*|премьера|в тренде|топ\\s*\\d+)\\s+", RegexOption.IGNORE_CASE)
+    /**
+     * Страница фильма (Кинопоиск, Иви и т.п.): название стоит прямо над строкой «рейтинг + оригинальное название»,
+     * за которой идёт «год, жанры». Двухстрочное название капсом («ПОСТУПЬ / ХАОСА») склеиваем.
+     * Шапку сайта и кнопки сервиса не берём. Нет такого строения — null.
+     */
+    fun moviePageTitle(text: String): String? {
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val cyr = text.count { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' } > text.count { it in 'a'..'z' || it in 'A'..'Z' }
+        val i = lines.indices.firstOrNull { k ->
+            k > 0 && ratingRe.containsMatchIn(lines[k]) &&
+                (1..2).any { d -> lines.getOrNull(k + d)?.let { genreLineRe.containsMatchIn(tidy(it).lowercase()) } == true }
+        } ?: return null
+        fun ok(l: String) = isGoodTitle(l, cyr) && !isLabelLine(l) && !genreLineRe.containsMatchIn(l.lowercase()) && !ratingRe.containsMatchIn(l)
+        fun caps(l: String) = l.filter(Char::isLetter).let { it.length >= 2 && it == it.uppercase() }
+        // на русской странице название русское: латиница над рейтингом — это криво прочитанные буквы
+        fun latin(l: String) = l.filter(Char::isLetter).all { it in 'a'..'z' || it in 'A'..'Z' }
+        val one = dropBadge(tidy(lines[i - 1])).takeIf { ok(it) && !(cyr && latin(it)) } ?: return null
+        val two = lines.getOrNull(i - 2)?.let { dropBadge(tidy(it)) }
+        // вторая строка названия: обе капсом («ПОСТУПЬ / ХАОСА») или нижняя продолжает верхнюю с маленькой буквы
+        val joined = two != null && ok(two) && !(cyr && latin(two)) && ok("$two $one") &&
+            ((caps(one) && caps(two)) || one.first().isLowerCase())
+        val t = if (joined) "$two $one" else one
+        return fixSequelMark(calmCaps(t), text).take(60)
+    }
+
     fun dropBadge(t: String): String = t.replace(badgeRe, "").let { if (it.count(Char::isLetter) >= 3) it else t }
 
     /** «Джестер?» → «Джестер 2», если оригинальное название рядом кончается цифрой (OCR путает «2» и «?»). */
@@ -318,6 +344,7 @@ object RuleAnalyzer {
         "сообщени", "ответить", "переслать", "подписаться", "поделиться", "скачать", "установить", "обратная связь",
         "смотреть все", "показать все", "ещё", "еще", "назад", "далее", "отмена", "готово", "поиск",
         "добавить", "медиа, ссылки", "ссылки и файлы", "файлы", "избранное", "изменить", "редактировать",
+        "онлайн-кино", "онлайн кино", "кинотеат", "смотреть кино", "кино бесплатно", "яндекс плюс", "подписка", "кинотеатр с", "смотреть по подписке", "подключить и смотреть",
         "был(а)", "была в сети", "был в сети", "был недавно", "была недавно", "в корзину", "купить сейчас", "оформить заказ",
     )
 
@@ -328,6 +355,7 @@ object RuleAnalyzer {
         if (l.count(Char::isLetter) < 3 || l.length > 70 || l.endsWith(":")) return false
         // «ТЕНИ HAA РЕКОЙ»: русские буквы прочитаны латинскими двойниками — строка прочитана неверно
         if (homoglyphMix(l)) return false
+        if (genreLineRe.containsMatchIn(l.lowercase())) return false
         if (urlRe.containsMatchIn(l) || isUiLine(l) || isAdLine(l)) return false
         // однословные кнопки («назад», «далее», «поиск») ищем только в коротких строках: «десять лет назад» — не кнопка
         val wordsN = l.split(Regex("\\s+")).size

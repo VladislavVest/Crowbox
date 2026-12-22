@@ -34,6 +34,14 @@ class AiRefiner(private val app: CrowApp) {
         return t to s
     }
 
+    /** Страница фильма узнана по строению: название и описание («Orig · год, жанры») берём от правил, ИИ их не меняет. */
+    internal fun moviePage(a: Analysis, text: String): Pair<String, String>? {
+        if (a.category != Category.MOVIES.name) return null
+        val t = RuleAnalyzer.moviePageTitle(text) ?: return null
+        if (a.title != t || " · " !in a.summary) return null
+        return t to a.summary
+    }
+
     internal fun summaryBroken(summary: String, title: String): Boolean {
         val n = { x: String -> x.lowercase().filter { it.isLetterOrDigit() } }
         val s = summary.trim()
@@ -302,7 +310,8 @@ class AiRefiner(private val app: CrowApp) {
                     val ruleNow = RuleAnalyzer.analyze(text, cats, heads)
                     val (fixTitle, fixSummary) = repair(fresh.title, fresh.summary, ruleNow)
                     val rules = ruleNow.copy(title = fixTitle ?: fresh.title, summary = fixSummary ?: fresh.summary, category = fresh.category)
-                    val resAi = try {
+                    val page = if (fresh.category == Category.MOVIES.name) moviePage(ruleNow, text) else null
+                    val resAi = if (page != null) rules.copy(source = "rules") else try {
                         llm.similar = similarOf(fresh)
                         llm.analyze(text, rules, cats, heads)
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -315,18 +324,21 @@ class AiRefiner(private val app: CrowApp) {
                         rules.copy(source = "rules")
                     }
                     app.prefs.aiLoading = false
-                    if (resAi.source != "ai" && head == null && fixTitle == null && fixSummary == null) {
+                    if (resAi.source != "ai" && head == null && fixTitle == null && fixSummary == null && page == null) {
                         failure = tr("ИИ ответил непонятно", "AI gave an unclear answer") + llm.lastAnswer.trim().take(60).let { if (it.isNotEmpty()) ": «$it»" else "" }
                         return@forEachIndexed
                     }
                     val newTitle = when {
+                        page != null -> page.first
                         head != null -> head.title
-                        resAi.source == "ai" && RewriteCheck.titleOk(resAi.title, fresh.title, text) && RuleAnalyzer.titleLike(resAi.title) -> resAi.title
+                        // в папке ИИ переписывает только слабые названия; в одной карточке — по просьбе хозяина
+                        resAi.source == "ai" && (onlyId != null || titleWeak(fresh.title)) && RewriteCheck.titleOk(resAi.title, fresh.title, text) && RuleAnalyzer.titleLike(resAi.title) && RuleAnalyzer.isGoodTitle(resAi.title) -> resAi.title
                         fixTitle != null -> fixTitle
                         else -> fresh.title
                     }.take(90)
                     // у страницы фильма суть от правил точнее: оригинальное название, год, жанры
                     val newSummary = when {
+                        page != null -> page.second
                         head != null && head.category == Category.MOVIES.name && " · " in head.summary -> head.summary
                         fixSummary != null && " · " in fixSummary -> fixSummary
                         resAi.source == "ai" && RewriteCheck.summaryOk(resAi.summary) && !summaryBroken(resAi.summary, resAi.title) -> resAi.summary
@@ -443,12 +455,8 @@ class AiRefiner(private val app: CrowApp) {
         val n = { x: String -> x.lowercase().replace('ё', 'е').replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim() }
         val h = n(head); val c = n(current)
         if (h == c || h.isEmpty()) return false
-        if (titleWeak(current) || !RuleAnalyzer.titleLike(current)) return true
-        // нынешнее название само крупное на скрине — оно и есть заголовок
-        if (heads.any { n(RuleAnalyzer.dropBadge(it)) == c }) return false
-        // одно — часть другого («Салем» и «Город Салем XVII века…»): оставляем короткое и точное
-        if (c.isNotEmpty() && (h.contains(c) || c.contains(h))) return false
-        return true
+        // хорошее название («На крючке») не меняем ни на что: заголовок скрина бывает и шапкой сервиса
+        return titleWeak(current) || !RuleAnalyzer.titleLike(current)
     }
 
 
@@ -571,12 +579,16 @@ class AiRefiner(private val app: CrowApp) {
                 // слабое название (одно слово, капс): сначала пробуем крупный заголовок скрина
                 // крупный заголовок со скрина (нынешним чтением) надёжнее и старого названия, и выдумки ИИ
                 var fix: Pair<String?, String?> = null to null
+                var page: Pair<String, String>? = null
                 val fromHeads = if (!lockTitle) {
                     val (text, heads) = scans[fresh.id] ?: rescan(fresh)
-                    fix = repair(fresh.title, fresh.summary, RuleAnalyzer.analyze(text, cats, heads))
+                    val ruleNow = RuleAnalyzer.analyze(text, cats, heads)
+                    fix = repair(fresh.title, fresh.summary, ruleNow)
+                    page = moviePage(ruleNow, text)
                     headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
                 } else null
                 val base = when {
+                    page != null -> fresh.copy(title = page!!.first, summary = page!!.second)
                     fromHeads != null -> fresh.copy(title = fromHeads.title, summary = fromHeads.summary.takeIf { it.isNotBlank() && !summaryBroken(it, fromHeads.title) } ?: fix.second ?: fresh.summary)
                     fix.first != null || fix.second != null -> fresh.copy(title = fix.first ?: fresh.title, summary = fix.second ?: fresh.summary)
                     else -> fresh
@@ -604,6 +616,7 @@ class AiRefiner(private val app: CrowApp) {
                     else -> res1.copy(category = fresh.category, title = base.title, summary = base.summary, action = fresh.action, details = fresh.details, link = fresh.link)
                 }.let { r -> if (lockFolder) r.copy(category = fresh.category, action = fresh.action) else r }
                     .let { r -> if (lockTitle) r.copy(title = fresh.title, summary = fresh.summary) else r }
+                    .let { r -> page?.let { p -> r.copy(title = p.first, summary = p.second) } ?: r }
                 if (res.category == fresh.category && res.title == fresh.title && res.summary == fresh.summary && fresh.source != "rules") { improved++; return@forEachIndexed }
                 dao.update(
                     fresh.copy(
