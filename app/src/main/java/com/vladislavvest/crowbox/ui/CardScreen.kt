@@ -285,6 +285,7 @@ private fun ViewCard(
             Text(tr("🌐 Нет интернета: название и картинку ворон подтянет позже сам", "🌐 No internet: the crow will fetch the title and picture later"), style = MaterialTheme.typography.bodySmall)
         }
         SmartActions(c)
+        QrAction(c)
         Spacer(Modifier.height(14.dp))
         GlowButton(if (c.done) tr("Вернуть в планы", "Back to to-do") else "✓  " + doneLabel(c.category), onClick = onToggleDone)
         var findQuery by remember(c.id) { mutableStateOf<String?>(null) }
@@ -490,3 +491,62 @@ private fun ReminderDialog(c: com.vladislavvest.crowbox.data.Card, onDismiss: ()
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Закрыть", "Close"), color = Pal.Soft) } },
     )
 }
+
+
+/** Если на скрине есть QR-код — кнопка «Открыть QR». Перед открытием показываем, куда он ведёт. */
+@Composable
+private fun QrAction(c: Card) {
+    if (c.imageUri.isBlank()) return
+    val ctx = LocalContext.current
+    val qr by androidx.compose.runtime.produceState<String?>(null, c.imageUri) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.vladislavvest.crowbox.scan.Qr.read(ctx, c.imageUri) }
+    }
+    val text = qr ?: return
+    var ask by remember { mutableStateOf(false) }
+    Spacer(Modifier.height(10.dp))
+    Chip(tr("🔳 Открыть QR-код", "🔳 Open QR code"), Pal.Gold) { ask = true }
+    if (ask) {
+        val link = com.vladislavvest.crowbox.scan.Qr.isLink(text)
+        AlertDialog(
+            onDismissRequest = { ask = false },
+            containerColor = Pal.Deep,
+            title = { Text(if (link) tr("QR-код ведёт сюда", "The QR code leads here") else tr("В QR-коде написано", "The QR code says"), style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column {
+                    Text(text.take(400), style = MaterialTheme.typography.bodyMedium)
+                    if (link) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(tr("Открывай, только если доверяешь этому адресу.", "Only open it if you trust this address."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                    }
+                }
+            },
+            confirmButton = {
+                if (link) TextButton(onClick = {
+                    ask = false
+                    val url = if (text.startsWith("www.", true)) "https://$text" else text
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        .onFailure { qrToast(ctx, tr("Нет приложения, чтобы это открыть", "No app to open this")) }
+                }) { Text(tr("Открыть", "Open"), color = Pal.Amber) }
+                else TextButton(onClick = {
+                    ask = false
+                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("QR", text))
+                    qrToast(ctx, tr("Скопировано", "Copied"))
+                }) { Text(tr("Скопировать", "Copy"), color = Pal.Amber) }
+            },
+            dismissButton = {
+                Row {
+                    if (link) TextButton(onClick = {
+                        ask = false
+                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("QR", text))
+                        qrToast(ctx, tr("Скопировано", "Copied"))
+                    }) { Text(tr("Скопировать", "Copy"), color = Pal.Soft) }
+                    TextButton(onClick = { ask = false }) { Text(tr("Закрыть", "Close"), color = Pal.Soft) }
+                }
+            },
+        )
+    }
+}
+
+private fun qrToast(ctx: android.content.Context, s: String) = android.widget.Toast.makeText(ctx, s, android.widget.Toast.LENGTH_SHORT).show()

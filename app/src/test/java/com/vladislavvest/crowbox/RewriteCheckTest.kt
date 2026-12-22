@@ -38,3 +38,16 @@ class RewriteCheckTest {
         assertTrue(RewriteCheck.summaryOk("Роман Ремарка, прочитать позже"))
     }
 }
+
+class WeakTitleTest {
+    @org.junit.Test fun weak() {
+        val w = com.vladislavvest.crowbox.ai.RewriteCheck::weakTitle
+        org.junit.Assert.assertTrue(w("ИГРАЕМ"))
+        org.junit.Assert.assertTrue(w("GM Hikaru (3226)"))
+        org.junit.Assert.assertTrue(w("@klementysychev"))
+        org.junit.Assert.assertTrue(w("Дюна"))
+        org.junit.Assert.assertFalse(w("Накамура-первая кровь!"))
+        org.junit.Assert.assertFalse(w("Мастер и Маргарита"))
+        org.junit.Assert.assertFalse(w("Сырники как в детстве"))
+    }
+}

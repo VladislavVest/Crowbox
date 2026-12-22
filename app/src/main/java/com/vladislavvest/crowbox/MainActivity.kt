@@ -23,6 +23,7 @@ import com.vladislavvest.crowbox.ui.CardScreen
 import com.vladislavvest.crowbox.ui.CategoryScreen
 import com.vladislavvest.crowbox.ui.CrowTheme
 import com.vladislavvest.crowbox.ui.HelpScreen
+import com.vladislavvest.crowbox.ui.WelcomeScreen
 import com.vladislavvest.crowbox.ui.HomeScreen
 import com.vladislavvest.crowbox.ui.SettingsScreen
 import com.vladislavvest.crowbox.ui.SplashScreen
@@ -52,8 +53,11 @@ class MainActivity : ComponentActivity() {
                     return@CrowTheme
                 }
                 val nav = rememberNavController()
-                val start = remember { if (app.prefs.helpShown) "home" else "help" }
+                val start = remember { if (app.prefs.helpShown) "home" else "welcome" }
                 NavHost(navController = nav, startDestination = start) {
+                    composable("welcome") {
+                        WelcomeScreen(onDone = { nav.navigate("home") { popUpTo("welcome") { inclusive = true } } })
+                    }
                     composable("help") {
                         HelpScreen(onDone = {
                             if (!nav.popBackStack()) nav.navigate("home") { popUpTo("help") { inclusive = true } }

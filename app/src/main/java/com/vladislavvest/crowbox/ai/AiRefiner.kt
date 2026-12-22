@@ -32,6 +32,8 @@ class AiRefiner(private val app: CrowApp) {
         val forCard: Long? = null,
         /** Сколько карточек ворон проверил в последний раз (для облачка «Проверил N, переложил M»). */
         val checked: Int = 0,
+        /** Что ворон переименовал: (карточка, было, стало). */
+        val renamed: List<Triple<Long, String, String>> = emptyList(),
     )
 
     private val _state = MutableStateFlow(State())
@@ -50,6 +52,9 @@ class AiRefiner(private val app: CrowApp) {
     /** Название от правил годится: не обрывок, не кнопка, не «Скриншот»/«Картинка». */
     private fun titleOk(t: String): Boolean =
         RuleAnalyzer.isGoodTitle(t) && !t.startsWith("🖼") && !t.contains(tr("Скриншот", "Screenshot")) && t.count(Char::isLetter) >= 4
+
+    /** Название слабое, ИИ может его переписать (см. RewriteCheck.weakTitle). */
+    fun titleWeak(t: String): Boolean = !titleOk(t) || RewriteCheck.weakTitle(t)
 
     /** Быстрый режим с лёгкой моделью: запускается сам после проверки скринов (своя настройка, по умолчанию включено). */
     private val fastLight: Boolean get() = fastMode && app.models.kind != ModelManager.Kind.SMART
@@ -163,11 +168,13 @@ class AiRefiner(private val app: CrowApp) {
     /** Вернуть карточки, которые ворон переложил, на прежние места. */
     fun undoMoves() {
         val moves = _state.value.moved
-        if (moves.isEmpty()) return
+        if (moves.isEmpty() && _state.value.renamed.isEmpty()) return
         app.scope.launch {
             val dao = app.db.cards()
             moves.forEach { (id, from, to) -> moveBack(id, from, to) }
-            _state.value = State(lastResult = tr("Вернул на место: ${moves.size}. Запомнил, в следующий раз так не сделаю", "Moved back: ${moves.size}. Noted, I won't do that again"))
+            val names = _state.value.renamed
+            names.forEach { (id, old, new) -> renameBack(id, old, new) }
+            _state.value = State(lastResult = tr("Вернул как было: ${moves.size + names.size}. Запомнил, в следующий раз так не сделаю", "Undone: ${moves.size + names.size}. Noted, I won't do that again"))
         }
     }
 
@@ -176,6 +183,21 @@ class AiRefiner(private val app: CrowApp) {
         val m = _state.value.moved.firstOrNull { it.first == id } ?: return
         _state.value = _state.value.copy(moved = _state.value.moved - m)
         app.scope.launch { moveBack(m.first, m.second, m.third) }
+    }
+
+    /** Вернуть прежнее название. Ворон запоминает, как хозяин называет такие скрины. */
+    fun undoRename(id: Long) {
+        val m = _state.value.renamed.firstOrNull { it.first == id } ?: return
+        _state.value = _state.value.copy(renamed = _state.value.renamed - m)
+        app.scope.launch { renameBack(m.first, m.second, m.third) }
+    }
+
+    private suspend fun renameBack(id: Long, old: String, new: String) {
+        val dao = app.db.cards()
+        val c = dao.byIdOnce(id) ?: return
+        if (c.title != new) return
+        dao.update(c.copy(title = old, source = "manual"))
+        if (c.ocrText.isNotBlank()) app.prefs.rememberTitle(c.ocrText, old)
     }
 
     private suspend fun moveBack(id: Long, from: String, to: String) {
@@ -398,6 +420,7 @@ class AiRefiner(private val app: CrowApp) {
         _state.value = State(running = true, step = tr("Просыпается ИИ (до минуты)…", "AI is waking up (up to a minute)…"), total = queue.size)
         var llm: LlmAnalyzer? = null
         var improved = 0
+        val renamed = ArrayList<Triple<Long, String, String>>()
         val moved = ArrayList<Triple<Long, String, String>>()
         try {
             app.prefs.aiLoading = true
@@ -426,9 +449,12 @@ class AiRefiner(private val app: CrowApp) {
                     if (quickMode) llm.classify(fresh.ocrText, rules, cats) else llm.analyze(fresh.ocrText, rules, cats)
                 }.getOrNull()
                     ?: return@forEachIndexed
-                // хорошее название от правил оставляем; кривое ИИ переписывает
-                val res = if (quickMode || res0.source != "ai" || !titleOk(fresh.title)) res0
+                // хорошее название от правил оставляем; слабое ИИ переписывает, если новое взято из слов со скрина
+                val res = if (quickMode || res0.source != "ai") res0 else {
+                    val rename = titleWeak(fresh.title) && RewriteCheck.titleOk(res0.title, fresh.title, fresh.ocrText)
+                    if (rename) res0.copy(summary = if (RewriteCheck.summaryOk(res0.summary)) res0.summary else fresh.summary)
                     else res0.copy(title = fresh.title, summary = fresh.summary.ifBlank { res0.summary })
+                }
                 if (res.source != "ai") return@forEachIndexed
                 dao.update(
                     fresh.copy(
@@ -443,13 +469,14 @@ class AiRefiner(private val app: CrowApp) {
                 )
                 improved++
                 if (res.category != fresh.category) moved += Triple(fresh.id, fresh.category, res.category)
+                if (res.title.trim() != fresh.title.trim()) renamed += Triple(fresh.id, fresh.title, res.title)
                 // Первая карточка прошла — значит памяти хватает, флаг «упало» больше не нужен
                 app.prefs.aiLoading = false
             }
             _state.value = State(
                 lastResult = (if (quickMode) tr("Ворон проверил карточек: $improved", "Cards checked by the crow: $improved") else tr("ИИ уточнил карточек: $improved", "Cards refined by AI: $improved")) +
                     if (moved.isNotEmpty()) tr(". Переложил в другие папки: ${moved.size}", ". Moved to other folders: ${moved.size}") else tr(". Все лежали на своих местах", ". Everything was in its place"),
-                moved = moved, checked = improved,
+                moved = moved, checked = improved, renamed = renamed,
             )
             if (improved > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {

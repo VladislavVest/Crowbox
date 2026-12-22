@@ -442,39 +442,45 @@ private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, locked: Bo
 }
 
 
-/** Облачко ворона после проверки ИИ: «Проверил 12, переложил 3». Нажал — видно, что куда переехало, и можно вернуть. */
+/** Облачко ворона после проверки ИИ: «Проверил 12, переложил 3, переименовал 2». Нажал — видно, что изменилось, и можно вернуть. */
 @Composable
 private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State) {
     val app = CrowApp.instance
     val firstMoved = remember(ai.checked, ai.lastResult) { ai.moved.size }
+    val firstRenamed = remember(ai.checked, ai.lastResult) { ai.renamed.size }
+    val changed = firstMoved + firstRenamed
     var open by remember(ai.checked, ai.lastResult) { mutableStateOf(false) }
     val titles by remember(ai.moved) {
         kotlinx.coroutines.flow.flow { emit(ai.moved.associate { (id, _, _) -> id to (app.db.cards().byIdOnce(id)?.title ?: "") }) }
     }.collectAsState(initial = emptyMap())
-    if (firstMoved == 0) {
+    if (changed == 0) {
         // всё на месте — коротко сказать и спрятаться
         LaunchedEffect(ai.checked, ai.lastResult) { kotlinx.coroutines.delay(5000); app.refiner.clearResult() }
     }
+    val head = buildList {
+        add(tr("Проверил ${ai.checked}", "Checked ${ai.checked}"))
+        if (firstMoved > 0) add(tr("переложил $firstMoved", "moved $firstMoved"))
+        if (firstRenamed > 0) add(tr("переименовал $firstRenamed", "renamed $firstRenamed"))
+    }.joinToString(", ")
     Column(
         Modifier.fillMaxWidth()
             .background(Pal.Dusk, RoundedCornerShape(16.dp))
-            .clickable(enabled = firstMoved > 0) { open = !open }
+            .clickable(enabled = changed > 0) { open = !open }
             .padding(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CrowPicture(Modifier.size(36.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                if (firstMoved == 0) tr("Проверил ${ai.checked}, всё на месте ✓", "Checked ${ai.checked}, everything is in place ✓")
-                else tr("Проверил ${ai.checked}, переложил $firstMoved", "Checked ${ai.checked}, moved $firstMoved"),
+                if (changed == 0) tr("Проверил ${ai.checked}, всё на месте ✓", "Checked ${ai.checked}, everything is in place ✓") else head,
                 style = MaterialTheme.typography.bodyMedium, color = Pal.Gold, modifier = Modifier.weight(1f),
             )
-            if (firstMoved > 0) Text(if (open) "▲" else tr("что? ▼", "what? ▼"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+            if (changed > 0) Text(if (open) "▲" else tr("что? ▼", "what? ▼"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
         }
         if (open) {
             Spacer(Modifier.height(6.dp))
-            if (ai.moved.isEmpty()) {
-                Text(tr("Всё вернул как было. Запомнил, в следующий раз так не сделаю", "Moved everything back. Noted, I won't do that again"), style = MaterialTheme.typography.bodySmall)
+            if (ai.moved.isEmpty() && ai.renamed.isEmpty()) {
+                Text(tr("Всё вернул как было. Запомнил, в следующий раз так не сделаю", "Undid everything. Noted, I won't do that again"), style = MaterialTheme.typography.bodySmall)
             }
             ai.moved.forEach { (id, from, to) ->
                 val f = app.catOf(from); val t = app.catOf(to)
@@ -487,12 +493,23 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State) {
                     Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoOne(id) }
                 }
             }
-            if (ai.moved.size > 1) {
+            if (ai.renamed.isNotEmpty()) {
+                if (ai.moved.isNotEmpty()) Spacer(Modifier.height(6.dp))
+                Text(tr("✏️ Новые названия", "✏️ New titles"), style = MaterialTheme.typography.labelLarge, color = Pal.Amber)
+            }
+            ai.renamed.forEach { (id, old, new) ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                    Text("«${old.take(30)}» → «${new.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(6.dp))
+                    Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
+                }
+            }
+            if (ai.moved.size + ai.renamed.size > 1) {
                 Spacer(Modifier.height(6.dp))
                 GhostButton(tr("↩  Вернуть всё", "↩  Undo all"), color = Pal.Muted) { app.refiner.undoMoves() }
             }
             Spacer(Modifier.height(4.dp))
-            Text(tr("Что вернёшь, ворон запомнит и похожие скрины будет класть так же, как ты.", "Whatever you undo, the crow remembers and will sort similar screenshots your way."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+            Text(tr("Что вернёшь, ворон запомнит и похожие скрины будет раскладывать и называть так же, как ты.", "Whatever you undo, the crow remembers and will sort and name similar screenshots your way."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
         }
     }
 }

@@ -191,6 +191,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("gamesAdded", false)
         set(v) = sp.edit { putBoolean("gamesAdded", v) }
 
+    /** Подпись со ссылкой на Crowbox, когда делишься карточкой. */
+    var shareSignature: Boolean
+        get() = sp.getBoolean("shareSignature", true)
+        set(v) = sp.edit { putBoolean("shareSignature", v) }
+
     var bgScan: Boolean
         get() = sp.getBoolean("bgScan", true)
         set(v) = sp.edit { putBoolean("bgScan", v) }

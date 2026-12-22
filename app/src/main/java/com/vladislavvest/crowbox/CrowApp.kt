@@ -275,6 +275,8 @@ class CrowApp : Application() {
         const val FEEDBACK_URL = "https://t.me/vestimo_studio"
         /** Политика конфиденциальности (файл PRIVACY.md в репозитории). */
         const val PRIVACY_URL = "https://github.com/VladislavVest/Crowbox/blob/main/PRIVACY.md"
+        /** Куда вести из подписи «Сохранено в Crowbox»: последняя версия на GitHub. */
+        const val DOWNLOAD_URL = "https://github.com/VladislavVest/Crowbox/releases/latest"
         const val RUSTORE_URL = "https://www.rustore.ru/catalog/app/com.vladislavvest.crowbox"
     }
 }

@@ -15,7 +15,14 @@ object Share {
         if (card.summary.isNotBlank()) append(card.summary).append('\n')
         if (card.details.isNotBlank()) append('\n').append(card.details).append('\n')
         if (card.link.isNotBlank()) append('\n').append(card.link).append('\n')
-        append(tr("\nСохранено в Crowbox", "\nSaved in Crowbox"))
+        append(signature())
+    }
+
+    /** «Сохранено в Crowbox» со ссылкой; выключается в Меню ☰ → Вид и звук. */
+    fun signature(): String {
+        if (!com.vladislavvest.crowbox.CrowApp.instance.prefs.shareSignature) return ""
+        val link = if (com.vladislavvest.crowbox.BuildConfig.SELF_UPDATE) com.vladislavvest.crowbox.CrowApp.DOWNLOAD_URL else com.vladislavvest.crowbox.CrowApp.RUSTORE_URL
+        return tr("\n🪶 Сохранено в Crowbox: $link", "\n🪶 Saved in Crowbox: $link")
     }
 
     fun send(ctx: Context, card: Card, withImage: Boolean) {

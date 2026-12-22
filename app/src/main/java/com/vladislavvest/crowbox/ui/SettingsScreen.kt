@@ -97,10 +97,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize()) {
             TopBar(sections.firstOrNull { it.first == section }?.second ?: tr("Меню", "Menu"), { if (section != null) section = null else onBack() }) {
-                if (section == null) {
-                    Chip(tr("❓ Справка", "❓ Help"), Pal.Amber, onClick = openHelp)
-                    Spacer(Modifier.width(8.dp))
-                }
+
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(),
@@ -129,12 +126,15 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     ) {
                         Chip(tr("❓ Справка", "❓ Help"), Pal.Amber, onClick = openHelp)
                         Chip(tr("💬 Отзыв", "💬 Feedback"), Pal.Amber) { open(CrowApp.FEEDBACK_URL) }
-                        Chip(tr("🧡 Поддержать", "🧡 Support"), Pal.Orange) { section = "support" }
+                        Chip(tr("🧡 Поддержать", "🧡 Support"), Pal.Orange) {
+                            if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true
+                        }
                     }
                     Text(
-                        "Crowbox ${app.updater.currentVersion} · Vestimo Studio",
+                        "Crowbox ${app.updater.currentVersion} · Vestimo Studio · ✈️ @vestimo13",
                         style = MaterialTheme.typography.bodySmall, color = Pal.Muted,
-                        modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().clickable { open(CrowApp.TELEGRAM_URL) }.padding(vertical = 6.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
                 // Язык и размер текста
@@ -409,6 +409,19 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         )
                     }
                     Spacer(Modifier.height(12.dp))
+                    var signature by remember { mutableStateOf(app.prefs.shareSignature) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Подпись «Сохранено в Crowbox»", "«Saved in Crowbox» signature"), style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Когда делишься карточкой, внизу короткая строка со ссылкой на Crowbox", "When you share a card, a short line with a link to Crowbox goes at the bottom"), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = signature,
+                            onCheckedChange = { signature = it; app.prefs.shareSignature = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                     var reorderOpen by remember { mutableStateOf(false) }
                     GhostButton(tr("↕️  Порядок папок", "↕️  Folder order"), Modifier.fillMaxWidth()) { reorderOpen = true }
                     if (reorderOpen) ReorderFoldersDialog(onDismiss = { reorderOpen = false })
@@ -558,36 +571,6 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     }
                 }
 
-                // Поддержать автора
-                if (section == "support") Panel(Modifier.fillMaxWidth()) {
-                    Text(tr("🧡 Поддержать автора", "🧡 Support the author"), style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(tr("Crowbox бесплатный и без рекламы. Если он тебе пригодился, можно поддержать автора на Boosty.", "Crowbox is free and ad-free. If it helped you, you can support the author on Boosty."), style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(10.dp))
-                    GlowButton(tr("Поддержать", "Support")) {
-                        if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    GhostButton(tr("💬  Написать отзыв", "💬  Send feedback"), Modifier.fillMaxWidth()) { open(CrowApp.FEEDBACK_URL) }
-                }
-
-                // О разработчике
-                if (section == "support") Panel(Modifier.fillMaxWidth()) {
-                    Text(tr("ℹ️ О разработчике", "ℹ️ About the developer"), style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Vestimo Studio", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(4.dp))
-                    val who = listOfNotNull(
-                        tr("Контакт: t.me/vestimo13", "Contact: t.me/vestimo13"),
-                    )
-                    Text(who.joinToString("\n"), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Text(tr("Crowbox ${app.updater.currentVersion}. Идеи, ошибки и пожелания пиши в Telegram.", "Crowbox ${app.updater.currentVersion}. Send ideas, bugs and wishes on Telegram."), style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(10.dp))
-                    GhostButton("✈️  @vestimo13", Modifier.fillMaxWidth()) { open(CrowApp.TELEGRAM_URL) }
-                    Spacer(Modifier.height(8.dp))
-                    GhostButton(tr("🔒  Политика конфиденциальности", "🔒  Privacy policy"), Modifier.fillMaxWidth(), color = Pal.Muted) { open(CrowApp.PRIVACY_URL) }
-                }
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -809,7 +792,6 @@ private fun menuSections(): List<Triple<String, String, String>> = listOf(
     Triple("remind", tr("🔔 Напоминания", "🔔 Reminders"), tr("Раз в неделю о том, что в планах", "Weekly about your to-dos")),
     Triple("data", tr("🔒 Секретные папки и данные", "🔒 Secret folders and data"), tr("Пароль, начать с чистого листа", "Password, start from scratch")),
     Triple("updates", tr("🔄 Обновления", "🔄 Updates"), tr("Версия ${CrowApp.instance.updater.currentVersion}", "Version ${CrowApp.instance.updater.currentVersion}")),
-    Triple("support", tr("🧡 Поддержать и связаться", "🧡 Support and contact"), tr("Boosty, отзыв, Telegram", "Boosty, feedback, Telegram")),
 )
 
 /** «Для продвинутых»: тонкая настройка ИИ и своя модель из файла. */

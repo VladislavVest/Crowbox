@@ -113,7 +113,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                         val text = chosen.joinToString("\n") { c -> "• " + c.title + (if (c.link.isNotBlank()) " " + c.link else "") }
                         ctx.startActivity(android.content.Intent.createChooser(
                             android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(android.content.Intent.EXTRA_TEXT, tr("${cat.emoji} ${cat.title}:\n$text\n\nСобрано в Crowbox", "${cat.emoji} ${cat.title}:\n$text\n\nCollected in Crowbox")),
+                                .putExtra(android.content.Intent.EXTRA_TEXT, "${cat.emoji} ${cat.title}:\n$text\n" + Share.signature()),
                             tr("Поделиться списком", "Share list"),
                         ))
                     }
