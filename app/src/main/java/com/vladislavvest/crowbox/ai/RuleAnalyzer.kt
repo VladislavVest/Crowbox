@@ -58,13 +58,16 @@ object RuleAnalyzer {
         // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
         // крупные строки (заголовок) считаем дважды: суть скрина обычно там
         // строки «@автор» (имя канала) тоже не суть: «@МузейГарриПоттера» не делает скрин «местом»
-        val lower = (text.lines() + headlines).filterNot { isAdLine(it) || isUiLine(it) || it.trim().startsWith("@") }.joinToString("\n").lowercase()
+        val lower = (text.lines() + headlines).filterNot { isAdLine(it) || isUiLine(it) || isLabelLine(it) || it.trim().startsWith("@") }.joinToString("\n").lowercase()
         val scores = HashMap<String, Int>()
         Markers.byCategory.forEach { (cat, set) -> scores[cat.name] = Markers.score(lower, set) }
         fun add(c: Category, n: Int) { scores[c.name] = (scores[c.name] ?: 0) + n }
         // Страница фильма: «16+», «1 ч 38 мин», «2 сезон», «серия 5»
         add(Category.MOVIES, ageRe.findAll(lower).count().coerceAtMost(2) + durationRe.findAll(lower).count() * 3 +
             minutesRe.findAll(lower).count().coerceAtMost(1) + seasonRe.findAll(lower).count().coerceAtMost(2) * 2)
+        // Карточка фильма: строка «2021, фантастика, боевик» и «6.5 225K Chaos Walking»
+        if (text.lines().any { genreLineRe.containsMatchIn(it.trim().lowercase()) }) add(Category.MOVIES, 4)
+        if (text.lines().any { ratingRe.containsMatchIn(it) && it.count(Char::isLetter) >= 3 }) add(Category.MOVIES, 3)
         // Список треков: «Исполнитель - Песня» и длительности «3:45»
         val trackLines = text.lines().count { isTrackLine(it) }
         val clips = clipRe.findAll(text).count()
@@ -148,15 +151,17 @@ object RuleAnalyzer {
             }
         } else null
         // Shorts / Reels / TikTok: название — подпись под видео (строка после «@автор»), а не надписи в кадре
-        val caption = shortCaption(text)?.takeIf(::good)
+        // Крупный заголовок в кадре («Апостол») важнее подписи под видео
+        val headTitle = headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
+        val caption = if (headTitle != null) null else shortCaption(text)?.takeIf(::good)
         val title = when {
             chat && categoryKey == Category.OTHER.name -> tr("💬 Переписка", "💬 Chat")
             chatPoint != null -> chatPoint
             caption != null -> caption
             trackTitle != null && trackTitle.isNotBlank() -> trackTitle
-            else -> headlines.map(::tidy).firstOrNull(::good)?.let(::calmCaps)
+            else -> headTitle
                 ?: quotedRe.find(text)?.groupValues?.get(1)?.let(::tidy)?.takeIf(::good)
-                ?: text.lines().filterNot(::isBackHeader).map(::tidy).firstOrNull { l ->
+                ?: text.lines().filterNot { isBackHeader(it) || isLabelLine(it) || ratingRe.containsMatchIn(it) }.map(::tidy).firstOrNull { l ->
                     val words = l.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
                     (words >= 2 || l.count { it.isLetter() } >= 8 || l.matches(Regex("[А-ЯЁ][а-яё]{4,}"))) && good(l)
                 }
@@ -165,7 +170,15 @@ object RuleAnalyzer {
         }.take(60)
 
         // Коротко: первая содержательная строка (не заголовок, не кнопка, не баннер)
-        val summary = text.lines()
+        // Страница фильма: суть — оригинальное название, год и жанры («Chaos Walking · 2021, фантастика, боевик»)
+        val movieCard = if (categoryKey == Category.MOVIES.name) {
+            val genre = text.lines().map { tidy(it) }.firstOrNull { genreLineRe.containsMatchIn(it.lowercase()) }
+            val orig = text.lines().firstOrNull { ratingRe.containsMatchIn(it) }?.replace(ratingRe, "")?.let(::tidy)
+                ?.takeIf { it.count(Char::isLetter) >= 3 && !it.equals(title, true) }
+            genre?.let { g -> listOfNotNull(orig, g).joinToString(" · ") }
+        } else null
+        val summary = movieCard ?: text.lines()
+            .filterNot(::isLabelLine)
             .map { tidy(it.replace(ratingRe, "")) }
             .filter { it.count(Char::isLetter) >= 8 && !it.equals(title, true) && !title.startsWith(it, true) && good(it) }
             // на русском постере строка-оригинальное название («Chaos Walking») — не суть, жанр и год полезнее
@@ -248,7 +261,41 @@ object RuleAnalyzer {
 
     /** Убираем обрывки по краям: «© Заблокировано», «= ЕИНОПОИСК», «+ Reels»». */
     /** Рейтинг и число оценок в начале строки («6.5 225K Chaos Walking»). */
-    private val ratingRe = Regex("^\\s*\\d[.,]\\d\\s+\\d+([.,]\\d+)?\\s*[KКMМkк]?\\s+")
+    private val ratingRe = Regex("^\\s*(\\d[.,]\\d\\s+\\d+([.,]\\d+)?\\s*[KКMМkк]?|\\d+([.,]\\d+)?[KКMМ])\\s+")
+
+    /** Строка года и жанров на странице фильма: «2021, фантастика, фэнтези, боевик». */
+    private val genreLineRe = Regex("^(19|20)\\d\\d,\\s*(драма|ужасы|триллер|фантастика|фэнтези|комедия|боевик|мультфильм|мелодрама|детектив|криминал|приключения|аниме|документальный|семейный|военный|история|биография|мюзикл|вестерн|спорт)")
+
+    private const val lookalike = "ABCEHKMOPTXYaceopxy"
+    fun homoglyphMix(l: String): Boolean {
+        val tokens = l.split(Regex("\\s+")).map { t -> t.filter(Char::isLetter) }.filter { it.isNotEmpty() }
+        val cyr = tokens.count { t -> t.all { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' } }
+        val fake = tokens.count { t -> t.length <= 4 && t.all { it in lookalike } }
+        return cyr >= 1 && fake >= 1
+    }
+
+    /** Мелкая подпись-рубрика вразрядку: «WORLD LIBRARY / HALLOWEEN». Не название и не суть. */
+    fun isLabelLine(line: String): Boolean {
+        val l = line.trim()
+        val letters = l.filter(Char::isLetter)
+        if (letters.length < 4 || '/' !in l) return false
+        val latinCaps = letters.count { it in 'A'..'Z' }
+        return latinCaps * 10 >= letters.length * 8
+    }
+
+    /** Плашки перед названием: «Популярный», «Новинка», «Хит», «Эксклюзив». */
+    private val badgeRe = Regex("^(популярн\\S*|новинка|новое|хит|эксклюзив\\S*|премьера|в тренде|топ\\s*\\d+)\\s+", RegexOption.IGNORE_CASE)
+    fun dropBadge(t: String): String = t.replace(badgeRe, "").let { if (it.count(Char::isLetter) >= 3) it else t }
+
+    /** «Джестер?» → «Джестер 2», если оригинальное название рядом кончается цифрой (OCR путает «2» и «?»). */
+    private fun fixSequelMark(t: String, text: String): String {
+        val d = text.lines().firstNotNullOfOrNull { l -> if (ratingRe.containsMatchIn(l)) Regex("\\s(\\d)\\s*$").find(l.trim())?.groupValues?.get(1) else null }
+            ?: return t
+        // у продолжения номер есть и в оригинальном названии («The Jester 2»), а крупную «2» OCR часто теряет
+        if (t.endsWith("?")) return t.dropLast(1).trimEnd() + " " + d
+        if (t.last().isDigit()) return t
+        return "$t $d"
+    }
 
     /** «ПОСТУПЬ ХАОСА» → «Поступь хаоса»: крупный заголовок капсом пишем обычно. */
     fun calmCaps(t: String): String {
@@ -271,6 +318,7 @@ object RuleAnalyzer {
         "сообщени", "ответить", "переслать", "подписаться", "поделиться", "скачать", "установить", "обратная связь",
         "смотреть все", "показать все", "ещё", "еще", "назад", "далее", "отмена", "готово", "поиск",
         "добавить", "медиа, ссылки", "ссылки и файлы", "файлы", "избранное", "изменить", "редактировать",
+        "был(а)", "была в сети", "был в сети", "был недавно", "была недавно", "в корзину", "купить сейчас", "оформить заказ",
     )
 
     /** Подходит ли строка в название карточки. */
@@ -278,8 +326,12 @@ object RuleAnalyzer {
         val l = line.trim()
         val low = l.lowercase()
         if (l.count(Char::isLetter) < 3 || l.length > 70 || l.endsWith(":")) return false
+        // «ТЕНИ HAA РЕКОЙ»: русские буквы прочитаны латинскими двойниками — строка прочитана неверно
+        if (homoglyphMix(l)) return false
         if (urlRe.containsMatchIn(l) || isUiLine(l) || isAdLine(l)) return false
-        if (uiPhrases.any { low.contains(it) }) return false
+        // однословные кнопки («назад», «далее», «поиск») ищем только в коротких строках: «десять лет назад» — не кнопка
+        val wordsN = l.split(Regex("\\s+")).size
+        if (uiPhrases.any { p -> low.contains(p) && (' ' in p || '(' in p || wordsN <= 4) }) return false
         if (com.vladislavvest.crowbox.scan.Ocr.isGarbage(l) || looksBroken(l)) return false
         // на русском экране строка из латинских обрывков («dam Un aaa», «undstein») — мусор распознавания
         val words = l.split(Regex("\\s+")).filter { w -> w.any(Char::isLetter) }

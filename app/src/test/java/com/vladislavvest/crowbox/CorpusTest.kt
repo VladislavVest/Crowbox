@@ -154,7 +154,7 @@ class CorpusTest {
         val heads = com.vladislavvest.crowbox.scan.Ocr.pickHeadlines(chaosText.lines(), listOf(77, 80, 26, 28, 26, 24))
         val chaos = RuleAnalyzer.analyze(chaosText, cats, heads)
         assertTrue(chaos.title, chaos.title == "Поступь хаоса")
-        assertTrue(chaos.summary, chaos.summary == "2021, фантастика, фэнтези, боевик")
+        assertTrue(chaos.summary, chaos.summary == "Chaos Walking · 2021, фантастика, фэнтези, боевик")
         assertTrue(chaos.category, chaos.category == "MOVIES")
         // «Любовь и монстры»: крупное название, рейтинг в суть не попадает
         val loveText = "Любовь и монстры\n6.7 75K Love and Monsters\n2020, комедия, фантастика, боевик\nКанада, 1 ч 49 мин, 12+\nОценить Буду смотреть Добавить Еще\nСемь лет назад человечество взорвало подлетавший к Земле астероид"
@@ -188,5 +188,40 @@ class CorpusTest {
         assertTrue(f.folderByHand && !f.titleByHand(emptyList()))
         assertTrue(com.vladislavvest.crowbox.data.Card(source = "rules").movedByHand() == "folder")
         assertTrue(com.vladislavvest.crowbox.data.Card(source = "manual").movedByHand() == "manual")
+    }
+
+    /** Строки и высоты, как их отдаёт чтение, со своих картинок из стенда (tools/ocr-bench). */
+    @Test fun ocrBench22dec() {
+        val pick = com.vladislavvest.crowbox.scan.Ocr::pickHeadlines
+        // значки интерфейса («= Qa ®») крупные: средний размер текста по ним не считаем, двухстрочный заголовок склеиваем
+        val l1 = listOf("x kinotека.ru", "= Qa ®", ">", "» “", "ПРИЗРАЧНЫЙ", "БЕРЕГ", "8.5 73K Ghost Shore", "2019, мультфильм, триллер", "США, 1 ч 47 мин, 18+", "Подписка Плюс", "30 дней бесплатно, далее 399 Р в месяц")
+        val h1 = listOf(41, 83, 88, 173, 84, 86, 34, 34, 30, 30, 32)
+        val heads1 = pick(l1, h1)
+        assertTrue(heads1.toString(), heads1.first() == "ПРИЗРАЧНЫЙ БЕРЕГ")
+        val a1 = RuleAnalyzer.analyze(l1.joinToString("\n"), cats, heads1)
+        assertTrue(a1.title, a1.title == "Призрачный берег")
+        assertTrue(a1.summary, a1.summary == "Ghost Shore · 2019, мультфильм, триллер")
+        // кнопка с мусором по краям не склеивается с заголовком
+        val heads2 = pick(listOf("= КИНОТЕКА Войти", "_ Смотреть бесплатно }> Онлайн-кинотеатр", "Седьмой", "этаж", "7.1 12K Seventh Floor", "2022, драма, фантастика", "США, 1 ч 50 мин, 18+", "Подписка Плюс", "30 дней бесплатно, далее 399 Р в месяц"), listOf(51, 86, 105, 109, 31, 36, 33, 30, 33))
+        assertTrue(heads2.toString(), heads2.first() == "Седьмой этаж")
+        // «ТЕНИ HAA РЕКОЙ»: русские буквы прочитаны латинскими двойниками — берём другое прочтение
+        assertTrue(RuleAnalyzer.homoglyphMix("ТЕНИ HAA РЕКОЙ"))
+        assertTrue(!RuleAnalyzer.homoglyphMix("Тени над рекой"))
+        val a3 = RuleAnalyzer.analyze("ТЕНИ HAA РЕКОЙ\n8.4 53K Shadows Over River\n2021, драма, фантастика", cats, listOf("ТЕНИ HAA РЕКОЙ", "ТЕНИ НАД РЕКОЙ"))
+        assertTrue(a3.title, a3.title == "Тени над рекой")
+        // продолжение: «2» в крупном заголовке потерялась, но есть в оригинальном названии
+        val a4 = RuleAnalyzer.analyze("ПУСТОШЬ\n12K Wasteland 2\n2024, ужасы", cats, listOf("ПУСТОШЬ"))
+        assertTrue(a4.title, a4.title == "Пустошь 2")
+        // рилс: крупное название в кадре важнее подписи под видео, рубрика вразрядку — не суть
+        val reel = "+ Reels Друзья\nCINEMA CLUB / AUTUMN\nВолчья тропа\nДевушка получает письмо от сестры, пропавшей десять лет назад\n@cinema_club Подписаться\n7 атмосферных фильмов на осень, после которых хочется чаю\nПоделиться"
+        val a5 = RuleAnalyzer.analyze(reel, cats, listOf("Волчья тропа"))
+        assertTrue(a5.title, a5.title == "Волчья тропа")
+        assertTrue(a5.summary, a5.summary.startsWith("Девушка получает письмо"))
+        assertTrue(RuleAnalyzer.isLabelLine("CINEMA CLUB / AUTUMN"))
+        // плашка «Популярный» перед названием
+        assertTrue(RuleAnalyzer.dropBadge("Популярный Город ветров") == "Город ветров")
+        // время в шапке переписки — не название
+        val chat = RuleAnalyzer.analyze("Лёша был(а) недавно\nПривет! Ты видел трейлер?\nДа, давай посмотрим «Дом у озера» в субботу\nДоговорились", cats)
+        assertTrue(chat.title, !chat.title.contains("был(а)"))
     }
 }

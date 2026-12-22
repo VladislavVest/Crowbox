@@ -28,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
@@ -84,40 +87,74 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
     val hop = remember { Animatable(0f) }
     val puff = remember { Animatable(0f) }
     val look = remember { Animatable(1f) }
+    val blink = remember { Animatable(0f) }
+    // снег на вороне: копится, пока идёт снег, осыпается, когда ворон встряхнётся
+    var snowAmount by remember { mutableStateOf(0f) }
+    val snowFall = remember { Animatable(0f) }
+    val snowOn by CrowApp.instance.snow.collectAsState()
+    val skin by CrowApp.instance.crowSkin.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) {
-        val scale = runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f)
-        if (scale == 0f) return@LaunchedEffect
-        var last = -1
-        while (true) {
-            kotlinx.coroutines.delay(6000L + Random.nextLong(9000L))
-            if (angle.isRunning) continue
-            var move = Random.nextInt(4)
-            if (move == last) move = (move + 1) % 4
-            last = move
-            when (move) {
-                0 -> { // наклонил голову, подумал, вернул
-                    val d = if (Random.nextBoolean()) 9f else -9f
-                    tilt.animateTo(d, tween(260, easing = FastOutSlowInEasing))
-                    kotlinx.coroutines.delay(700)
-                    tilt.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val still = remember {
+        runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) == 0f
+    }
+    suspend fun shake() {
+        puff.animateTo(1f, tween(140))
+        tilt.animateTo(4f, tween(60)); tilt.animateTo(-4f, tween(90)); tilt.animateTo(2f, tween(80)); tilt.animateTo(0f, tween(80))
+        puff.animateTo(0f, tween(220))
+    }
+    // всё ниже работает, только пока экран открыт (при свёрнутом приложении ничего не считается)
+    LaunchedEffect(snowOn, still) {
+        if (!snowOn) { snowAmount = 0f; return@LaunchedEffect }
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                kotlinx.coroutines.delay(7000)
+                if (snowAmount < 1f) snowAmount = (snowAmount + 0.12f).coerceAtMost(1f)
+            }
+        }
+    }
+    LaunchedEffect(still) {
+        if (still) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            var last = -1
+            while (true) {
+                kotlinx.coroutines.delay(5000L + Random.nextLong(8000L))
+                if (angle.isRunning) continue
+                // много снега — ворон стряхивает его
+                if (snowAmount > 0.6f && Random.nextInt(3) > 0) {
+                    launch { snowFall.snapTo(0f); snowFall.animateTo(1f, tween(900, easing = LinearEasing)); snowAmount = 0f; snowFall.snapTo(0f) }
+                    shake(); last = 2; continue
                 }
-                1 -> repeat(2) { // переступил с лапы на лапу
-                    hop.animateTo(-3f, tween(110)); hop.animateTo(0f, tween(130))
-                }
-                2 -> { // встряхнулся
-                    puff.animateTo(1f, tween(140))
-                    tilt.animateTo(4f, tween(60)); tilt.animateTo(-4f, tween(90)); tilt.animateTo(2f, tween(80)); tilt.animateTo(0f, tween(80))
-                    puff.animateTo(0f, tween(220))
-                }
-                else -> { // оглянулся в другую сторону
-                    look.animateTo(-1f, tween(180))
-                    kotlinx.coroutines.delay(900)
-                    look.animateTo(1f, tween(180))
+                var move = Random.nextInt(5)
+                if (move == last) move = (move + 1) % 5
+                last = move
+                when (move) {
+                    0 -> { // наклонил голову, подумал, вернул
+                        val d = if (Random.nextBoolean()) 9f else -9f
+                        tilt.animateTo(d, tween(260, easing = FastOutSlowInEasing))
+                        kotlinx.coroutines.delay(700)
+                        tilt.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+                    }
+                    1 -> repeat(2) { // переступил с лапы на лапу
+                        hop.animateTo(-3f, tween(110)); hop.animateTo(0f, tween(130))
+                    }
+                    2 -> {
+                        if (snowAmount > 0.15f) launch { snowFall.snapTo(0f); snowFall.animateTo(1f, tween(900, easing = LinearEasing)); snowAmount = 0f; snowFall.snapTo(0f) }
+                        shake()
+                    }
+                    3 -> { // оглянулся в другую сторону
+                        look.animateTo(-1f, tween(180))
+                        kotlinx.coroutines.delay(900)
+                        look.animateTo(1f, tween(180))
+                    }
+                    else -> repeat(if (Random.nextInt(3) == 0) 2 else 1) { // моргнул
+                        blink.animateTo(1f, tween(70)); blink.animateTo(0f, tween(110)); kotlinx.coroutines.delay(120)
+                    }
                 }
             }
         }
     }
+    val lidColor = when (skin) { "grey" -> Color(0xFF2A2E38); "white" -> Color(0xFFEEF1F6); else -> Color(0xFF1A1D29) }
     CrowPicture(
         Modifier
             .zIndex(10f)
@@ -130,6 +167,33 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
                 if (!flying) { translationY = dy + hop.value * density.density }
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f)
                 rotationZ = if (flying) (vy * 10f * if (vx < 0f) -1f else 1f).coerceIn(-18f, 18f) else tilt.value
+            }
+            .drawWithContent {
+                drawContent()
+                if (flying) return@drawWithContent
+                val u = this.size.width / 200f
+                // веко: закрывает глаз сверху вниз
+                val b = blink.value
+                if (b > 0.01f) {
+                    val c = Offset(146f * u, 52f * u)
+                    val r = 8.2f * u
+                    clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }) {
+                        drawRect(lidColor, topLeft = Offset(c.x - r, c.y - r), size = androidx.compose.ui.geometry.Size(2 * r, 2 * r * b))
+                    }
+                }
+                // снежная шапка на голове и спине
+                val a = snowAmount
+                if (a > 0.01f) {
+                    val fall = snowFall.value
+                    val alpha = (1f - fall) * 0.95f
+                    val dy = fall * 60f * u
+                    val head = listOf(138f to 37f, 146f to 35f, 154f to 36f, 161f to 40f)
+                    val back = listOf(94f to 92f, 103f to 89f, 112f to 88f, 121f to 90f, 130f to 95f)
+                    (head + back).forEachIndexed { i, (x, y) ->
+                        val k = ((a * 9f) - i * 0.35f).coerceIn(0f, 1f)
+                        if (k > 0f) drawCircle(Color.White.copy(alpha = alpha * (0.75f + 0.25f * k)), radius = (2.2f + 2.6f * k) * u, center = Offset(x * u + (i % 2) * fall * 6f * u, (y - 1.5f * k) * u + dy * (0.7f + (i % 3) * 0.2f)))
+                    }
+                }
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Sfx.cawTap()

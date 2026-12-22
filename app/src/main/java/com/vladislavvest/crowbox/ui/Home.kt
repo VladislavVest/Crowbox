@@ -165,7 +165,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             Text(tr("Нажми на ворона, чтобы дать задание", "Tap the crow to give it a task"), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    MoonBadge(32.dp)
+                    MoonBadge(40.dp)
                     IconButton(onClick = openSettings) {
                         Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Amber)
                     }
@@ -453,7 +453,8 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
     val app = CrowApp.instance
     val firstMoved = remember(ai.checked, ai.lastResult) { ai.moved.size }
     val firstRenamed = remember(ai.checked, ai.lastResult) { ai.renamed.size }
-    val changed = firstMoved + firstRenamed
+    val firstDescribed = remember(ai.checked, ai.lastResult) { ai.described.size }
+    val changed = firstMoved + firstRenamed + firstDescribed
     var open by remember(ai.checked, ai.lastResult) { mutableStateOf(false) }
     val titles by remember(ai.moved) {
         kotlinx.coroutines.flow.flow { emit(ai.moved.associate { (id, _, _) -> id to (app.db.cards().byIdOnce(id)?.title ?: "") }) }
@@ -466,7 +467,8 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
         add(tr("Проверил ${ai.checked}", "Checked ${ai.checked}"))
         if (firstMoved > 0) add(tr("переложил $firstMoved", "moved $firstMoved"))
         if (firstRenamed > 0) add(tr("переименовал $firstRenamed", "renamed $firstRenamed"))
-    }.joinToString(", ")
+        if (firstDescribed > 0) add(tr("уточнил описание у $firstDescribed", "refined the summary of $firstDescribed"))
+    }.joinToString(", ") + if (ai.skippedOwn > 0) tr(". ${ai.skippedOwn} пропустил: названия писал ты", ". Skipped ${ai.skippedOwn}: you wrote those titles") else ""
     Column(
         Modifier.fillMaxWidth()
             .background(Pal.Dusk, RoundedCornerShape(16.dp))
@@ -484,7 +486,7 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
         }
         if (open) {
             Spacer(Modifier.height(6.dp))
-            if (ai.moved.isEmpty() && ai.renamed.isEmpty()) {
+            if (ai.moved.isEmpty() && ai.renamed.isEmpty() && ai.described.isEmpty()) {
                 Text(tr("Всё вернул как было. Запомнил, в следующий раз так не сделаю", "Undid everything. Noted, I won't do that again"), style = MaterialTheme.typography.bodySmall)
             }
             ai.moved.forEach { (id, from, to) ->
@@ -512,7 +514,18 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
                     Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
                 }
             }
-            if (ai.moved.size + ai.renamed.size > 1) {
+            if (ai.described.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(tr("📝 Уточнил описание", "📝 Refined summaries"), style = MaterialTheme.typography.labelLarge, color = Pal.Amber)
+            }
+            ai.described.forEach { (id, _, title) ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                    Text("«${title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { openCard(id) })
+                    Spacer(Modifier.width(6.dp))
+                    Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
+                }
+            }
+            if (ai.moved.size + ai.renamed.size + ai.described.size > 1) {
                 Spacer(Modifier.height(6.dp))
                 GhostButton(tr("↩  Вернуть всё", "↩  Undo all"), color = Pal.Muted) { app.refiner.undoMoves() }
             }
