@@ -28,7 +28,9 @@ class AiRefiner(private val app: CrowApp) {
         val t = a.title.trim().takeIf {
             !RuleAnalyzer.titleLike(title) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
         }
-        val s = a.summary.trim().takeIf { summaryBroken(summary, title) && it.isNotBlank() && !summaryBroken(it, t ?: title) }
+        // у фильма описание со скрина: «Chaos Walking · 2021, фантастика», а не «Кино бесплатно»
+        val movie = a.category == Category.MOVIES.name && " · " in a.summary && " · " !in summary
+        val s = a.summary.trim().takeIf { (summaryBroken(summary, title) || movie) && it.isNotBlank() && !summaryBroken(it, t ?: title) }
         return t to s
     }
 
@@ -59,6 +61,10 @@ class AiRefiner(private val app: CrowApp) {
         val described: List<Triple<Long, String, String>> = emptyList(),
         /** Сколько карточек ворон не трогал: названия писал хозяин. */
         val skippedOwn: Int = 0,
+        /** Папка, где ворон пропустил карточки с названиями хозяина (для кнопки «Поправить и их»). */
+        val skippedCat: String? = null,
+        /** Сколько скринов не удалось перечитать (тогда берётся старый текст). */
+        val unread: Int = 0,
     )
 
     private val _state = MutableStateFlow(State())
@@ -120,8 +126,11 @@ class AiRefiner(private val app: CrowApp) {
         when (p[0]) {
             "run" -> start(p.getOrNull(1)?.toLongOrNull())
             "recheck" -> recheck(p.getOrNull(1)?.takeIf { it != "*" })
-            "rewrite" -> if (p.getOrNull(1) == "id") rewrite(onlyId = p.getOrNull(2)?.toLongOrNull())
-                else rewrite(category = p.drop(2).joinToString(":"))
+            "rewrite" -> when (p.getOrNull(1)) {
+                "id" -> rewrite(onlyId = p.getOrNull(2)?.toLongOrNull())
+                "own" -> rewrite(category = p.drop(2).joinToString(":"), includeOwn = true)
+                else -> rewrite(category = p.drop(2).joinToString(":"))
+            }
             else -> app.prefs.aiPending = null
         }
     }
@@ -224,8 +233,8 @@ class AiRefiner(private val app: CrowApp) {
         val c = dao.byIdOnce(id) ?: return
         if (c.title != new) return
         val prev = previous.remove(id)
-        dao.update(c.copy(title = old, summary = prev?.second ?: c.summary, source = if (old != new) "manual" else c.source))
-        if (old != new && c.ocrText.isNotBlank()) app.prefs.rememberTitle(c.ocrText, old)
+        // «вернуть» — просто как было; своим названием хозяина это не считаем (своё — только то, что он напечатал)
+        dao.update(c.copy(title = old, summary = prev?.second ?: c.summary))
     }
 
     private suspend fun moveBack(id: Long, from: String, to: String) {
@@ -250,15 +259,15 @@ class AiRefiner(private val app: CrowApp) {
      * «✨ Поправить надписи»: ИИ переписывает название и описание (папку не трогает).
      * Одна карточка ([onlyId]) или вся папка ([category]); в папке пропускаем поправленные руками.
      */
-    fun rewrite(onlyId: Long? = null, category: String? = null) {
+    fun rewrite(onlyId: Long? = null, category: String? = null, includeOwn: Boolean = false) {
         if (!app.models.isReady) return
         if (job?.isActive == true) return
-        launchJob(if (onlyId != null) "rewrite:id:$onlyId" else "rewrite:cat:$category") { done ->
+        launchJob(if (onlyId != null) "rewrite:id:$onlyId" else if (includeOwn) "rewrite:own:$category" else "rewrite:cat:$category") { done ->
             val dao = app.db.cards()
             val own = app.prefs.titleExamples.map { it.second }
             val inFolder = if (onlyId != null) emptyList() else dao.allOnce().filter { it.category == category && it.id !in done }
-            val skippedOwn = inFolder.count { it.titleByHand(own) }
-            val queue = if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId)) else inFolder.filter { !it.titleByHand(own) }
+            val skippedOwn = if (includeOwn) 0 else inFolder.count { it.titleByHand(own) }
+            val queue = if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId)) else inFolder.filter { includeOwn || !it.titleByHand(own) }
             val cards = queue.filter { it.ocrText.isNotBlank() && !app.isLocked(it.category) }
             if (cards.isEmpty()) {
                 _state.value = State(lastResult = tr("Тут нечего переписывать: нет текста со скрина", "Nothing to rewrite: no text from the screenshot"))
@@ -272,6 +281,9 @@ class AiRefiner(private val app: CrowApp) {
             val describedNow = ArrayList<Triple<Long, String, String>>()
             var failure: String? = null
             val skipNote = if (skippedOwn > 0) tr(" (ещё $skippedOwn с твоими названиями не трогаю)", " ($skippedOwn more with your own titles are left alone)") else ""
+            // скрины перечитываем до того, как проснётся ИИ: вместе с ним телефону может не хватить памяти
+            val scans = prescan(cards)
+            _state.value = State(running = true, step = tr("Просыпается ИИ (до минуты)…", "AI is waking up (up to a minute)…"), total = cards.size)
             try {
                 app.prefs.aiLoading = true
                 llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
@@ -284,7 +296,7 @@ class AiRefiner(private val app: CrowApp) {
                     val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
                     app.prefs.markAiDone(fresh.id)
                     val cats = app.categories.value
-                    val (text, heads) = rescan(fresh)
+                    val (text, heads) = scans[fresh.id] ?: rescan(fresh)
                     // крупный заголовок, который правила нашли надёжно, ставим даже если ИИ оставит старое
                     val head = headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
                     val ruleNow = RuleAnalyzer.analyze(text, cats, heads)
@@ -316,6 +328,7 @@ class AiRefiner(private val app: CrowApp) {
                     // у страницы фильма суть от правил точнее: оригинальное название, год, жанры
                     val newSummary = when {
                         head != null && head.category == Category.MOVIES.name && " · " in head.summary -> head.summary
+                        fixSummary != null && " · " in fixSummary -> fixSummary
                         resAi.source == "ai" && RewriteCheck.summaryOk(resAi.summary) && !summaryBroken(resAi.summary, resAi.title) -> resAi.summary
                         head != null && head.summary.isNotBlank() && !summaryBroken(head.summary, head.title) -> head.summary
                         fixSummary != null -> fixSummary
@@ -342,12 +355,14 @@ class AiRefiner(private val app: CrowApp) {
                         failure != null -> failure
                         rejected > 0 -> tr("ИИ не придумал лучше, оставил как было", "AI didn't come up with anything better, kept it as is")
                         else -> tr("ИИ не нашёл, что улучшить в надписях", "AI found nothing to improve in the texts")
-                    },
+                    } + (if (unread > 0 && onlyId != null) tr(". Скрин не перечитался, взял старый текст", ". Couldn't re-read the screenshot, used the old text") else ""),
                     forCard = onlyId,
                     checked = if (onlyId == null) cards.size else 0,
                     renamed = if (onlyId == null) renamedNow else emptyList(),
                     described = if (onlyId == null) describedNow else emptyList(),
                     skippedOwn = skippedOwn,
+                    skippedCat = if (skippedOwn > 0) category else null,
+                    unread = unread,
                 )
                 if (changed > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -379,6 +394,22 @@ class AiRefiner(private val app: CrowApp) {
      * Читаем картинку ещё раз нынешним чтением (оно лучше старого): текст и крупные строки.
      * Если новый текст полнее, сохраняем его в карточку.
      */
+    /** Скрины, которые в этот раз не удалось перечитать, и почему (для отчёта и «Что увидел ворон»). */
+    private var unread = 0
+    var lastReadError: String? = null
+        private set
+
+    private suspend fun prescan(cards: List<Card>): Map<Long, Pair<String, List<String>>> {
+        unread = 0
+        val out = HashMap<Long, Pair<String, List<String>>>()
+        cards.forEachIndexed { i, c ->
+            coroutineContext.ensureActive()
+            _state.value = State(running = true, step = tr("Ворон перечитывает скрины ${i + 1} из ${cards.size}", "The crow is re-reading screenshots ${i + 1} of ${cards.size}"), done = i, total = cards.size)
+            out[c.id] = rescan(c)
+        }
+        return out
+    }
+
     private suspend fun rescan(card: Card): Pair<String, List<String>> {
         if (card.imageUri.isBlank()) return card.ocrText to emptyList()
         val r = withContext(Dispatchers.IO) {
@@ -388,8 +419,8 @@ class AiRefiner(private val app: CrowApp) {
                     val bmp = com.vladislavvest.crowbox.scan.ScreenshotSource.loadBitmap(app, android.net.Uri.parse(card.imageUri))
                     try { ocr.read(bmp) to ocr.headlines } finally { bmp.recycle() }
                 } finally { runCatching { ocr.close() } }
-            }.getOrNull()
-        } ?: return card.ocrText to emptyList()
+            }.onFailure { lastReadError = it.toString().take(200) }.getOrNull()
+        } ?: run { unread++; return card.ocrText to emptyList() }
         val text = if (r.first.count(Char::isLetter) >= card.ocrText.count(Char::isLetter) * 0.8) r.first else card.ocrText
         if (text != card.ocrText) app.db.cards().byIdOnce(card.id)?.let { app.db.cards().update(it.copy(ocrText = text)) }
         return text to r.second
@@ -514,6 +545,9 @@ class AiRefiner(private val app: CrowApp) {
         var improved = 0
         val renamed = ArrayList<Triple<Long, String, String>>()
         val moved = ArrayList<Triple<Long, String, String>>()
+        val own0 = app.prefs.titleExamples.map { it.second }
+        val scans = prescan(queue.filter { (force || it.source == "rules") && !it.titleByHand(own0) })
+        _state.value = State(running = true, step = tr("Просыпается ИИ (до минуты)…", "AI is waking up (up to a minute)…"), total = queue.size)
         try {
             app.prefs.aiLoading = true
             llm = withContext(Dispatchers.IO) { LlmAnalyzer.open(app, app.models.modelFile) }
@@ -538,7 +572,7 @@ class AiRefiner(private val app: CrowApp) {
                 // крупный заголовок со скрина (нынешним чтением) надёжнее и старого названия, и выдумки ИИ
                 var fix: Pair<String?, String?> = null to null
                 val fromHeads = if (!lockTitle) {
-                    val (text, heads) = rescan(fresh)
+                    val (text, heads) = scans[fresh.id] ?: rescan(fresh)
                     fix = repair(fresh.title, fresh.summary, RuleAnalyzer.analyze(text, cats, heads))
                     headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
                 } else null

@@ -52,7 +52,7 @@ jobs:
           CROWBOX_KEY_ALIAS: ${{ secrets.CROWBOX_KEY_ALIAS }}
           CROWBOX_KEY_PASSWORD: ${{ secrets.CROWBOX_KEY_PASSWORD }}
         run: |
-          ./gradlew assembleGithubRelease -PversionName="$VERSION" --no-daemon
+          ./gradlew assembleGithubRelease -PversionName="$VERSION" -PtestBuild=true --no-daemon
           mkdir -p dist
           cp app/build/outputs/apk/github/release/app-github-release.apk "dist/Crowbox-$VERSION-test$BUILD.apk"
 

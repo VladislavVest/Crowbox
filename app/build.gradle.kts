@@ -27,6 +27,8 @@ android {
         versionName = appVersionName
         ndk { abiFilters += listOf("arm64-v8a") }
         buildConfigField("String", "GITHUB_REPO", "\"VladislavVest/Crowbox\"")
+        // тестовые сборки (ветка test): есть «Что увидел ворон» для разбора ошибок чтения
+        buildConfigField("boolean", "TEST_BUILD", ((project.findProperty("testBuild") as String?) == "true").toString())
     }
 
     // github — обычная версия с обновлением из GitHub Releases; rustore — для RuStore, обновляет сам магазин

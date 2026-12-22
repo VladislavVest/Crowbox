@@ -140,6 +140,7 @@ class CrowApp : Application() {
         addGamesFolder()
         cleanOldGarbage()
         fixFunCards()
+        fixUndoneTitles()
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
         runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(this) }
         // ИИ скачался — включаем его и сразу перепроверяем то, что уже разложено правилами
@@ -188,6 +189,29 @@ class CrowApp : Application() {
      * «Приколы» и «Другое» — если правила видят другую категорию; остальные — только если правила очень уверены.
      * Карточки, поправленные руками, не трогаем.
      */
+    /**
+     * До 0.2.1 «вернуть» в отчёте ворона считало возвращённое название своим: «ХАОСА» стало «поправлено тобой»
+     * и образцом для ИИ. Слабые такие названия больше своими не считаем (папку при этом не трогаем).
+     */
+    private fun fixUndoneTitles() {
+        val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
+        if (sp.getBoolean("fix9titles", false)) return
+        scope.launch {
+            runCatching {
+                // только явно кривые: капс из кадра («ХАОСА») или обрывок фразы; короткие нормальные («Салем») остаются
+                val weak = { t: String ->
+                    val letters = t.filter(Char::isLetter)
+                    (letters.length >= 3 && letters == letters.uppercase()) || !com.vladislavvest.crowbox.ai.RuleAnalyzer.titleLike(t)
+                }
+                prefs.titleExamples = prefs.titleExamples.filterNot { weak(it.second) }
+                db.cards().allOnce().filter { it.source == "manual" && weak(it.title) }.forEach { c ->
+                    db.cards().update(c.copy(source = "folder"))
+                }
+                sp.edit().putBoolean("fix9titles", true).apply()
+            }
+        }
+    }
+
     private fun fixFunCards() {
         val sp = getSharedPreferences("crowbox", MODE_PRIVATE)
         if (sp.getBoolean("fix8", false)) return

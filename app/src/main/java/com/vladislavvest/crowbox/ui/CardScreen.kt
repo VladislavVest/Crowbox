@@ -331,6 +331,12 @@ private fun ViewCard(
                     Spacer(Modifier.height(8.dp))
                 }
                 GhostButton(tr("✨  Поправить надписи (ИИ, около минуты)", "✨  Fix the texts (AI, about a minute)"), Modifier.fillMaxWidth()) { app.refiner.rewrite(onlyId = c.id) }
+                if (com.vladislavvest.crowbox.BuildConfig.TEST_BUILD) {
+                    Spacer(Modifier.height(8.dp))
+                    var seen by remember(c.id) { mutableStateOf(false) }
+                    GhostButton(tr("🔬  Что увидел ворон (тест)", "🔬  What the crow saw (test)"), Modifier.fillMaxWidth(), color = Pal.Muted) { seen = true }
+                    if (seen) CrowSawDialog(c) { seen = false }
+                }
                 if (app.refiner.canUndoRewrite(c.id)) {
                     Spacer(Modifier.height(8.dp))
                     GhostButton(tr("↩  Вернуть надписи как было", "↩  Restore previous texts"), Modifier.fillMaxWidth(), color = Pal.Muted) { app.refiner.undoRewrite(c.id) }
@@ -598,4 +604,49 @@ private fun TwinOffer(c: com.vladislavvest.crowbox.data.Card) {
             }
         }
     }
+}
+
+
+/** Только в тестовых сборках: как ворон читает этот скрин прямо сейчас (для разбора ошибок). */
+@Composable
+private fun CrowSawDialog(c: com.vladislavvest.crowbox.data.Card, onClose: () -> Unit) {
+    val app = CrowApp.instance
+    var report by remember(c.id) { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(c.id) {
+        report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val sb = StringBuilder("Crowbox ${com.vladislavvest.crowbox.BuildConfig.VERSION_NAME}\nКарточка: «${c.title}» / «${c.summary}» [${c.category}, ${c.source}]\n")
+            runCatching {
+                val ocr = com.vladislavvest.crowbox.scan.Ocr(app)
+                try {
+                    val t0 = System.currentTimeMillis()
+                    val bmp = com.vladislavvest.crowbox.scan.ScreenshotSource.loadBitmap(app, android.net.Uri.parse(c.imageUri))
+                    sb.append("Картинка ${bmp.width}×${bmp.height}\n")
+                    val text = try { ocr.read(bmp) } finally { bmp.recycle() }
+                    val heads = ocr.headlines
+                    val a = com.vladislavvest.crowbox.ai.RuleAnalyzer.analyze(text, app.categories.value, heads)
+                    sb.append("Чтение ${System.currentTimeMillis() - t0} мс\nКрупные строки: ${heads.joinToString(" | ")}\n")
+                    sb.append("Правила: «${a.title}» / «${a.summary}» [${a.category}]\n\nТекст:\n${text.take(1500)}")
+                } finally { runCatching { ocr.close() } }
+            }.onFailure { sb.append("Ошибка чтения: $it\n") }
+            app.refiner.lastReadError?.let { sb.append("\nПрошлая ошибка ИИ-перечитки: $it") }
+            sb.toString()
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Pal.Night,
+        title = { Text(tr("🔬 Что увидел ворон", "🔬 What the crow saw"), style = MaterialTheme.typography.titleMedium) },
+        text = {
+            ScrollColumn(Modifier.heightIn(max = 420.dp)) {
+                Text(report ?: tr("Читаю скрин…", "Reading the screenshot…"), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = report != null, onClick = {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, report)
+                app.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }) { Text(tr("Отправить", "Share")) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("Закрыть", "Close")) } },
+    )
 }

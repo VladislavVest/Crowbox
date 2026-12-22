@@ -454,7 +454,7 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
     val firstMoved = remember(ai.checked, ai.lastResult) { ai.moved.size }
     val firstRenamed = remember(ai.checked, ai.lastResult) { ai.renamed.size }
     val firstDescribed = remember(ai.checked, ai.lastResult) { ai.described.size }
-    val changed = firstMoved + firstRenamed + firstDescribed
+    val changed = firstMoved + firstRenamed + firstDescribed + ai.skippedOwn
     var open by remember(ai.checked, ai.lastResult) { mutableStateOf(false) }
     val titles by remember(ai.moved) {
         kotlinx.coroutines.flow.flow { emit(ai.moved.associate { (id, _, _) -> id to (app.db.cards().byIdOnce(id)?.title ?: "") }) }
@@ -468,7 +468,14 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
         if (firstMoved > 0) add(tr("переложил $firstMoved", "moved $firstMoved"))
         if (firstRenamed > 0) add(tr("переименовал $firstRenamed", "renamed $firstRenamed"))
         if (firstDescribed > 0) add(tr("уточнил описание у $firstDescribed", "refined the summary of $firstDescribed"))
-    }.joinToString(", ") + if (ai.skippedOwn > 0) tr(". ${ai.skippedOwn} пропустил: названия писал ты", ". Skipped ${ai.skippedOwn}: you wrote those titles") else ""
+    }.joinToString(", ") + (if (ai.skippedOwn > 0) tr(". ${ai.skippedOwn} пропустил: названия писал ты", ". Skipped ${ai.skippedOwn}: you wrote those titles") else "") +
+        (if (ai.unread > 0) tr(". ${ai.unread} скр. не перечитал", ". Couldn't re-read ${ai.unread}") else "")
+    val skippedCards by remember(ai.skippedCat, ai.lastResult) {
+        kotlinx.coroutines.flow.flow {
+            val own = app.prefs.titleExamples.map { it.second }
+            emit(if (ai.skippedCat == null) emptyList() else app.db.cards().allOnce().filter { it.category == ai.skippedCat && it.titleByHand(own) })
+        }
+    }.collectAsState(initial = emptyList())
     Column(
         Modifier.fillMaxWidth()
             .background(Pal.Dusk, RoundedCornerShape(16.dp))
@@ -486,7 +493,7 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
         }
         if (open) {
             Spacer(Modifier.height(6.dp))
-            if (ai.moved.isEmpty() && ai.renamed.isEmpty() && ai.described.isEmpty()) {
+            if (ai.moved.isEmpty() && ai.renamed.isEmpty() && ai.described.isEmpty() && ai.skippedOwn == 0) {
                 Text(tr("Всё вернул как было. Запомнил, в следующий раз так не сделаю", "Undid everything. Noted, I won't do that again"), style = MaterialTheme.typography.bodySmall)
             }
             ai.moved.forEach { (id, from, to) ->
@@ -523,6 +530,17 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
                     Text("«${title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { openCard(id) })
                     Spacer(Modifier.width(6.dp))
                     Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
+                }
+            }
+            if (skippedCards.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(tr("✋ Не трогал: названия писал ты", "✋ Left alone: you wrote these titles"), style = MaterialTheme.typography.labelLarge, color = Pal.Amber)
+                skippedCards.forEach { c ->
+                    Text("«${c.title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp).clickable { openCard(c.id) })
+                }
+                Chip(tr("✨ Поправить и их", "✨ Fix these too"), Pal.Amber) {
+                    val cat = ai.skippedCat ?: return@Chip
+                    app.refiner.clearResult(); app.refiner.rewrite(category = cat, includeOwn = true)
                 }
             }
             if (ai.moved.size + ai.renamed.size + ai.described.size > 1) {

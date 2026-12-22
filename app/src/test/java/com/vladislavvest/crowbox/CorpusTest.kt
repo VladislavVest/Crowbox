@@ -260,4 +260,13 @@ class CorpusTest {
         fun c(id: Long, t: String) = com.vladislavvest.crowbox.data.Card(id = id, title = t, category = "MOVIES")
         assertTrue(D.sameThing(c(1, "Вышка 2"), c(2, "Bышка 2")))
     }
+
+    @Test fun movieSummaryFromScreen22dec() {
+        val R = com.vladislavvest.crowbox.ai.AiRefiner
+        val text = "ПОСТУПЬ\nХАОСА\n6.5 225K Chaos Walking\n2021, фантастика, фэнтези, боевик\nСША, 1 ч 49 мин, 16+\nПодключить и смотреть"
+        val a = RuleAnalyzer.analyze(text, cats, listOf("ПОСТУПЬ ХАОСА"))
+        assertTrue(a.summary, a.summary.startsWith("Chaos Walking · 2021"))
+        val (t, s) = R.repair("ХАОСА", "Кино бесплатно", a)
+        assertTrue("$s", s == a.summary)
+    }
 }
