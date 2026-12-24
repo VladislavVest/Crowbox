@@ -143,6 +143,13 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         modifier = Modifier.fillMaxWidth().clickable { open(CrowApp.TELEGRAM_URL) }.padding(vertical = 6.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
+                    Text(
+                        tr("© 2026 Vestimo Studio. Все права защищены. Программу можно бесплатно скачивать и использовать. Копировать, изменять, продавать и распространять её без письменного разрешения автора нельзя.",
+                            "© 2026 Vestimo Studio. All rights reserved. You may download and use this app for free. Copying, modifying, selling or distributing it without the author's written permission is not allowed."),
+                        style = MaterialTheme.typography.labelSmall, color = Pal.Muted,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
                 }
                 // Язык и размер текста
                 if (section == "lang") Panel(Modifier.fillMaxWidth()) {
