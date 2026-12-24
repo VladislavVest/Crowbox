@@ -609,7 +609,7 @@ fun UpdateDialog() {
     when (val st = s) {
         is Updater.State.Available -> {
             if (System.currentTimeMillis() < app.prefs.updateRemindAt) return
-            val notes = remember(st.notes) { Updater.shortNotes(st.notes) }
+            val notes = remember(st.notes) { Updater.fullNotes(st.notes) }
             AlertDialog(
                 onDismissRequest = { },
                 title = { Row(verticalAlignment = Alignment.CenterVertically) { CrowPicture(Modifier.size(40.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Вышел Crowbox ${st.version}", "Crowbox ${st.version} is out"), style = MaterialTheme.typography.titleMedium) } },
@@ -618,7 +618,7 @@ fun UpdateDialog() {
                         if (notes.isNotBlank()) {
                             Text(tr("Что нового:", "What's new:"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                             Spacer(Modifier.height(4.dp))
-                            Text(notes, style = MaterialTheme.typography.bodyMedium)
+                            Text(notes, style = MaterialTheme.typography.bodySmall)
                             Spacer(Modifier.height(10.dp))
                         }
                         Text(tr("Ворон сам скачает обновление, тебе останется нажать «Установить». Карточки и настройки сохранятся.", "The crow will download the update, you just tap «Install». Cards and settings are kept."), style = MaterialTheme.typography.bodySmall)

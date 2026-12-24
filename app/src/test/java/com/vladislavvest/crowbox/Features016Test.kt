@@ -68,6 +68,11 @@ class Features016Test {
         assertNotEquals(Secret.hash("1234", "s"), Secret.hash("1234", "t"))
     }
 
+    @Test fun updateNotesFull() {
+        val body = "📥 **Как установить**\n1. x\n\n✨ **Что нового**\n- ✏️ **Ворон говорит**: длинное пояснение целиком\n- 🔳 QR\n\n📦 **Также недавно**\n- x"
+        assertEquals("• ✏️ Ворон говорит: длинное пояснение целиком\n\n• 🔳 QR", com.vladislavvest.crowbox.update.Updater.fullNotes(body))
+    }
+
     @Test fun updateNotesLong() {
         val body = "✨ **Что нового**\n- ✏️ **Ворон говорит, что переименовал**: в облачке теперь длинное пояснение\n- 🔳 **QR-коды**: кнопка\n\n📦 **Также недавно**\n- x"
         assertEquals("• ✏️ Ворон говорит, что переименовал\n• 🔳 QR-коды", com.vladislavvest.crowbox.update.Updater.shortNotes(body))

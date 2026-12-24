@@ -64,8 +64,12 @@ object Actions {
                 if (day > getActualMaximum(Calendar.DAY_OF_MONTH)) return
                 set(Calendar.HOUR_OF_DAY, h ?: 0); set(Calendar.MINUTE, m ?: 0)
             }
-            // без года и уже прошло — значит, следующий год
-            if (yearIn == null && cal.timeInMillis < today.timeInMillis) cal.add(Calendar.YEAR, 1)
+            // без года и уже прошло: недавнее (до полугода) — это время сообщения или комментария, а не событие;
+            // давно прошедшее — значит, следующий год
+            if (yearIn == null && cal.timeInMillis < today.timeInMillis) {
+                if (today.timeInMillis - cal.timeInMillis < 183L * 86_400_000) return
+                cal.add(Calendar.YEAR, 1)
+            }
             if (cal.timeInMillis < today.timeInMillis) return
             if (cal.timeInMillis - now > 400L * 86_400_000) return
             val shown = "%d %s%s".format(
@@ -74,6 +78,8 @@ object Actions {
             )
             if (out.none { it.atMs == cal.timeInMillis }) out += Act.Event(cal.timeInMillis, h == null, shown)
         }
+        // строки-подписи под сообщениями и комментариями («3 дек в 12:40 · Ответить») — не события
+        val text = text.lines().filterNot { metaLineRe.containsMatchIn(it) }.joinToString("\n")
         dateWordRe.findAll(text).forEach { r ->
             val g = r.groupValues
             val month = months.indexOfFirst { g[2].lowercase().startsWith(it) }.let { if (g[2].lowercase().startsWith("мар")) 2 else it }
@@ -88,6 +94,8 @@ object Actions {
         }
         return out.sortedBy { it.atMs }.take(2)
     }
+
+    private val metaLineRe = Regex("""(?iu)ответить|изменено|отредакт|прочитано|отправлено|нравится|\bлайк|reply|edited""")
 
     private val monthEn = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
     private val monthGen = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")

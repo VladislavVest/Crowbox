@@ -164,6 +164,16 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
 
     companion object {
         /** Из описания релиза — только «Что нового», без разметки, несколько строк. */
+        /** Весь раздел «Что нового» целиком: каждый пункт с пояснением, без разметки. */
+        fun fullNotes(body: String): String {
+            val lines = body.lines()
+            val start = lines.indexOfFirst { it.contains("Что нового") }
+            val section = if (start >= 0) lines.drop(start + 1).takeWhile { l -> !(l.contains("**") && !l.trimStart().startsWith("-")) && !l.startsWith("#") }
+            else lines
+            return section.map { it.trim() }.filter { it.isNotBlank() }
+                .joinToString("\n\n") { l -> if (l.startsWith("-") || l.startsWith("*")) "• " + l.drop(1).trim().replace("**", "") else l.replace("**", "") }
+        }
+
         fun shortNotes(body: String, maxLines: Int = 10): String {
             val lines = body.lines()
             val start = lines.indexOfFirst { it.contains("Что нового") }

@@ -29,7 +29,7 @@ class AiRefiner(private val app: CrowApp) {
             !RuleAnalyzer.titleLike(title) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
         }
         // у фильма описание со скрина: «Chaos Walking · 2021, фантастика», а не «Кино бесплатно»
-        val movie = a.category == Category.MOVIES.name && a.summary != summary &&
+        val movie = a.category == Category.MOVIES.name && a.summary != summary.trim() &&
             (" · " in a.summary || RuleAnalyzer.isGenreLine(a.summary)) &&
             (" · " !in summary || !RuleAnalyzer.origOk(summary.substringBefore(" · ")))
         val s = a.summary.trim().takeIf { (summaryBroken(summary, title) || movie) && it.isNotBlank() && !summaryBroken(it, t ?: title) }
@@ -47,7 +47,7 @@ class AiRefiner(private val app: CrowApp) {
     internal fun summaryBroken(summary: String, title: String): Boolean {
         val n = { x: String -> x.lowercase().filter { it.isLetterOrDigit() } }
         val s = summary.trim()
-        return s.isEmpty() || RuleAnalyzer.isLabelLine(s) || n(s) == n(title)
+        return s.isEmpty() || s.startsWith("·") || RuleAnalyzer.isLabelLine(s) || n(s) == n(title)
     }
 
     }
@@ -343,6 +343,7 @@ class AiRefiner(private val app: CrowApp) {
                     // у страницы фильма суть от правил точнее: оригинальное название, год, жанры
                     val newSummary = when {
                         page != null -> page.second
+                        ruleNow.summary.startsWith("💬") -> ruleNow.summary
                         head != null && head.category == Category.MOVIES.name && " · " in head.summary -> head.summary
                         fixSummary != null && (" · " in fixSummary || RuleAnalyzer.isGenreLine(fixSummary)) -> fixSummary
                         resAi.source == "ai" && RewriteCheck.summaryOk(resAi.summary) && !summaryBroken(resAi.summary, resAi.title) -> resAi.summary
@@ -589,11 +590,13 @@ class AiRefiner(private val app: CrowApp) {
                 // крупный заголовок со скрина (нынешним чтением) надёжнее и старого названия, и выдумки ИИ
                 var fix: Pair<String?, String?> = null to null
                 var page: Pair<String, String>? = null
+                var chatSummary: String? = null
                 val fromHeads = if (!lockTitle) {
                     val (text, heads) = scans[fresh.id] ?: rescan(fresh)
                     val ruleNow = RuleAnalyzer.analyze(text, cats, heads)
                     fix = repair(fresh.title, fresh.summary, ruleNow)
                     page = moviePage(ruleNow, text)
+                    chatSummary = ruleNow.summary.takeIf { it.startsWith("💬") }
                     headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
                 } else null
                 val base = when {
@@ -626,6 +629,7 @@ class AiRefiner(private val app: CrowApp) {
                 }.let { r -> if (lockFolder) r.copy(category = fresh.category, action = fresh.action) else r }
                     .let { r -> if (lockTitle) r.copy(title = fresh.title, summary = fresh.summary) else r }
                     .let { r -> page?.let { p -> r.copy(title = p.first, summary = p.second) } ?: r }
+                    .let { r -> chatSummary?.let { s -> r.copy(summary = s) } ?: r }
                 if (res.category == fresh.category && res.title == fresh.title && res.summary == fresh.summary && fresh.source != "rules") { improved++; return@forEachIndexed }
                 dao.update(
                     fresh.copy(

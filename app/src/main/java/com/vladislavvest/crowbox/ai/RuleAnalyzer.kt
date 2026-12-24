@@ -178,7 +178,9 @@ object RuleAnalyzer {
                 ?.takeIf { it.count(Char::isLetter) >= 3 && !it.equals(title, true) && origOk(it) }
             genre?.let { g -> listOfNotNull(orig, g).joinToString(" · ") }
         } else null
-        val summary = movieCard ?: text.lines()
+        // переписка с сутью («посмотри фильм …»): название — из реплики, описание простое и без выдумок
+        val chatSummary = if (chatPoint != null && !chatPoint.startsWith("📞")) tr("💬 Советуют в переписке", "💬 Recommended in a chat") else null
+        val summary = movieCard ?: chatSummary ?: text.lines()
             .filterNot(::isLabelLine)
             .map { tidy(it.replace(ratingRe, "")) }
             .filter { it.count(Char::isLetter) >= 8 && !it.equals(title, true) && !title.startsWith(it, true) && good(it) }
@@ -190,7 +192,7 @@ object RuleAnalyzer {
         return Analysis(
             category = categoryKey,
             title = title,
-            summary = if (wordCount < 3) tr("Картинка почти без текста", "Picture with almost no text") else summary,
+            summary = if (wordCount < 3) tr("Картинка почти без текста", "Picture with almost no text") else summary.trimStart('·', '•', ' '),
             action = action,
             details = details,
             link = link,

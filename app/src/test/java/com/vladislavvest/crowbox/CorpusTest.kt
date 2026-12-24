@@ -299,4 +299,13 @@ class CorpusTest {
         assertTrue("$s", s == a.summary)
         assertTrue(com.vladislavvest.crowbox.ai.AiRefiner.moviePage(a, text) != null)
     }
+
+    @Test fun fixes022() {
+        val now = java.util.Calendar.getInstance().apply { set(2026, 11, 24, 12, 0) }.timeInMillis
+        // время под комментарием — не событие
+        assertTrue(com.vladislavvest.crowbox.ai.Actions.dates("Отличный фильм!\n3 декабря в 12:40 Ответить", now).isEmpty())
+        assertTrue(com.vladislavvest.crowbox.ai.Actions.dates("Хороший\n20 декабря в 18:22", now).isEmpty())
+        assertTrue(com.vladislavvest.crowbox.ai.Actions.dates("Концерт 15 марта в 19:00", now).size == 1)
+        assertTrue(com.vladislavvest.crowbox.ai.AiRefiner.summaryBroken("· 2014 - 2017, ужасы", "Салем"))
+    }
 }
