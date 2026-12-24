@@ -15,3 +15,7 @@
 ## Шорох при удалении карточки
 
 - `paper.ogg` — «bookFlip2» из набора Kenney RPG Audio (kenney.nl), лицензия CC0. Тише, без низа и резкого верха.
+
+## Заставка
+
+- `intro.ogg` (заставка Vestimo Studio, та же, что в Pumpky для Android): фрагмент «Autumn, fall background», Pixabay, [Pixabay Content License](https://pixabay.com/service/license-summary/). Обрезан.

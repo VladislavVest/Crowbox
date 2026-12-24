@@ -39,6 +39,22 @@ object Sfx {
         pool = p
     }
 
+    private var introPlayer: android.media.MediaPlayer? = null
+
+    /** Звук заставки: слушается настроек звука Crowbox, не громче, чем в Pumpky. */
+    fun intro() {
+        val prefs = CrowApp.instance.prefs
+        if (!prefs.sound) return
+        val v = (prefs.soundVolume * 6f).coerceIn(0.1f, 0.7f)
+        stopIntro()
+        introPlayer = runCatching { android.media.MediaPlayer.create(CrowApp.instance, com.vladislavvest.crowbox.R.raw.intro) }.getOrNull()?.apply { setVolume(v, v); start() }
+    }
+
+    fun stopIntro() {
+        introPlayer?.let { runCatching { it.release() } }
+        introPlayer = null
+    }
+
     fun pop() {
         if (!ready || !CrowApp.instance.prefs.sound) return
         val rate = 0.96f + (Math.random() * 0.08).toFloat() // чуть разный каждый раз
