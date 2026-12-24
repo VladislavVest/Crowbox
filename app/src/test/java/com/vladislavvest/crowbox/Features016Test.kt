@@ -68,6 +68,13 @@ class Features016Test {
         assertNotEquals(Secret.hash("1234", "s"), Secret.hash("1234", "t"))
     }
 
+    // окно обновления в 0.2.1 (shortNotes) должно показать спасибо целиком
+    @Test fun thanksLineFitsOldDialog() {
+        val thanks = "🧡 Огромное спасибо за поддержку, донаты и идеи! Вы лучшие, без вас так круто бы не получилось"
+        val body = "✨ **Что нового**\n- $thanks\n- 🎨 **Новые картинки**: папки\n\n📦 **Также недавно**\n- x"
+        assertEquals("• $thanks", com.vladislavvest.crowbox.update.Updater.shortNotes(body).lines().first())
+    }
+
     @Test fun updateNotesFull() {
         val body = "📥 **Как установить**\n1. x\n\n✨ **Что нового**\n- ✏️ **Ворон говорит**: длинное пояснение целиком\n- 🔳 QR\n\n📦 **Также недавно**\n- x"
         assertEquals("• ✏️ Ворон говорит: длинное пояснение целиком\n\n• 🔳 QR", com.vladislavvest.crowbox.update.Updater.fullNotes(body))

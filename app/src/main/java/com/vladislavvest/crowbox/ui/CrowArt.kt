@@ -47,19 +47,28 @@ import kotlin.random.Random
 
 object CrowSkins {
     val all get() = listOf("black" to tr("Чёрный", "Black"), "grey" to tr("Серый", "Grey"), "white" to tr("Белый", "White"), "newyear" to tr("Новогодний", "New Year"))
-    fun res(skin: String) = when (skin) {
-        "newyear" -> R.drawable.crow_newyear
-        "grey" -> R.drawable.crow_grey
-        "white" -> R.drawable.crow_white
-        else -> R.drawable.crow_black
+    /** Кадры ворона (рисунки vlad, 0.2.2): стоит, моргает, крылья вверх, крылья вниз. */
+    enum class Frame { STAND, BLINK, UP, DOWN }
+
+    fun res(skin: String, frame: Frame = Frame.STAND): Int = when (skin) {
+        "newyear" -> when (frame) { Frame.STAND -> R.drawable.crow_newyear_stand; Frame.BLINK -> R.drawable.crow_newyear_blink; Frame.UP -> R.drawable.crow_newyear_up; Frame.DOWN -> R.drawable.crow_newyear_down }
+        "grey" -> when (frame) { Frame.STAND -> R.drawable.crow_grey_stand; Frame.BLINK -> R.drawable.crow_grey_blink; Frame.UP -> R.drawable.crow_grey_up; Frame.DOWN -> R.drawable.crow_grey_down }
+        "white" -> when (frame) { Frame.STAND -> R.drawable.crow_white_stand; Frame.BLINK -> R.drawable.crow_white_blink; Frame.UP -> R.drawable.crow_white_up; Frame.DOWN -> R.drawable.crow_white_down }
+        else -> when (frame) { Frame.STAND -> R.drawable.crow_black_stand; Frame.BLINK -> R.drawable.crow_black_blink; Frame.UP -> R.drawable.crow_black_up; Frame.DOWN -> R.drawable.crow_black_down }
+    }
+
+    /** Где на стоящем вороне копится снег (в долях 200×200): голова и спина. У новогоднего — шапка. */
+    fun snowSpots(skin: String): List<Pair<Float, Float>> = when (skin) {
+        "newyear" -> listOf(92f to 15f, 100f to 14f, 108f to 14f, 116f to 15f, 124f to 18f, 140f to 22f, 148f to 25f, 156f to 35f, 164f to 43f)
+        else -> listOf(116f to 26f, 124f to 23f, 132f to 21f, 140f to 20f, 148f to 22f, 68f to 89f, 76f to 79f, 84f to 74f, 92f to 69f)
     }
 }
 
 /** Картинка выбранного ворона. */
 @Composable
-fun CrowPicture(modifier: Modifier = Modifier, skin: String? = null) {
+fun CrowPicture(modifier: Modifier = Modifier, skin: String? = null, frame: CrowSkins.Frame = CrowSkins.Frame.STAND) {
     val current by CrowApp.instance.crowSkin.collectAsState()
-    Image(painterResource(CrowSkins.res(skin ?: current)), contentDescription = tr("Ворон", "Crow"), modifier = modifier)
+    Image(painterResource(CrowSkins.res(skin ?: current, frame)), contentDescription = tr("Ворон", "Crow"), modifier = modifier)
 }
 
 /**
@@ -155,9 +164,16 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
             }
         }
     }
-    val lidColor = when (skin) { "grey" -> Color(0xFF2A2E38); "white" -> Color(0xFFEEF1F6); else -> Color(0xFF1A1D29) }
+    // в полёте машет крыльями, на месте иногда моргает (второй кадр из рисунка)
+    val frame = when {
+        flying -> if (((a / (2 * PI.toFloat())) * 10f).toInt() % 2 == 0) CrowSkins.Frame.UP else CrowSkins.Frame.DOWN
+        blink.value > 0.4f -> CrowSkins.Frame.BLINK
+        else -> CrowSkins.Frame.STAND
+    }
+    val spots = remember(skin) { CrowSkins.snowSpots(skin) }
     CrowPicture(
-        Modifier
+        frame = frame,
+        modifier = Modifier
             .zIndex(10f)
             .size(size)
             .graphicsLayer {
@@ -173,24 +189,13 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
                 drawContent()
                 if (flying) return@drawWithContent
                 val u = this.size.width / 200f
-                // веко: закрывает глаз сверху вниз
-                val b = blink.value
-                if (b > 0.01f) {
-                    val c = Offset(146f * u, 52f * u)
-                    val r = 8.2f * u
-                    clipPath(androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }) {
-                        drawRect(lidColor, topLeft = Offset(c.x - r, c.y - r), size = androidx.compose.ui.geometry.Size(2 * r, 2 * r * b))
-                    }
-                }
                 // снежная шапка на голове и спине
                 val a = snowAmount
                 if (a > 0.01f) {
                     val fall = snowFall.value
                     val alpha = (1f - fall) * 0.95f
                     val dy = fall * 60f * u
-                    val head = listOf(138f to 37f, 146f to 35f, 154f to 36f, 161f to 40f)
-                    val back = listOf(94f to 92f, 103f to 89f, 112f to 88f, 121f to 90f, 130f to 95f)
-                    (head + back).forEachIndexed { i, (x, y) ->
+                    spots.forEachIndexed { i, (x, y) ->
                         val k = ((a * 9f) - i * 0.35f).coerceIn(0f, 1f)
                         if (k > 0f) drawCircle(Color.White.copy(alpha = alpha * (0.75f + 0.25f * k)), radius = (2.2f + 2.6f * k) * u, center = Offset(x * u + (i % 2) * fall * 6f * u, (y - 1.5f * k) * u + dy * (0.7f + (i % 3) * 0.2f)))
                     }

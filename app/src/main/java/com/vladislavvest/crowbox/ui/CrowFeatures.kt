@@ -31,7 +31,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -314,7 +313,7 @@ private fun MonthDialog(onDismiss: () -> Unit) {
 
 /** Гнездо ворона с блестяшками. */
 @Composable
-private fun NestDialog(onDismiss: () -> Unit) {
+internal fun NestDialog(onDismiss: () -> Unit) {
     val shinies by CrowApp.instance.shinies.collectAsState()
     val lvl = Nest.levels[Nest.levelOf(shinies)]
     val next = Nest.toNext(shinies)
