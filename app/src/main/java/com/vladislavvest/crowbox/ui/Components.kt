@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -104,6 +105,7 @@ fun ForestBackground(dim: Float = 0.55f, content: @Composable BoxScope.() -> Uni
                 )
             )
         )
+        StormLayer()
         Fireflies()
         Snow()
         content()
@@ -282,20 +284,19 @@ fun MoonBadge(size: androidx.compose.ui.unit.Dp = 34.dp, modifier: Modifier = Mo
     if (stamp > 0L) return // на своих обоях луну не рисуем
     val phase = remember(timeMs) { MoonPhase.of(timeMs ?: System.currentTimeMillis()) }
     val ctx = LocalContext.current
-    // нажатие: мягкая вспышка и маленькая молния у луны, через миг тихий гром
+    val moonImg = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.moon)
+    // нажатие: луна вспыхивает, над лесом бьёт молния, через миг гром
     val flash = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var bolt by remember { mutableStateOf(0) }
     Canvas(modifier.size(size).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
         android.widget.Toast.makeText(ctx, MoonPhase.name(phase) + " · " + (phase.illum * 100).toInt() + "%", android.widget.Toast.LENGTH_SHORT).show()
         if (flash.isRunning) return@clickable
-        bolt = (bolt + 1 + (Math.random() * 3).toInt()) % 4
         scope.launch {
             flash.snapTo(0f)
             flash.animateTo(1f, androidx.compose.animation.core.tween(90))
             flash.animateTo(0f, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
-        scope.launch { kotlinx.coroutines.delay(450); Sfx.thunder() }
+        Storm.strike(CrowApp.instance.scope)
     }) {
         val r = this.size.minDimension * 0.33f
         val c = center
@@ -305,57 +306,18 @@ fun MoonBadge(size: androidx.compose.ui.unit.Dp = 34.dp, modifier: Modifier = Mo
                 Brush.radialGradient(listOf(Color(0xFFE6ECFF).copy(alpha = 0.45f * f), Color.Transparent), center = c, radius = r * 3.2f),
                 radius = r * 3.2f, center = c,
             )
-            // маленькая ломаная молния ниже луны, каждый раз чуть другая
-            val side = if (bolt % 2 == 0) -1f else 1f
-            val k = 1f + (bolt / 2) * 0.25f
-            val pts = listOf(0f to 0f, 0.35f to 0.9f, -0.15f to 1.25f, 0.3f to 2.2f, 0.05f to 2.45f, 0.45f to 3.3f)
-            val path = androidx.compose.ui.graphics.Path().apply {
-                pts.forEachIndexed { i, (x, y) ->
-                    val px = c.x + side * (r * 0.9f + x * r * k)
-                    val py = c.y + r * 0.6f + y * r * 0.8f
-                    if (i == 0) moveTo(px, py) else lineTo(px, py)
-                }
-            }
-            drawPath(path, Color(0xFFBFD3FF).copy(alpha = 0.35f * f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.35f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            drawPath(path, Color(0xFFF4F7FF).copy(alpha = 0.9f * f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * 0.1f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
-        // Луна как настоящая: моря (тёмные пятна) на своих местах, кратер Тихо с лучами, край чуть темнее,
+        // Луна — картинка vlad (круг выровнен при нарезке), фаза накладывается тенью по календарю,
         // неосвещённая часть видна еле-еле («пепельный свет»)
         val light = (0.35f + 0.65f * phase.illum.toFloat())
         drawCircle(
-            Brush.radialGradient(listOf(Color(0xFFFFE9B0).copy(alpha = 0.32f * light), Color.Transparent), center = c, radius = r * 1.7f),
+            Brush.radialGradient(listOf(Color(0xFFFFD98A).copy(alpha = 0.32f * light), Color.Transparent), center = c, radius = r * 1.7f),
             radius = r * 1.7f, center = c,
         )
         val disc = androidx.compose.ui.graphics.Path().apply { addOval(androidx.compose.ui.geometry.Rect(c, r)) }
         clipPath(disc) {
-            drawCircle(Brush.radialGradient(listOf(Color(0xFFF7F1E1), Color(0xFFE6DCC4), Color(0xFFC9BDA2)), center = Offset(c.x - r * 0.15f, c.y - r * 0.2f), radius = r * 1.25f), radius = r, center = c)
-            // моря: (x, y, радиус, насыщенность) в долях радиуса, как на видимой стороне Луны
-            val maria = listOf(
-                floatArrayOf(-0.42f, -0.30f, 0.36f, 0.55f), // Море Дождей
-                floatArrayOf(-0.62f, 0.05f, 0.40f, 0.45f),  // Океан Бурь
-                floatArrayOf(-0.50f, 0.42f, 0.22f, 0.35f),  // Море Влажности
-                floatArrayOf(0.05f, -0.35f, 0.22f, 0.55f),  // Море Ясности
-                floatArrayOf(0.28f, -0.05f, 0.27f, 0.55f),  // Море Спокойствия
-                floatArrayOf(0.55f, -0.30f, 0.14f, 0.6f),   // Море Кризисов
-                floatArrayOf(0.45f, 0.30f, 0.20f, 0.45f),   // Море Изобилия
-                floatArrayOf(0.30f, 0.32f, 0.16f, 0.4f),    // Море Нектара
-                floatArrayOf(-0.15f, 0.38f, 0.22f, 0.4f),   // Море Облаков
-                floatArrayOf(-0.10f, 0.02f, 0.16f, 0.35f),
-            )
-            maria.forEach { m ->
-                val mc = Offset(c.x + m[0] * r, c.y + m[1] * r)
-                drawCircle(Brush.radialGradient(listOf(Color(0xFF8C8471).copy(alpha = m[3]), Color(0xFF8C8471).copy(alpha = m[3] * 0.6f), Color.Transparent), center = mc, radius = m[2] * r * 1.25f), radius = m[2] * r * 1.25f, center = mc)
-            }
-            // Тихо: светлая точка внизу и тонкие лучи
-            val tycho = Offset(c.x - r * 0.12f, c.y + r * 0.72f)
-            for (k in 0 until 7) {
-                val ang = k * 0.9f + 0.4f
-                drawLine(Color.White.copy(alpha = 0.18f), tycho, Offset(tycho.x + kotlin.math.cos(ang) * r * 0.7f, tycho.y + kotlin.math.sin(ang) * r * 0.7f), strokeWidth = r * 0.03f)
-            }
-            drawCircle(Color.White.copy(alpha = 0.85f), radius = r * 0.05f, center = tycho)
-            drawCircle(Color.White.copy(alpha = 0.6f), radius = r * 0.035f, center = Offset(c.x - r * 0.38f, c.y - r * 0.02f)) // Коперник
-            // край диска чуть темнее
-            drawCircle(Brush.radialGradient(listOf(Color.Transparent, Color.Transparent, Color(0xFF5E5646).copy(alpha = 0.35f)), center = c, radius = r), radius = r, center = c)
+            drawImage(moonImg, dstOffset = androidx.compose.ui.unit.IntOffset((c.x - r).toInt(), (c.y - r).toInt()),
+                dstSize = androidx.compose.ui.unit.IntSize((2 * r).toInt() + 1, (2 * r).toInt() + 1), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
             // неосвещённая часть
             val lit = moonLitPath(c, r, phase.illum.toFloat(), phase.waxing)
             val dark = androidx.compose.ui.graphics.Path().apply { op(disc, lit, androidx.compose.ui.graphics.PathOperation.Difference) }

@@ -255,6 +255,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("crowSkin", "black") ?: "black"
         set(v) = sp.edit { putString("crowSkin", v) }
 
+    /** Ворон иногда говорит смешные фразы на главном. */
+    var crowTalk: Boolean
+        get() = sp.getBoolean("crowTalk", true)
+        set(v) = sp.edit { putBoolean("crowTalk", v) }
+
     /** Снег на фоне. */
     var snow: Boolean
         get() = sp.getBoolean("snow", true)

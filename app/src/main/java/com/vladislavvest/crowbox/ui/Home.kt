@@ -48,6 +48,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
@@ -147,7 +151,8 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(2) }) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().zIndex(5f), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.fillMaxWidth().zIndex(5f)) {
+                Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                     FlyingCrow(64.dp) { crowMenu = true }
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f).clickable { crowMenu = true }) {
@@ -168,6 +173,8 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     IconButton(onClick = openSettings) {
                         Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Amber)
                     }
+                }
+                CrowSaysBubble(Modifier.align(Alignment.BottomStart), busy = progress.running || ai.running)
                 }
             }
             item(span = { GridItemSpan(2) }) {
@@ -549,6 +556,55 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
             }
             Spacer(Modifier.height(4.dp))
             Text(tr("Что вернёшь, ворон запомнит и похожие скрины будет раскладывать и называть так же, как ты.", "Whatever you undo, the crow remembers and will sort and name similar screenshots your way."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+        }
+    }
+}
+
+
+/** Облачко с фразой ворона под ним. Места в разметке не занимает: висит поверх первой панели и само исчезает. */
+@Composable
+private fun CrowSaysBubble(modifier: Modifier, busy: Boolean) {
+    val app = CrowApp.instance
+    var text by remember { mutableStateOf<String?>(null) }
+    val busyNow by androidx.compose.runtime.rememberUpdatedState(busy)
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay((20_000L..40_000L).random())
+        while (true) {
+            if (app.prefs.crowTalk && !busyNow) {
+                val say = runCatching { com.vladislavvest.crowbox.data.CrowSays.next() }.getOrNull()
+                if (say != null) {
+                    text = say
+                    kotlinx.coroutines.delay((com.vladislavvest.crowbox.data.CrowSays.seconds(say) * 1000).toLong())
+                    text = null
+                }
+            }
+            kotlinx.coroutines.delay((75_000L..150_000L).random())
+        }
+    }
+    Box(modifier.layout { m, c ->
+        val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        layout(0, 0) { p.place(0, 0) }
+    }) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = text != null,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.85f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.1f, 0f)),
+            exit = androidx.compose.animation.fadeOut(),
+        ) {
+            var last by remember { mutableStateOf("") }
+            text?.let { last = it }
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+            Box(
+                Modifier
+                    .padding(start = 24.dp, top = 2.dp, end = 24.dp)
+                    .widthIn(max = 300.dp)
+                    .clip(shape)
+                    .background(Pal.Night.copy(alpha = 0.92f))
+                    .border(1.dp, Pal.Amber.copy(alpha = 0.55f), shape)
+                    .clickable { text = null }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Text(last, style = MaterialTheme.typography.bodyMedium, color = Pal.Soft)
+            }
         }
     }
 }

@@ -422,6 +422,19 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         )
                     }
                     Spacer(Modifier.height(12.dp))
+                    var talk by remember { mutableStateOf(app.prefs.crowTalk) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("💬 Ворон болтает", "💬 Chatty crow"), style = MaterialTheme.typography.bodyMedium)
+                            Text(tr("Иногда говорит на главном смешную мудрость", "Now and then says a funny bit of wisdom on the main screen"), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = talk,
+                            onCheckedChange = { app.prefs.crowTalk = it; talk = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                     var signature by remember { mutableStateOf(app.prefs.shareSignature) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
