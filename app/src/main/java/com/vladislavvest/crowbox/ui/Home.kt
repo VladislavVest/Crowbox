@@ -278,10 +278,16 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             }
                             if (pendingAi > 0 && model is ModelManager.State.Ready && app.prefs.useAi) {
                                 GhostButton(tr("🧠  Уточнить с ИИ: $pendingAi ${com.vladislavvest.crowbox.scan.ruForm(pendingAi.toLong(), "карточку", "карточки", "карточек")}", "🧠  Refine with AI: $pendingAi cards"), Modifier.fillMaxWidth()) { app.refiner.start() }
-                                if (app.refiner.weakPhone) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(tr("На этом телефоне ИИ медленный (минута-две на карточку). Можно оставить его работать и пользоваться приложением.", "AI is slow on this phone (a minute or two per card). You can leave it running and keep using the app."), style = MaterialTheme.typography.bodySmall)
-                                }
+                                Spacer(Modifier.height(4.dp))
+                                // карточки уже разложены: кнопка не обязательна, и это должно быть видно
+                                Text(
+                                    when {
+                                        app.refiner.weakPhone -> tr("Я уже всё разложил. ИИ может перепроверить за мной, но здесь он медленный: минута-две на карточку. Нажимай, если много легло не туда.", "I've already sorted everything. The AI can double-check me, but it's slow here: a minute or two per card. Tap if many cards are in the wrong place.")
+                                        app.refiner.auto -> tr("Я уже всё разложил. ИИ перепроверит за мной папки. Нажимать не обязательно: после новых скринов он включается сам.", "I've already sorted everything. The AI will double-check the folders. You don't have to tap: it starts by itself after new screenshots.")
+                                        else -> tr("Я уже всё разложил. ИИ перепроверит за мной папки. Нажимай, если много легло не туда.", "I've already sorted everything. The AI will double-check the folders. Tap if many cards are in the wrong place.")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
                         }
                     }
@@ -295,10 +301,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             CrowPicture(Modifier.size(60.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(tr("Разложил по-простому. Хочешь точнее?", "Sorted the simple way. Want it more precise?"), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
+                                Text(tr("Я всё разложил. Хочешь точнее?", "All sorted. Want it more precise?"), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
                                 Text(
-                                    tr("Скачай бесплатный ИИ: он работает без интернета и сам перепроверит скрины. Около ${rec.approxMb} МБ, лучше по Wi‑Fi.",
-                                        "Download the free AI: it works offline and will re-check your screenshots by itself. About ${rec.approxMb} MB, better over Wi‑Fi."),
+                                    tr("Бесплатный ИИ сам перепроверит за мной папки, без интернета. Не обязательно, но ошибок будет меньше. Около ${rec.approxMb} МБ, лучше по Wi‑Fi.",
+                                        "The free AI double-checks my folders by itself, offline. Optional, but there will be fewer mistakes. About ${rec.approxMb} MB, better over Wi‑Fi."),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -323,8 +329,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         Spacer(Modifier.height(10.dp))
                         Text(
                             if (model is ModelManager.State.Downloading) tr("ИИ скачивается… Пока разбираю по простым правилам.", "AI is downloading… Sorting by simple rules for now.")
-                            else if (app.refiner.fastMode) tr("ИИ ещё не скачан, поэтому папки выбираю по простым правилам. Скачай лёгкий ИИ (350 МБ) в Меню ☰ → ИИ: он сам будет выбирать папки, быстро и без интернета.", "AI isn't downloaded yet, so I pick folders by simple rules. Download the light AI in menu ☰ (350 MB): it will pick folders by itself, fast and offline.")
-                            else tr("ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в Меню ☰ → ИИ.", "AI isn't downloaded yet, so I sort by simple rules. You can download it in menu ☰."),
+                            else tr("Скрины разбираю сам. Хочешь точнее, скачай бесплатный ИИ в Меню ☰ → ИИ: он будет перепроверять за мной. Можно и без него.", "I sort screenshots by myself. For better results download the free AI in Menu ☰ → AI: it will double-check me. It works without it too."),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
