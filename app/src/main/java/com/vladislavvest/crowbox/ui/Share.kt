@@ -26,8 +26,8 @@ object Share {
     }
 
     /** Сам присланный документ (null, если файла уже нет). */
-    private fun docUri(ctx: Context, card: Card): Uri? = File(ctx.filesDir, "docs/" + card.file).takeIf { card.file.isNotBlank() && it.isFile }
-        ?.let { FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", it) }
+    private fun docUri(ctx: Context, card: Card): Uri? = (if (card.file.startsWith("/")) File(card.file) else File(ctx.filesDir, "docs/" + card.file)).takeIf { card.file.isNotBlank() && it.isFile }
+        ?.let { runCatching { FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", it) }.getOrNull() }
 
     private fun docMime(card: Card) = com.vladislavvest.crowbox.scan.DocText.Kind.ofFile(card.file)?.mime ?: "*/*"
 

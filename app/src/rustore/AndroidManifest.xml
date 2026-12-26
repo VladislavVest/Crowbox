@@ -11,4 +11,6 @@
         <service android:name=".watch.CrowWatchService" tools:node="remove" />
         <receiver android:name=".watch.CrowWatchService$BootReceiver" tools:node="remove" />
     </application>
+    <!-- Доступ ко всем файлам магазины проверяют отдельно: здесь документы приходят через «Поделиться» -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
 </manifest>

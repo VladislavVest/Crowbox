@@ -118,6 +118,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
         if (uri != null) app.scanner.addManual(uri)
     }
 
+    var askDocs by remember { mutableStateOf(false) }
+    val docsOn by app.scanner.docsOn.collectAsState()
+    DocsSetup(askDocs) { askDocs = false }
+
     fun scan(rescan: Boolean = false) {
         val granted = photoPermissions().any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
         if (granted) app.scanner.start(rescan) else permLauncher.launch(photoPermissions())
@@ -194,7 +198,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         Spacer(Modifier.height(10.dp))
                         GhostButton(tr("Остановить", "Stop"), color = Pal.Muted) { app.scanner.cancel() }
                     } else {
-                        GlowButton(tr("🔍  Проверить новые скрины", "🔍  Check new screenshots")) { scan() }
+                        GlowButton(if (docsOn) tr("🔍  Проверить скрины и файлы", "🔍  Check screenshots and files") else tr("🔍  Проверить новые скрины", "🔍  Check new screenshots")) { scan() }
                         Spacer(Modifier.height(10.dp))
                         Text(tr("Или пересмотреть заново все скрины за (удалённые карточки появятся снова):", "Or re-sort all screenshots from the last (deleted cards will come back):"), style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
@@ -207,6 +211,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             }
                         }
                         Spacer(Modifier.height(10.dp))
+                        if (!docsOn && com.vladislavvest.crowbox.scan.DocFolders.supported) {
+                            GhostButton(tr("📄  Разбирать и документы", "📄  Sort documents too"), Modifier.fillMaxWidth()) { askDocs = true }
+                            Spacer(Modifier.height(10.dp))
+                        }
                         GhostButton(tr("＋  Добавить картинку вручную", "＋  Add a picture manually"), Modifier.fillMaxWidth()) {
                             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         }
@@ -568,7 +576,7 @@ private fun CrowSaysBubble(modifier: Modifier, busy: Boolean) {
     var text by remember { mutableStateOf<String?>(null) }
     val busyNow by androidx.compose.runtime.rememberUpdatedState(busy)
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay((20_000L..40_000L).random())
+        kotlinx.coroutines.delay((10_000L..20_000L).random())
         while (true) {
             if (app.prefs.crowTalk && !busyNow) {
                 val say = runCatching { com.vladislavvest.crowbox.data.CrowSays.next() }.getOrNull()
@@ -578,7 +586,7 @@ private fun CrowSaysBubble(modifier: Modifier, busy: Boolean) {
                     text = null
                 }
             }
-            kotlinx.coroutines.delay((75_000L..150_000L).random())
+            kotlinx.coroutines.delay((30_000L..60_000L).random())
         }
     }
     Box(modifier.layout { m, c ->

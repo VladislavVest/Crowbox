@@ -332,7 +332,7 @@ class AiRefiner(private val app: CrowApp) {
                         failure = tr("ИИ ответил непонятно", "AI gave an unclear answer") + llm.lastAnswer.trim().take(60).let { if (it.isNotEmpty()) ": «$it»" else "" }
                         return@forEachIndexed
                     }
-                    val newTitle = when {
+                    val title0 = when {
                         page != null -> page.first
                         head != null -> head.title
                         // в папке ИИ переписывает только слабые названия; в одной карточке — по просьбе хозяина
@@ -341,7 +341,7 @@ class AiRefiner(private val app: CrowApp) {
                         else -> fresh.title
                     }.take(90)
                     // у страницы фильма суть от правил точнее: оригинальное название, год, жанры
-                    val newSummary = when {
+                    val summary0 = when {
                         page != null -> page.second
                         ruleNow.summary.startsWith("💬") -> ruleNow.summary
                         head != null && head.category == Category.MOVIES.name && " · " in head.summary -> head.summary
@@ -351,6 +351,9 @@ class AiRefiner(private val app: CrowApp) {
                         fixSummary != null -> fixSummary
                         else -> fresh.summary
                     }
+                    val full = RewriteCheck.fullTitle(title0, summary0, text, fresh.category)
+                    val newTitle = full ?: title0
+                    val newSummary = if (full != null) "" else summary0
                     val titleChanged = newTitle.trim() != fresh.title.trim()
                     val summaryChanged = newSummary.trim() != fresh.summary.trim()
                     if (!titleChanged && !summaryChanged) { rejected++; return@forEachIndexed }
@@ -633,6 +636,7 @@ class AiRefiner(private val app: CrowApp) {
                     .let { r -> if (fresh.file.isNotBlank()) r.copy(details = fresh.details, link = fresh.link) else r }
                     .let { r -> page?.let { p -> r.copy(title = p.first, summary = p.second) } ?: r }
                     .let { r -> chatSummary?.let { s -> r.copy(summary = s) } ?: r }
+                    .let { r -> if (lockTitle) r else RewriteCheck.fullTitle(r.title, r.summary, fresh.ocrText, r.category)?.let { r.copy(title = it, summary = "") } ?: r }
                 if (res.category == fresh.category && res.title == fresh.title && res.summary == fresh.summary && fresh.source != "rules") { improved++; return@forEachIndexed }
                 dao.update(
                     fresh.copy(

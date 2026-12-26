@@ -514,6 +514,27 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
                         )
                     }
+                    if (com.vladislavvest.crowbox.scan.DocFolders.supported) {
+                        val docsOn by app.scanner.docsOn.collectAsState()
+                        var askDocs by remember { mutableStateOf(false) }
+                        DocsSetup(askDocs) { askDocs = false }
+                        Spacer(Modifier.height(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(tr("Искать документы", "Look for documents"), style = MaterialTheme.typography.bodyMedium)
+                                Text(tr("Новые PDF, Word и Excel в «Загрузках» и «Документах»", "New PDF, Word and Excel files in Downloads and Documents"), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Switch(
+                                checked = docsOn,
+                                onCheckedChange = { if (it) askDocs = true else app.scanner.setDocsOn(false) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                            )
+                        }
+                        if (docsOn) {
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton(tr("📄  Разобрать старые документы", "📄  Sort older documents"), Modifier.fillMaxWidth(), color = Pal.Muted) { askDocs = true }
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     Text(tr("Пересмотреть заново за неделю, месяц или всё время можно кнопками на главном экране.", "To re-sort for a week, a month or all time, use the buttons on the home screen."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                 }

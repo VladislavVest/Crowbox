@@ -62,7 +62,7 @@ object BgScan {
             val added = app.db.cards().allOnce().size - before
             if (added > 0) {
                 val moved = if (aiRan) app.refiner.state.value.moved.size else 0
-                notify(app, tr("Ворон разобрал новых скринов: $added", "The crow sorted new screenshots: $added") +
+                notify(app, tr("Ворон разложил нового: $added", "The crow sorted new items: $added") +
                     if (moved > 0) tr(". ИИ переложил: $moved", ". AI moved: $moved") else "")
             }
             return Result.success()

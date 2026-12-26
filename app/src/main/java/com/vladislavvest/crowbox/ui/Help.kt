@@ -33,6 +33,8 @@ import kotlinx.coroutines.launch
 
 private class HelpPage(val emoji: String, val title: String, val text: String)
 
+private val DOCS get() = com.vladislavvest.crowbox.scan.DocFolders.supported
+
 private val pages get() = listOf(
     HelpPage(
         "crow", tr("Привет! Я ворон Crowbox", "Hi! I'm Crowbox the crow"),
@@ -41,8 +43,8 @@ private val pages get() = listOf(
     ),
     HelpPage(
         "📸", tr("Скриншоты", "Screenshots"),
-        tr("❓ Как разобрать новые скрины?\nПросто открой Crowbox, я проверю сам. Или нажми «🔍 Проверить новые скрины» на главном.\n\n❓ Как разобрать старые?\nНа главном под кнопкой нажми «неделю», «месяц», «год» или «всё время».\n\n❓ Как добавить картинку или ссылку?\nНа главном «＋ Добавить картинку вручную». Или в любом приложении «Поделиться» → Crowbox.\n\n❓ А документы?\nТак же: «Поделиться» → Crowbox. Читаю PDF, Word и Excel (.xlsx).\n\n❓ Я не вижу свои скрины\nМеню ☰ → Скриншоты → «Показать папки на телефоне» и отметь папку со скринами.",
-            "❓ How to sort new screenshots?\nJust open Crowbox, I check by myself. Or tap «🔍 Check new screenshots» on the home screen.\n\n❓ How to sort old ones?\nOn the home screen under the button tap «week», «month», «year» or «all time».\n\n❓ How to add a picture or a link?\nOn the home screen tap «＋ Add a picture manually». Or in any app: «Share» → Crowbox.\n\n❓ And documents?\nSame way: «Share» → Crowbox. I read PDF, Word and Excel (.xlsx).\n\n❓ I don't see my screenshots\nMenu ☰ → Screenshots → «Show folders on the phone» and tick the screenshot folder."),
+        tr("❓ Как разобрать новые скрины?\nПросто открой Crowbox, я проверю сам. Или нажми «🔍 Проверить новые скрины» на главном.\n\n❓ Как разобрать старые?\nНа главном под кнопкой нажми «неделю», «месяц», «год» или «всё время».\n\n❓ Как добавить картинку или ссылку?\nНа главном «＋ Добавить картинку вручную». Или в любом приложении «Поделиться» → Crowbox.\n\n❓ А документы?\nПришли файл через «Поделиться» → Crowbox. ${if (DOCS) "Или на главном нажми «📄 Разбирать и документы», и я буду сам находить новые в «Загрузках». " else ""}Читаю PDF, Word и Excel (.xlsx).\n\n❓ Я не вижу свои скрины\nМеню ☰ → Скриншоты → «Показать папки на телефоне» и отметь папку со скринами.",
+            "❓ How to sort new screenshots?\nJust open Crowbox, I check by myself. Or tap «🔍 Check new screenshots» on the home screen.\n\n❓ How to sort old ones?\nOn the home screen under the button tap «week», «month», «year» or «all time».\n\n❓ How to add a picture or a link?\nOn the home screen tap «＋ Add a picture manually». Or in any app: «Share» → Crowbox.\n\n❓ And documents?\nSend a file with «Share» → Crowbox. ${if (DOCS) "Or tap «📄 Sort documents too» on the home screen and I will find new ones in Downloads. " else ""}I read PDF, Word and Excel (.xlsx).\n\n❓ I don't see my screenshots\nMenu ☰ → Screenshots → «Show folders on the phone» and tick the screenshot folder."),
     ),
     HelpPage(
         "✏️", tr("Карточки", "Cards"),
