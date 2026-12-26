@@ -22,6 +22,30 @@ object Deadline {
     private val wordEnMonthFirst = Regex("""(?iu)$KEY[\s:—-]*$EN_M\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?""")
     private val num = Regex("""(?iu)$KEY[\s:—-]*(?:\d{1,2}:\d{2}\s+)?(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?![\d.])""")
 
+    /** Дата любого вида; разобрать найденное — [dayOf]. Группы: день, месяц словом, год | день, месяц, год | месяц (англ.), день, год | день, месяц (англ.), год. */
+    const val DATE = "(?:(?<!\\d)(\\d{1,2})\\s+$RU_M(?:\\s+(\\d{4}))?|(?<![\\d.])(\\d{1,2})[./](\\d{2})(?:[./](\\d{4}|\\d{2}))?(?![\\d.]*\\d)|(?<!\\p{L})$EN_M\\s+(\\d{1,2})(?!\\d)(?:,?\\s+(\\d{4}))?|(?<!\\d)(\\d{1,2})\\s+$EN_M(?:,?\\s+(\\d{4}))?)"
+
+    /** Конец дня по 12 группам [DATE]. */
+    fun dayOf(g: List<String>, ref: Long): Long? {
+        val year = { i: Int -> g[i].toIntOrNull() }
+        return when {
+            g[0].isNotEmpty() -> endOfDay(g[0].toInt(), ruMonth(g[1]), year(2), ref)
+            g[3].isNotEmpty() -> endOfDay(g[3].toInt(), g[4].toInt() - 1, year(5), ref)
+            g[6].isNotEmpty() -> endOfDay(g[7].toInt(), enMonth(g[6]), year(8), ref)
+            g[9].isNotEmpty() -> endOfDay(g[9].toInt(), enMonth(g[10]), year(11), ref)
+            else -> null
+        }
+    }
+
+    /**
+     * Срок карточки. В документе дат много (подписан, действует, приложение), поэтому берём только срок оплаты.
+     */
+    fun ofCard(c: com.vladislavvest.crowbox.data.Card): Long? {
+        val text = if (c.file.isBlank()) c.ocrText else c.ocrText.lines().filter { payLine.containsMatchIn(it) }.joinToString("\n")
+        return find(text, ref = c.takenAt)
+    }
+    private val payLine = Regex("""(?iu)оплат\p{L}*[^\d]{0,30}(?:до|не позднее)|срок\s+оплаты|(?:сч[её]т|предложение)\s+действител|due\s+(?:date|by)|valid\s+until""")
+
     /** Билет, промокод, купон: тут дата в будущем — уже срок, даже без «до». */
     private val ticketRe = Regex("""(?iu)(билет|промокод|купон|сертификат|ваучер|бронь|бронирован|ticket|promo\s*code|coupon|voucher|booking)""")
     private val anyRu = Regex("""(?iu)(?<!\d)(\d{1,2})\s+$RU_M(?:\s+(\d{4}))?""")

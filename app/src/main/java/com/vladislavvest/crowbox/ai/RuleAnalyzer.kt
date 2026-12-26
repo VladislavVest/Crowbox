@@ -53,8 +53,9 @@ object RuleAnalyzer {
     private val quotedRe = Regex("""[«"]([^«»"\n]{2,60})[»"]""")
 
     /** [custom] — категории, созданные человеком: ищем слова из их названия. */
+    /** [doc] — это файл, а не скрин: перепиской он не бывает («участник», «сообщение» в договоре). */
     /** [headlines] — самые крупные строки скрина (из распознавания), лучшие кандидаты в название. */
-    fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList()): Analysis {
+    fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList(), doc: Boolean = false): Analysis {
         // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
         // крупные строки (заголовок) считаем дважды: суть скрина обычно там
         // строки «@автор» (имя канала) тоже не суть: «@МузейГарриПоттера» не делает скрин «местом»
@@ -84,7 +85,7 @@ object RuleAnalyzer {
         // Зарплата «от 80 000 ₽»
         if (salaryRe.containsMatchIn(lower)) add(Category.WORK, 4)
         // Переписка и уведомления — не «Приколы»
-        val chat = isChat(text)
+        val chat = !doc && isChat(text)
         if (chat) scores[Category.FUN.name] = ((scores[Category.FUN.name] ?: 0) - 4).coerceAtLeast(0)
         custom.filter { !it.builtin }.forEach { c ->
             val titleWords = c.title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
@@ -234,6 +235,8 @@ object RuleAnalyzer {
 
     fun isChat(text: String): Boolean {
         val lower = text.lowercase()
+        // окошко «Когда напомнить?» самого Crowbox: время в строках есть, а переписки нет
+        if ("когда напомнить" in lower && "не напоминать" in lower) return false
         var score = Markers.chat.sumOf { Markers.count(lower, it) }
         if (lower.contains("разблокируйте") || lower.contains("этого отправителя")) score += 3
         // время сообщения стоит после текста («Да 18:21»); одинокое «3:45» — это длительность трека

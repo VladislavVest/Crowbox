@@ -196,6 +196,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("gamesAdded", false)
         set(v) = sp.edit { putBoolean("gamesAdded", v) }
 
+    /** Подписки на старых скринах уже просмотрены (один раз после 0.2.4). */
+    var subsChecked: Boolean
+        get() = sp.getBoolean("subsChecked", false)
+        set(v) = sp.edit { putBoolean("subsChecked", v) }
+
     /** Подпись со ссылкой на Crowbox, когда делишься карточкой. */
     var shareSignature: Boolean
         get() = sp.getBoolean("shareSignature", true)
@@ -264,6 +269,26 @@ class Prefs(ctx: Context) {
     var snow: Boolean
         get() = sp.getBoolean("snow", true)
         set(v) = sp.edit { putBoolean("snow", v) }
+
+    /** Обрезанные названия («Фарси» вместо «Уроки Фарси») уже дополнены. */
+    var titlesFilled: Boolean
+        get() = sp.getBoolean("titlesFilled", false)
+        set(v) = sp.edit { putBoolean("titlesFilled", v) }
+
+    /** Искать документы в «Загрузках» и «Документах». */
+    var docsOn: Boolean
+        get() = sp.getBoolean("docsOn", false)
+        set(v) = sp.edit { putBoolean("docsOn", v) }
+
+    /** Человек ушёл в настройки телефона включать доступ к файлам. */
+    var docsWaiting: Boolean
+        get() = sp.getBoolean("docsWaiting", false)
+        set(v) = sp.edit { putBoolean("docsWaiting", v) }
+
+    /** Документы, которые ворон уже смотрел (пути). */
+    var docsSeen: Set<String>
+        get() = sp.getStringSet("docsSeen", emptySet()) ?: emptySet()
+        set(v) = sp.edit { putStringSet("docsSeen", v) }
 
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""

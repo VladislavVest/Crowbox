@@ -141,6 +141,9 @@ class CrowApp : Application() {
         cleanOldGarbage()
         fixFunCards()
         fixUndoneTitles()
+        remindOldSubs()
+        fillOldTitles()
+        scope.launch { runCatching { scanner.cleanDocs() } }
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
         runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(this) }
         // ИИ скачался — включаем его и сразу перепроверяем то, что уже разложено правилами
@@ -267,6 +270,37 @@ class CrowApp : Application() {
                     }
                 }
                 prefs.gamesAdded = true
+            }
+        }
+    }
+
+    /** Один раз (0.2.4): подписки на скринах, разобранных раньше, — тоже напомнить за день. */
+    private fun remindOldSubs() {
+        if (prefs.subsChecked) return
+        scope.launch {
+            runCatching {
+                db.cards().allOnce().filter { !it.done && it.ocrText.isNotBlank() }.forEach { c ->
+                    val s = com.vladislavvest.crowbox.ai.Subscription.ofCard(c) ?: return@forEach
+                    val at = com.vladislavvest.crowbox.ai.Subscription.remindAt(s) ?: return@forEach
+                    // своё напоминание хозяина не трогаем
+                    if (com.vladislavvest.crowbox.notify.CardReminder.at(c.id) < System.currentTimeMillis()) com.vladislavvest.crowbox.notify.CardReminder.schedule(this@CrowApp, c, at)
+                }
+                prefs.subsChecked = true
+            }
+        }
+    }
+
+    /** Один раз: названия, от которых осталось последнее слово, дополнить из сути («Фарси» → «Уроки Фарси»). */
+    private fun fillOldTitles() {
+        if (prefs.titlesFilled) return
+        scope.launch {
+            runCatching {
+                val dao = db.cards()
+                dao.allOnce().filter { (it.source == "ai" || it.source == "rules" || it.source == "folder") && it.file.isBlank() }.forEach { c ->
+                    val full = com.vladislavvest.crowbox.ai.RewriteCheck.fullTitle(c.title, c.summary, c.ocrText, c.category) ?: return@forEach
+                    dao.update(c.copy(title = full, summary = ""))
+                }
+                prefs.titlesFilled = true
             }
         }
     }

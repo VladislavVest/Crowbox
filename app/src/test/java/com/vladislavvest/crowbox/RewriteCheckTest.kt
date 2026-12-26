@@ -50,4 +50,14 @@ class WeakTitleTest {
         org.junit.Assert.assertFalse(w("Мастер и Маргарита"))
         org.junit.Assert.assertFalse(w("Сырники как в детстве"))
     }
+
+    @Test fun titleCutToLastWordIsRestoredFromSummary() {
+        fun full(t: String, s: String, ocr: String, cat: String = "MOVIES") = com.vladislavvest.crowbox.ai.RewriteCheck.fullTitle(t, s, ocr, cat)
+        org.junit.Assert.assertEquals("Уроки Фарси", full("Фарси", "Уроки Фарси", "Смотреть\nУРОКИ\nФАРСИ\n2020, драма"))
+        org.junit.Assert.assertNull(full("Салем", "Сериал Салем", "Сериал Салем"))
+        org.junit.Assert.assertNull(full("Салем", "Драма Салем", "драма Салем"))
+        org.junit.Assert.assertNull(full("Фарси", "Уроки Фарси", "Фарси 2020"))
+        org.junit.Assert.assertNull(full("Фарси", "Уроки Фарси", "Уроки Фарси", "USEFUL"))
+        org.junit.Assert.assertNull(full("Уроки Фарси", "Уроки Фарси", "Уроки Фарси"))
+    }
 }

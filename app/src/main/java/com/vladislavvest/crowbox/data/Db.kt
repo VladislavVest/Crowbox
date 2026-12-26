@@ -37,7 +37,14 @@ data class Card(
     val createdAt: Long = System.currentTimeMillis(),
     /** 2 — новая, категорию ещё не открывали; 1 — категорию открыли, карточку ещё нет; 0 — просмотрена. */
     @ColumnInfo(defaultValue = "0") val fresh: Int = 0,
+    /** Присланный документ: имя файла внутри filesDir/docs/<папка>/. Пусто — это скрин, текст или ссылка. */
+    @ColumnInfo(defaultValue = "") val file: String = "",
 ) {
+    companion object {
+        /** Источник «ворон уверен»: подписка или документ понятного вида, ИИ их сам не перекладывает. */
+        const val SURE = "sure"
+    }
+
     /** Папку выбрал человек: ворон её не меняет. */
     val folderByHand: Boolean get() = source == "manual" || source == "folder"
 
@@ -187,7 +194,7 @@ interface CardDao {
     suspend fun isProcessed(id: Long): Boolean
 }
 
-@Database(entities = [Card::class, Processed::class, Cat::class, CardFts::class], version = 5, exportSchema = false)
+@Database(entities = [Card::class, Processed::class, Cat::class, CardFts::class], version = 6, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun cards(): CardDao
 
@@ -234,9 +241,16 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** 0.2.4: карточки из файлов (PDF, Word, Excel). */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cards ADD COLUMN file TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(ctx: Context): AppDb =
             Room.databaseBuilder(ctx, AppDb::class.java, "crowbox.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
                 })
