@@ -30,10 +30,13 @@ object WatchLog {
         when {
             beat == 0L -> add(tr("ворон заступил на пост", "the crow is on duty"))
             beat < bootAt -> add(tr("телефон перезагрузили, ворон снова на посту", "phone rebooted, the crow is back"))
+            beat < updatedAt() -> add(tr("Crowbox обновили, ворон снова на посту", "Crowbox was updated, the crow is back"))
             else -> add(tr("телефон закрывал ворона, последний раз был жив ${ago(now - beat)} назад", "the phone closed the crow, last alive ${ago(now - beat)} ago"))
         }
         beat()
     }
+
+    private fun updatedAt() = CrowApp.instance.run { runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }.getOrDefault(0L) }
 
     fun ago(ms: Long): String = (ms / 60_000).let { m ->
         if (m < 60) tr("$m мин", "$m min") else tr("${m / 60} ч ${m % 60} мин", "${m / 60} h ${m % 60} min")
