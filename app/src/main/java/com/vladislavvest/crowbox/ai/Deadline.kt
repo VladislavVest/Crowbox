@@ -42,8 +42,12 @@ object Deadline {
      */
     fun ofCard(c: com.vladislavvest.crowbox.data.Card): Long? {
         val text = if (c.file.isBlank()) c.ocrText else c.ocrText.lines().filter { payLine.containsMatchIn(it) }.joinToString("\n")
-        return find(text, ref = c.takenAt)
+        find(text, ref = c.takenAt)?.let { return it }
+        // билет файлом: напомним накануне отправления
+        if (c.file.isNotBlank() && DocAnalyzer.isTicket(c.ocrText)) return departure.find(c.ocrText)?.let { dayOf(it.groupValues.drop(1), c.takenAt) }?.takeIf { it > System.currentTimeMillis() }
+        return null
     }
+    private val departure = Regex("""(?iu)(?:отправлени\p{L}*|вылет\p{L}*|departure|дата)[^\d]{0,40}?$DATE""")
     private val payLine = Regex("""(?iu)оплат\p{L}*[^\d]{0,30}(?:до|не позднее)|срок\s+оплаты|(?:сч[её]т|предложение)\s+действител|due\s+(?:date|by)|valid\s+until""")
 
     /** Билет, промокод, купон: тут дата в будущем — уже срок, даже без «до». */
