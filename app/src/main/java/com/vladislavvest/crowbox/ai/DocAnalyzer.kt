@@ -15,6 +15,22 @@ object DocAnalyzer {
     private val money = Regex("""(?iu)(?<!\p{L})(сч[её]т(?:а|у|ом)?(?:[\s-]+(?:на\s+оплату|фактур\p{L}*|№|n))|квитанци\p{L}*|плат[её]жн\p{L}+\s+поручени\p{L}*|реквизит\p{L}*|накладн\p{L}*|акт\s+сверки|смет[аы]|расч[её]т(?:ы)?|прайс(?:-лист)?|выписк[аи]|кассовый\s+чек|чек|invoice|receipt)(?!\p{L})""")
     private val work = Regex("""(?iu)(?<!\p{L})(резюме|коммерческ\p{L}+\s+предложени\p{L}*|кп|договор\p{L}*|контракт|соглашени[ея]|техническ\p{L}+\s+задани\p{L}*|тз|акт\s+(?:вы|об|при)\p{L}*|доверенност\p{L}*|заявлени[ея]|должностн\p{L}+\s+инструкци\p{L}*|contract|agreement|proposal|resume|cv)(?!\p{L})""")
 
+    /** Заголовка нет или он не прочитался: документ узнаём по словам внутри. */
+    private val moneyInside = Regex("""(?iu)(?<!\p{L})(?:итого|к\s+оплате|ИНН|БИК|КПП|р/с|расч[её]тный\s+сч[её]т|поставщик|покупатель|плательщик|получатель\s+плат\p{L}*|НДС)(?!\p{L})""")
+    private val workInside = Regex("""(?iu)(?<!\p{L})(?:арендодател\p{L}*|арендатор\p{L}*|заказчик\p{L}*|исполнител\p{L}*|стороны|работодател\p{L}*|опыт\s+работы|обязанности|образование|навыки|должность|зарплат\p{L}*)(?!\p{L})""")
+
+    private fun kinds(re: Regex, text: String) = re.findAll(text).map { it.value.lowercase().take(6) }.distinct().count()
+
+    /** Два разных слова одного вида: случайно так почти не бывает. */
+    private fun inside(text: String): Category? {
+        val m = kinds(moneyInside, text); val w = kinds(workInside, text)
+        return when {
+            maxOf(m, w) < 2 -> null
+            m >= w -> Category.FINANCE
+            else -> Category.WORK
+        }
+    }
+
     /** Имена, которые ничего не говорят: «scan0001», «Документ (3)». */
     private val dullName = Regex("""(?iu)^(?:document|документ|doc|scan|скан|file|файл|img|image|untitled|без имени|без названия|новый документ|новая таблица|книга|лист|print|download|pdf|word|excel)?[\s\d().№-]*$""")
 
@@ -34,7 +50,8 @@ object DocAnalyzer {
         }
         // своя папка хозяина («Дача», «Учёба») важнее догадки по виду документа
         val own = cats.firstOrNull { !it.builtin && it.key == byRules.category }
-        val category = own?.key ?: sure?.name ?: byRules.category
+        val guess = if (byRules.category == Category.OTHER.name) inside(text)?.name else null
+        val category = own?.key ?: sure?.name ?: guess ?: byRules.category
         val title = (name.takeUnless { dullName.matches(it) || hash(it) } ?: heading(text) ?: tr("Документ ", "Document ") + (kind?.label ?: "")).trim().take(80)
         val size = if (pages > 0) tr(", $pages стр.", ", $pages p.") else ""
         val first = heading(text)?.takeIf { !it.equals(title, true) }
@@ -49,9 +66,15 @@ object DocAnalyzer {
     }
 
     /** «КП_Ромашка_2026 (1).docx» → «КП Ромашка 2026». */
-    fun niceName(file: String): String = file.substringBeforeLast('.').replace(Regex("[_+]+"), " ")
+    fun niceName(file: String): String = decoded(file).substringBeforeLast('.').replace(Regex("[_+]+"), " ")
         .replace(Regex("""\s*\(\d{1,2}\)\s*$"""), "").replace(Regex("""(?iu)\s*[-–—]\s*копия\s*$"""), "")
         .replace(Regex("\\s+"), " ").trim()
+
+    /** Браузер иногда сохраняет русское имя кодами («%D0%A1%D1%87…»), а «ё» и «й» двумя знаками. */
+    private fun decoded(file: String): String {
+        val plain = if (Regex("(?:%[0-9A-Fa-f]{2}){2}").containsMatchIn(file)) runCatching { java.net.URLDecoder.decode(file.replace("+", "%2B"), "UTF-8") }.getOrDefault(file) else file
+        return java.text.Normalizer.normalize(if ('\uFFFD' in plain) file else plain, java.text.Normalizer.Form.NFC)
+    }
 
     /** «3f2a9c81d0e4…»: набор знаков вместо имени. */
     private fun hash(n: String) = ' ' !in n && n.length >= 16 && n.count(Char::isDigit) * 3 >= n.length

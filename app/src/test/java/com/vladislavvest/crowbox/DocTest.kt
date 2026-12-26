@@ -86,4 +86,21 @@ class DocTest {
         assertNull(Deadline.ofCard(c("Договор действует до 31.01.$y")))
         assertNotNull(Deadline.ofCard(c("Оплатить до 31.01.$y")))
     }
+
+    @Test fun documentWithoutHeadingOrName() {
+        fun cat(t: String, n: String) = com.vladislavvest.crowbox.ai.DocAnalyzer.analyze(t, n, 1, com.vladislavvest.crowbox.data.Category.entries.map(com.vladislavvest.crowbox.data.Cat::from))
+        org.junit.Assert.assertEquals("WORK", cat("Арендодатель передаёт, а арендатор принимает гараж.\nСтороны обязуются беречь гараж", "scan0001.pdf").category)
+        org.junit.Assert.assertEquals("FINANCE", cat("Тыква большая 10\nПоставщик: Двор\nИтого 5 700,00", "file.pdf").category)
+        org.junit.Assert.assertEquals("OTHER", cat("Просто заметка про ворона", "file.pdf").category)
+        val coded = cat("", "%D0%A1%D1%87%D1%91%D1%82_%D0%BD%D0%B0_%D0%BE%D0%BF%D0%BB%D0%B0%D1%82%D1%83_45.pdf")
+        org.junit.Assert.assertEquals("FINANCE" to "Счёт на оплату 45", coded.category to coded.title)
+        org.junit.Assert.assertEquals("FINANCE", cat("", java.text.Normalizer.normalize("Счёт_на_оплату_45.pdf", java.text.Normalizer.Form.NFD)).category)
+    }
+
+    @Test fun letterDReadAsO() {
+        fun f(s: String) = com.vladislavvest.crowbox.scan.Ocr.fixD(s)
+        org.junit.Assert.assertEquals("С днём рождения, Pumpky", f("С онём рождения, Pumpky"))
+        org.junit.Assert.assertEquals("Когда напомнить?", f("Когоа напомнить?"))
+        org.junit.Assert.assertEquals("Оля пьёт молоко дома", f("Оля пьёт молоко оома"))
+    }
 }
