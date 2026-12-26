@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +57,8 @@ import com.vladislavvest.crowbox.ui.Sfx
 import com.vladislavvest.crowbox.ui.Text
 import com.vladislavvest.crowbox.ui.rememberFlyingArt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 
 /** Ворон поверх чужого приложения: прилетел справа, сказал, улетел. Живёт, пока показан. */
@@ -121,6 +124,8 @@ internal fun Visit(text: String, onLeave: () -> Unit, onMore: () -> Unit, onGone
     val art = rememberFlyingArt(skin)
     LaunchedEffect(leaving) {
         if (!leaving) {
+            // лист полёта читается в фоне: ждём его, чтобы прилёт было видно с самого начала (но не вечно)
+            withTimeoutOrNull(1500) { snapshotFlow { art.ready }.first { it } }
             far.animateTo(0f, tween(1300, easing = LinearOutSlowInEasing))
             flying = false
             bubble.animateTo(1f, tween(220))
