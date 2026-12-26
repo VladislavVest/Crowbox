@@ -58,6 +58,7 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -243,10 +244,11 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
         }
         Text(
             title,
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 1,
+            // длинное название («Финансы и реквизиты») рядом с кнопками — помельче и в две строки, а не «Финансы и …»
+            style = MaterialTheme.typography.headlineSmall.let { if (title.length > 14) it.copy(fontSize = 15.sp, lineHeight = 19.sp) else it },
+            maxLines = if (title.length > 14) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 4.dp),
         )
         actions()
     }
