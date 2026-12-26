@@ -97,6 +97,26 @@ class DocTest {
         org.junit.Assert.assertEquals("FINANCE", cat("", java.text.Normalizer.normalize("Счёт_на_оплату_45.pdf", java.text.Normalizer.Form.NFD)).category)
     }
 
+    @Test fun everydayDocuments() {
+        fun a(t: String, n: String) = com.vladislavvest.crowbox.ai.DocAnalyzer.analyze(t, n, 1, com.vladislavvest.crowbox.data.Category.entries.map(com.vladislavvest.crowbox.data.Cat::from))
+        val bank = a("Банк «Воронье гнездо»\nСправка по операции\n26 декабря 2026\nСумма 2 350,00 ₽", "operation_26122026.pdf")
+        org.junit.Assert.assertEquals(listOf("FINANCE", "Справка по операции", "Сумма: 2 350,00"), listOf(bank.category, bank.title, bank.details))
+        val year = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + 1
+        val text = "ЭЛЕКТРОННЫЙ БИЛЕТ / E-TICKET\nПассажир ВОРОНОВ КАРЛ\nПоезд 013Ч\nОтправление 14.01.$year 21:35, Лесногорск\nПрибытие 15.01.$year 06:10\nТариф 3 480,00 ₽"
+        val ticket = a(text, "77041-013.pdf")
+        org.junit.Assert.assertEquals("USEFUL" to "Электронный билет", ticket.category to ticket.title)
+        val day = com.vladislavvest.crowbox.ai.Deadline.ofCard(com.vladislavvest.crowbox.data.Card(file = "77041-013.pdf", ocrText = text, takenAt = java.util.GregorianCalendar(year - 1, 11, 26).timeInMillis))
+        org.junit.Assert.assertEquals("14.01.$year", java.text.SimpleDateFormat("dd.MM.yyyy").format(day))
+        val school = a("Директору школы № 0\nот родителя ученика 3 класса\nЗаявление\nПрошу разрешить", "Новый документ.doc")
+        org.junit.Assert.assertEquals("USEFUL" to "Заявление", school.category to school.title)
+        org.junit.Assert.assertEquals("WORK", a("Директору ООО «Двор»\nЗаявление\nПрошу предоставить отпуск", "Новый документ.doc").category)
+        org.junit.Assert.assertEquals("SHOPPING", a("ГАРАНТИЙНЫЙ ТАЛОН № 318\nПокупатель, чек", "IMG_0417.pdf").category)
+        val essay = a("Почему вороны собирают блестящие предметы\nРеферат по окружающему миру", "document(3).pdf")
+        org.junit.Assert.assertEquals("USEFUL" to "Почему вороны собирают блестящие предметы", essay.category to essay.title)
+        org.junit.Assert.assertEquals("WORK", a("Должностная инструкция кладовщика", "file.pdf").category)
+        org.junit.Assert.assertEquals("FINANCE", a("Счёт на оплату № 45\nЭлектронный билет, 2 шт.", "file.pdf").category)
+    }
+
     @Test fun letterDReadAsO() {
         fun f(s: String) = com.vladislavvest.crowbox.scan.Ocr.fixD(s)
         org.junit.Assert.assertEquals("С днём рождения, Pumpky", f("С онём рождения, Pumpky"))
