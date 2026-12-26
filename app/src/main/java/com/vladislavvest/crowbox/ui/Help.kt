@@ -34,13 +34,16 @@ import kotlinx.coroutines.launch
 
 private class HelpPage(val emoji: String, val title: String, val text: String)
 
+/** В сборке для RuStore ворон соцсети не сторожит, и рассказывать о них там не надо. */
+private const val WATCH = com.vladislavvest.crowbox.BuildConfig.CROW_WATCH
+
 private val DOCS get() = com.vladislavvest.crowbox.scan.DocFolders.supported
 
-private val pages get() = listOf(
+private val pages get() = listOfNotNull(
     HelpPage(
         "crow", tr("Привет! Я ворон Crowbox", "Hi! I'm Crowbox the crow"),
-        tr("❓ Что я делаю?\nНахожу новые скриншоты, читаю на них текст и раскладываю по папкам. Всё прямо на телефоне, скрины никуда не отправляются.\n\n❓ Что где?\nНа главном: папки, поиск и кнопка «Задания ворону». Все настройки в Меню ☰ справа вверху.\n\n❓ Как читать дальше?\nЛистай пальцем влево: скрины, карточки, папки, задания, соцсети, ИИ и вид.",
-            "❓ What do I do?\nI find new screenshots, read the text and sort them into folders. Everything stays on your phone.\n\n❓ What is where?\nOn the home screen: folders, search and the «Crow tasks» button. All settings are in Menu ☰ at the top right.\n\n❓ How to read on?\nSwipe left: screenshots, cards, folders, tasks, social apps, AI and look."),
+        tr("❓ Что я делаю?\nНахожу новые скриншоты, читаю на них текст и раскладываю по папкам. Всё прямо на телефоне, скрины никуда не отправляются.\n\n❓ Что где?\nНа главном: папки, поиск и кнопка «Задания ворону». Все настройки в Меню ☰ справа вверху.\n\n❓ Как читать дальше?\nЛистай пальцем влево: скрины, карточки, папки, задания, ИИ и вид.",
+            "❓ What do I do?\nI find new screenshots, read the text and sort them into folders. Everything stays on your phone.\n\n❓ What is where?\nOn the home screen: folders, search and the «Crow tasks» button. All settings are in Menu ☰ at the top right.\n\n❓ How to read on?\nSwipe left: screenshots, cards, folders, tasks, AI and look."),
     ),
     HelpPage(
         "📸", tr("Скрины и документы", "Screenshots and documents"),
@@ -49,8 +52,8 @@ private val pages get() = listOf(
     ),
     HelpPage(
         "✏️", tr("Карточки", "Cards"),
-        tr("❓ Как исправить название или описание?\nОткрой карточку → нажми ✏️ вверху → поправь → «Сохранить». Я запомню, как ты называешь такие скрины.\n\n❓ Как переложить в другую папку?\nОткрой карточку → строчка «📁 Папка» → выбери другую. Похожие скрины потом положу так же.\n\n❓ Как переложить или удалить несколько сразу?\nВ папке зажми карточку, отметь нужные → «🗂 Перенести», «📤 Поделиться» или «🗑 Удалить».\n\n❓ Как отметить, что уже посмотрел?\nВ карточке нажми «Посмотрел», «Прочитал» и т.п. Она уйдёт во вкладку «Готово».\n\n❓ Удалил скрин из галереи, что с карточкой?\nПри проверке я уберу её сам и скажу об этом. Рядом кнопка «↩ Вернуть». Документы, карточки с напоминанием и те, что ты сам переложил, не трогаю.",
-            "❓ How to fix a title or description?\nOpen the card → tap ✏️ at the top → edit → «Save». I remember how you name such screenshots.\n\n❓ How to move a card to another folder?\nOpen the card → the «📁 Folder» line → pick another one. Similar screenshots will go there too.\n\n❓ How to move or delete several at once?\nIn a folder long-press a card, tick the ones you need → «🗂 Move», «📤 Share» or «🗑 Delete».\n\n❓ How to mark something as done?\nIn the card tap «Watched», «Read» and so on. It moves to the «Done» tab.\n\n❓ I deleted a screenshot from the gallery, what about its card?\nDuring a check I remove it by myself and tell you. There is an «↩ Undo» button. I don't touch documents, cards with a reminder and cards you moved by hand."),
+        tr("❓ Как исправить название или описание?\nОткрой карточку → нажми ✏️ вверху → поправь → «Сохранить». Я запомню, как ты называешь такие скрины.\n\n❓ Как переложить в другую папку?\nОткрой карточку → строчка «📁 Папка» → выбери другую. Похожие скрины потом положу так же.\n\n❓ Как переложить или удалить несколько сразу?\nВ папке зажми карточку, отметь нужные → «🗂 Перенести», «📤 Поделиться» или «🗑 Удалить».\n\n❓ Как отметить, что уже посмотрел?\nВ карточке нажми «Посмотрел», «Прочитал» и т.п. Она уйдёт во вкладку «Готово».\n\n❓ Удалил скрин из галереи, что с карточкой?\nВ первый раз спрошу, потом буду убирать сам и говорить об этом. Рядом кнопка «↩ Вернуть». Документы, карточки с напоминанием и те, что ты сам переложил, не трогаю.",
+            "❓ How to fix a title or description?\nOpen the card → tap ✏️ at the top → edit → «Save». I remember how you name such screenshots.\n\n❓ How to move a card to another folder?\nOpen the card → the «📁 Folder» line → pick another one. Similar screenshots will go there too.\n\n❓ How to move or delete several at once?\nIn a folder long-press a card, tick the ones you need → «🗂 Move», «📤 Share» or «🗑 Delete».\n\n❓ How to mark something as done?\nIn the card tap «Watched», «Read» and so on. It moves to the «Done» tab.\n\n❓ I deleted a screenshot from the gallery, what about its card?\nThe first time I ask, later I remove it by myself and tell you. There is an «↩ Undo» button. I don't touch documents, cards with a reminder and cards you moved by hand."),
     ),
     HelpPage(
         "🗂", tr("Папки", "Folders"),
@@ -62,7 +65,7 @@ private val pages get() = listOf(
         tr("❓ Как дать задание?\nНа главном нажми «Задания ворону» или на меня самого: сделаю круг и открою список. Там «🔄 Перепроверь все папки», «🔁 Найди повторы», «✨ Поправить надписи в папке…», «🧹 Уборка».\n\n❓ А для души?\nТам же: «🎲 Что посмотреть сегодня?», «📊 Итоги месяца» и «🪺 Гнездо ворона» с сокровищами.\n\n❓ Кнопки «Сразу в дело»\nВ карточке: позвонить по номеру, открыть адрес на карте, добавить дату в календарь, «🔳 Открыть QR-код». Перед QR я покажу, куда он ведёт.",
             "❓ How to give a task?\nOn the home screen tap «Crow tasks» or me: I fly a circle and open the list. There: «🔄 Recheck all folders», «🔁 Find duplicates», «✨ Fix texts in a folder…», «🧹 Clean up».\n\n❓ And for fun?\nSame place: «🎲 What to watch tonight?», «📊 Month in review» and «🪺 Crow's nest» with treasures.\n\n❓ «Act on it» buttons\nIn a card: call a number, open an address on the map, add a date to the calendar, «🔳 Open QR code». Before a QR I show where it leads."),
     ),
-    HelpPage(
+    if (!WATCH) null else HelpPage(
         "⏰", tr("Соцсети под присмотром", "Social apps on watch"),
         tr("❓ Что это?\nЗасидишься в ТикТоке, Ютубе или Инсте, и я прилечу прямо туда и каркну.\n\n❓ Как включить?\nНа главном «Задания ворону» → «⏱ Посторожи меня в соцсетях». Дай два разрешения по списку и включи «Ворон на посту».\n\n❓ Как часто каркать?\nТам же выбери, через сколько минут и в каких приложениях. Проверить сразу можно кнопкой «Пробный вылет».\n\n❓ Ты видишь, что я смотрю?\nНет. Только то, какое приложение открыто и сколько минут. Это остаётся на телефоне.",
             "❓ What is it?\nIf you scroll TikTok, YouTube or Instagram for too long, I fly right there and caw.\n\n❓ How to turn it on?\nOn the home screen «Crow tasks» → «⏱ Keep an eye on my social media». Give the two permissions from the list and turn on «Crow on duty».\n\n❓ How often will you caw?\nPick the minutes and the apps there. To try it right away tap «Test flight».\n\n❓ Do you see what I watch?\nNo. Only which app is open and for how many minutes. It stays on the phone."),
@@ -84,9 +87,9 @@ private const val NEWS = "0.2.4"
 
 private class News(val icon: String, val what: String, val where: String)
 
-private val news get() = listOf(
+private val news get() = listOfNotNull(
     News("📄", tr("Нахожу и читаю PDF, Word и Excel", "I find and read PDF, Word and Excel"), if (DOCS) tr("главный экран → «Найти PDF, Word и Excel»", "home screen → «Find PDF, Word and Excel»") else tr("в другом приложении «Поделиться» → Crowbox", "in another app «Share» → Crowbox")),
-    News("⏰", tr("Каркаю, если засидишься в ТикТоке, Ютубе или Инсте", "I caw if you scroll TikTok, YouTube or Instagram too long"), tr("«Задания ворону» → «⏱ Посторожи меня в соцсетях»", "«Crow tasks» → «⏱ Keep an eye on my social media»")),
+    if (!WATCH) null else News("⏰", tr("Каркаю, если засидишься в ТикТоке, Ютубе или Инсте", "I caw if you scroll TikTok, YouTube or Instagram too long"), tr("«Задания ворону» → «⏱ Посторожи меня в соцсетях»", "«Crow tasks» → «⏱ Keep an eye on my social media»")),
     News("🎨", tr("Новый вид и четыре темы", "New look and four themes"), tr("Меню ☰ → «Вид и звук»", "Menu ☰ → «Look and sound»")),
     News("🗂", tr("Папки можно таскать пальцем", "Drag folders with your finger"), tr("главный экран: зажми плитку и веди", "home screen: hold a tile and move it")),
     News("🧹", tr("Убираю карточки, если скрин удалён", "I remove cards of deleted screenshots"), tr("само при проверке, вернуть можно там же", "by itself during a check, with an undo")),

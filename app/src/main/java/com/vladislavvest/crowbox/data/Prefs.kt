@@ -176,6 +176,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("helpShown", false)
         set(v) = sp.edit { putBoolean("helpShown", v) }
 
+    /** Человек согласился, что карточки без скринов ворон убирает сам. */
+    var goneAllowed: Boolean
+        get() = sp.getBoolean("goneAllowed", false)
+        set(v) = sp.edit { putBoolean("goneAllowed", v) }
+
     /** Для какой версии уже показали «Что нового и где». */
     var newsSeen: String
         get() = sp.getString("newsSeen", "").orEmpty()

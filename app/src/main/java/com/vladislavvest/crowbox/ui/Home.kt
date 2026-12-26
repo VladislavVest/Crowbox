@@ -724,7 +724,7 @@ private fun GoneCards() {
     Spacer(Modifier.height(10.dp))
     Panel(Modifier.fillMaxWidth()) {
         Text(
-            if (f.asked) tr("Не вижу скринов сразу у многих карточек: $n. Ты их удалил?", "Screenshots are missing for many cards at once: $n. Did you delete them?")
+            if (f.asked) tr("Нашёл $n $word без скринов: их на телефоне уже нет. Убрать?", "Found $n cards without screenshots: those are no longer on the phone. Remove them?")
             else tr("Убрал $n $word: их скринов на телефоне уже нет", "Removed $n cards: their screenshots are no longer on the phone"),
             style = MaterialTheme.typography.bodyMedium,
         )

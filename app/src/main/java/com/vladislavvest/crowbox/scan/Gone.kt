@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * правил, и всё, что пришло через «Поделиться», ссылкой или документом: у них своя копия или картинки не было.
  */
 object Gone {
-    /** [asked] — картинок пропало подозрительно много (сняли карту памяти, телефон пересобрал галерею), сначала спрашиваем. */
+    /** [asked] — сначала спрашиваем: это первый раз или картинок пропало подозрительно много (сняли карту памяти, телефон пересобрал галерею). */
     class Found(val cards: List<Card>, val asked: Boolean)
 
     val state = MutableStateFlow<Found?>(null)
@@ -37,7 +37,8 @@ object Gone {
         val all = app.db.cards().allOnce()
         val gone = pick(all, alive, app.prefs.keepGone) { CardReminder.at(it) > 0L }
         if (gone.isEmpty()) { state.value = null; return }
-        val asked = suspicious(gone.size, all.count { it.mediaId != 0L })
+        // кто-то мог удалять скрины нарочно и хранить одни карточки, поэтому в первый раз решает человек
+        val asked = !app.prefs.goneAllowed || suspicious(gone.size, all.count { it.mediaId != 0L })
         if (!asked) gone.forEach { app.db.cards().delete(it) }
         state.value = Found(gone, asked)
     }
@@ -53,6 +54,7 @@ object Gone {
     /** Человек подтвердил, что скринов правда нет. */
     suspend fun remove(app: CrowApp) {
         val f = state.value ?: return
+        app.prefs.goneAllowed = true
         f.cards.forEach { app.db.cards().delete(it) }
         state.value = Found(f.cards, false)
     }
