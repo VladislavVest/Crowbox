@@ -103,6 +103,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (section == null) {
+                    GlowButton(tr("❓  Как всё работает", "❓  How it all works"), Modifier.fillMaxWidth(), onClick = openHelp)
                     Panel(Modifier.fillMaxWidth()) {
                         sections.forEachIndexed { i, (key, title, hint) ->
                             if (i > 0) androidx.compose.material3.HorizontalDivider(color = Pal.PanelBorder.copy(alpha = 0.5f))
@@ -133,7 +134,6 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                         Text(tr("Crowbox бесплатный и без рекламы", "Crowbox is free and has no ads"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
-                        Chip(tr("❓ Справка", "❓ Help"), Pal.Amber, onClick = openHelp)
                         Chip(tr("💬 Отзыв", "💬 Feedback"), Pal.Amber) { open(CrowApp.FEEDBACK_URL) }
                     }
                     Text(
@@ -345,6 +345,27 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                 // Вид и звук
                 if (section == "look") Panel(Modifier.fillMaxWidth()) {
                     Text(tr("🎨 Вид и звук", "🎨 Look and sound"), style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(10.dp))
+                    Text(tr("Тема", "Theme"), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Look.entries.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { l ->
+                                val sel = l == Pal.look
+                                Column(
+                                    Modifier.weight(1f).clip(Corner)
+                                        .background(if (sel) Pal.Orange else Pal.Dusk)
+                                        .clickable { app.prefs.look = l.key; Pal.look = l; Sfx.pop() }
+                                        .padding(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    LookPreview(l, Modifier.fillMaxWidth().height(84.dp))
+                                    Text(l.title, style = MaterialTheme.typography.labelSmall, color = if (sel) Pal.Night else Pal.Text, modifier = Modifier.padding(vertical = 4.dp))
+                                }
+                            }
+                        }
+                    }
+                    if (wallpaper > 0) Text(tr("У тебя свои обои, поэтому лес не виден, меняются только цвета.", "You have your own wallpaper, so the forest is hidden and only colors change."), style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -835,7 +856,7 @@ private fun ScreenshotsPanel(dataPart: Boolean, showFolders: Boolean = false) {
 private fun menuSections(): List<Triple<String, String, String>> = listOf(
     Triple("ai", tr("🧠 ИИ", "🧠 AI"), tr("Модель, проверка, видеочип, для продвинутых", "Model, test, GPU, advanced")),
     Triple("shots", tr("📸 Скриншоты", "📸 Screenshots"), tr("Какие папки смотреть, разбор раз в день, повторы", "Which folders, daily sorting, duplicates")),
-    Triple("look", tr("🎨 Вид и звук", "🎨 Look and sound"), tr("Ворон, снег, обои, звуки, порядок папок", "Crow, snow, wallpaper, sounds, folder order")),
+    Triple("look", tr("🎨 Вид и звук", "🎨 Look and sound"), tr("Темы, ворон, снег, обои, звуки", "Themes, crow, snow, wallpaper, sounds")),
     Triple("lang", tr("🌐 Язык и текст", "🌐 Language and text"), tr("Русский или английский, размер текста", "Russian or English, text size")),
     Triple("remind", tr("🔔 Напоминания", "🔔 Reminders"), tr("Раз в неделю о том, что в планах", "Weekly about your to-dos")),
     Triple("data", tr("🔒 Секретные папки и данные", "🔒 Secret folders and data"), tr("Пароль, начать с чистого листа", "Password, start from scratch")),

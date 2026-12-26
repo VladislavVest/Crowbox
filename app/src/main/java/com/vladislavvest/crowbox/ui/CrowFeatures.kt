@@ -120,6 +120,7 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
                     close {
                         app.scope.launch {
                             val n = withContext(Dispatchers.IO) { Dedup.removeExisting(app) }
+                            com.vladislavvest.crowbox.data.CrowDeeds.say(if (n == 0) "dups0" else "dups")
                             withContext(Dispatchers.Main) { toast(appCtx, if (n == 0) tr("Повторов не нашёл 👍", "No duplicates found 👍") else tr("Убрал повторов: $n", "Duplicates removed: $n")) }
                         }
                     }
@@ -134,7 +135,7 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
                 GhostButton(tr("🎲  Что посмотреть сегодня?", "🎲  What to watch tonight?"), Modifier.fillMaxWidth()) { page = "tonight" }
                 GhostButton(tr("📊  Итоги месяца", "📊  Month in review"), Modifier.fillMaxWidth()) { page = "month" }
                 GhostButton(tr("🪺  Гнездо ворона", "🪺  Crow's nest"), Modifier.fillMaxWidth()) { page = "nest" }
-                GhostButton(tr("❓  Как это работает", "❓  How it works"), Modifier.fillMaxWidth(), color = Pal.Muted) { close(openHelp) }
+                GhostButton(tr("❓  Как всё работает", "❓  How it all works"), Modifier.fillMaxWidth(), color = Pal.Muted) { close(openHelp) }
                 Text(
                     tr("Перепроверка идёт в фоне. Карточки, которые ты поправил сам, и секретные папки ворон не трогает.", "Rechecking runs in the background. The crow won't touch cards you edited yourself or secret folders."),
                     style = MaterialTheme.typography.bodySmall,

@@ -1,4 +1,4 @@
-"""Вороны из одного рисунка (src/voron.png: шесть фаз взмаха и сидящий на белом).
+"""Вороны из двух рисунков (src/voron.png: шесть фаз взмаха и сидящий на белом; src/pozy.png: шаг, чистит перья, чешется и так далее).
 Вырезает птиц, перекрашивает в четыре вида, дорисовывает промежуточные кадры взмаха.
 python3 tools/art/bake_crows.py app/src/main/res/drawable-nodpi   (нужны numpy, scipy, pillow)"""
 import os, sys
@@ -213,6 +213,132 @@ def bake(skin):
         sheet.paste(finish(a, skin, False).crop(BOX).resize((CELL, CELL), Image.LANCZOS), (i % 4 * CELL, i // 4 * CELL))
     sheet.save(f'{OUT}/crow_{skin}_fly.webp', quality=86, method=6)
 
+# --- позы: ходит, чистит перья, чешется, присел, прыгнул, клюёт, каркает (src/pozy.png) ---
+GROW = 1.1   # птица на этом листе чуть мельче сидящей
+# рамка на рисунке, глаз на рисунке, куда попадает глаз на холсте по x, на сколько голова наклонена, смотрит ли назад
+POSES = {'walk': ((10, 60, 445, 400), (355, 118), 407, 0, False), 'preen': ((900, 50, 1275, 400), (1160, 121), 318, 46, True),
+         'scratch': ((1315, 90, 1760, 400), (1692, 166), 430, 30, False), 'crouch': ((10, 600, 455, 850), (371, 642), 420, 0, False),
+         'jump': ((440, 460, 875, 800), (792, 580), 404, 0, False), 'peck': ((875, 590, 1290, 830), (1231, 737), 430, 72, False),
+         'caw': ((1330, 495, 1762, 840), (1666, 543), 410, -20, False)}
+GROUND = 491  # где на холсте лапы
+
+def cut_pose(key):
+    (x0, y0, x1, y1), (ex, ey), tx, _, _ = POSES[key]
+    im = Image.open(f'{SRC}/pozy.png').convert('RGB').crop((x0, y0, x1, y1))
+    im = im.resize((round(im.width * GROW), round(im.height * GROW)), Image.LANCZOS)
+    a = np.array(im).astype(np.float32); l = a.mean(-1)
+    lab, n = nd.label(l < 215)
+    bird = lab == 1 + np.argmax(nd.sum(lab > 0, lab, range(1, n + 1)))   # крошки под клювом сюда не попадают
+    wl, wn = nd.label(l > 228)
+    out = np.isin(wl, 1 + np.flatnonzero(nd.sum(wl > 0, wl, range(1, wn + 1)) >= 12))
+    gx, gy = round((ex - x0) * GROW), round((ey - y0) * GROW)
+    out[gy - 9:gy + 9, gx - 9:gx + 9] = False
+    edge = nd.binary_dilation(out, iterations=2)
+    al = np.where(out, 0, np.where(edge, np.clip((236 - l) / 166, 0, 1), 1.)) * nd.binary_dilation(bird)
+    idx = nd.distance_transform_edt(al <= .97, return_distances=False, return_indices=True)
+    col = np.where((al < .97)[..., None], a[tuple(idx)], a)
+    l = col.mean(-1)
+    near = nd.gaussian_filter(l * al, 3) / np.maximum(nd.gaussian_filter(al, 3), .05)
+    rim = np.clip((4 - nd.distance_transform_edt(al > .02)) / 2, 0, 1)
+    col = col * (1 - rim * (1 - np.minimum(1, near / np.maximum(l, 1))))[..., None]
+    al = np.minimum(al, nd.gaussian_filter(al, .7) * 1.15)
+    feet = np.flatnonzero((al > .5).any(1)).max()
+    top = GROUND - feet - (22 if key == 'jump' else 0)
+    big = Image.new('RGBA', (S, S))
+    big.paste(Image.fromarray(np.dstack([col, al * 255]).astype(np.uint8)), (tx - gx, top))
+    return np.array(big).astype(np.float32), (tx, top + gy)
+
+def legs(a, back, front):
+    """Другой шаг: задняя и передняя лапы поворачиваются в бедре, тело остаётся на месте."""
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    y, x = np.mgrid[:S, :S]
+    under = (a[..., 3] > 0) & (x > np.where(y > 432, 140, 185))
+    r = under & (y > 398)                          # лапа заходит под перья, чтобы в бедре не было щели
+    body = ~(under & (y > 412 + 5 * np.sin(x * 1.1)))
+    hip = {'b': (207, 405), 'f': (334, 411)}
+    part = lambda m: Image.fromarray(np.dstack([a[..., :3], a[..., 3] * m]).astype(np.uint8))
+    out = Image.new('RGBA', (S, S))
+    for m, h, turn in ((r & (x >= 268), hip['f'], front), (r & (x < 268), hip['b'], back)):
+        out.alpha_composite(part(m).rotate(turn, Image.BICUBIC, center=h))
+    out.alpha_composite(part(body))
+    a = np.array(out).astype(np.float32)
+    return a, GROUND - np.flatnonzero((a[..., 3] > 128).any(1)).max()
+
+def pose(key, skin, turn=None):
+    a, (ex, ey) = cut_pose(key)
+    if turn:
+        a, dy = legs(a, *turn)
+        a = np.roll(a, dy, 0); ey += dy
+    rgb, al = a[..., :3], a[..., 3] / 255
+    l = rgb.mean(-1) / 255
+    y, x = np.mgrid[:S, :S]
+    dark = 255 * np.clip((rgb / 255) ** .92 * 1.08, 0, 1)
+    around = nd.gaussian_filter(l * al, 10) / np.maximum(nd.gaussian_filter(al, 10), .05)
+    grain = np.clip(l / np.maximum(around, .04), 0, 2)[..., None]
+    out = dark
+    _, (sx, sy), _, tilt, back = POSES[key]
+    here = lambda pts: [(((px - sx) * GROW + ex) / K, ((py - sy) * GROW + ey) / K) for px, py in pts]  # с рисунка на холст
+    if skin == 'grey':
+        vest = np.array([172, 167, 154], np.float32) * np.clip(.42 + .56 * grain, 0, 1.35)
+        m = poly(here(VEST2[key]), 3)[..., None]
+        out = dark * (1 - m) + vest * m
+    if skin == 'white':
+        form = np.clip(around / .22, .55, 1.15)[..., None]
+        out = np.array([238, 230, 211], np.float32) * np.clip(.38 + .56 * grain, 0, 1.08) * (.72 + .28 * form)
+        horn = np.array([224, 160, 112], np.float32) * np.clip(.35 + 1.5 * l[..., None], 0, 1.15)
+        m = poly(here(BEAK2[key]), 1)[..., None]
+        shin = np.clip((y - (430 if key != 'jump' else 418)) / 10, 0, 1) * (x > (225 if key in ('preen', 'scratch', 'caw') else 130))
+        m = np.maximum(m, shin[..., None])
+        out = out * (1 - m) + horn * m
+        r = np.hypot(x - ex, y - ey)
+        if key != 'scratch':  # когда чешется, жмурится
+            ring = np.clip(8.5 - r, 0, 1)[..., None]
+            eye = np.where((r < 3.6)[..., None], 18., np.array([196, 48, 40], np.float32))
+            out = out * (1 - ring) + np.where((l > .75)[..., None], 245., eye) * ring
+    lit = np.clip(al - nd.shift(al, (2.2, -1.6), order=1), 0, 1)[..., None] * (.0 if skin == 'white' else .5)
+    out = out * (1 - lit) + np.array([214, 214, 190], np.float32) * lit
+    im = Image.fromarray(np.dstack([np.clip(out, 0, 255), al * 255]).astype(np.uint8))
+    if skin != 'newyear':
+        return im
+    c, s = np.cos(np.radians(tilt)), np.sin(np.radians(tilt))
+    at = lambda dx, dy: (ex + c * dx - s * dy, ey + s * dx + c * dy)
+    if back:  # голова повёрнута назад: наряжаем зеркально
+        im = im.transpose(Image.FLIP_LEFT_RIGHT); ex = S - 1 - ex
+        im = put(im, dress('shapka_sidit', HAT, False), (693, 238), at(-2, 3), .28, 8 + tilt)
+        return im.transpose(Image.FLIP_LEFT_RIGHT)
+    dx, dy, more = {'peck': (-66, 12, -46), 'scratch': (-84, 6, -26), 'caw': (-26, 36, 14)}.get(key, (-24, 37, 0))
+    bare = im
+    im = put(im, dress('shapka_sidit', SCARF, True), (640, 430), at(dx, dy), .29, 8 + tilt + more)
+    if key in ('scratch', 'peck'):  # здесь шарф лежит на шее и за край птицы не торчит
+        im.putalpha(Image.fromarray(np.where((y < ey + (40 if key == 'scratch' else 99)) & (al < .3), np.array(bare)[..., 3], np.array(im)[..., 3]).astype(np.uint8)))
+    return put(im, dress('shapka_sidit', HAT, False), (693, 238), at(-2, 3), .29, 8 + tilt)
+
+# серая «жилетка» и клюв на рисунке поз
+VEST2 = {
+    'walk': [(300, 140), (328, 150), (345, 158), (372, 160), (378, 175), (365, 205), (340, 240), (300, 270), (285, 298), (250, 302), (215, 298), (180, 292), (165, 280), (230, 262), (290, 235), (325, 215), (338, 195), (332, 175), (310, 165), (270, 158)],
+    'preen': [(1250, 130), (1262, 160), (1262, 200), (1235, 255), (1195, 285), (1165, 310), (1110, 315), (1060, 305), (1040, 290), (1120, 275), (1190, 250), (1235, 215), (1240, 180), (1225, 160)],
+    'scratch': [(1560, 150), (1600, 140), (1625, 165), (1630, 195), (1615, 225), (1590, 250), (1570, 290), (1520, 305), (1470, 295), (1450, 280), (1530, 250), (1585, 215), (1605, 185), (1590, 165)],
+    'crouch': [(280, 638), (318, 632), (340, 655), (350, 680), (335, 710), (295, 735), (240, 760), (180, 765), (150, 745), (240, 725), (300, 712), (318, 690), (305, 660)],
+    'jump': [(735, 580), (758, 575), (770, 600), (775, 625), (750, 660), (700, 695), (640, 715), (590, 705), (570, 690), (620, 655), (680, 640), (725, 610)],
+    'peck': [(1120, 612), (1165, 615), (1215, 650), (1235, 690), (1205, 705), (1180, 725), (1140, 735), (1080, 738), (1040, 722), (1100, 712), (1160, 695), (1180, 665), (1160, 635)],
+    'caw': [(1590, 570), (1620, 585), (1650, 590), (1690, 600), (1690, 630), (1660, 680), (1625, 720), (1590, 745), (1530, 745), (1490, 735), (1475, 722), (1560, 700), (1620, 660), (1638, 630), (1625, 605), (1585, 597)],
+}
+BEAK2 = {
+    'walk': [(366, 116), (395, 108), (425, 118), (436, 133), (400, 137), (364, 133)], 'preen': [(1158, 133), (1135, 140), (1118, 170), (1122, 185), (1135, 180), (1160, 152)],
+    'scratch': [(1688, 178), (1712, 172), (1740, 195), (1750, 218), (1720, 208), (1684, 196)], 'crouch': [(382, 643), (405, 636), (438, 652), (447, 670), (410, 666), (380, 662)],
+    'jump': [(803, 582), (825, 573), (858, 588), (867, 605), (830, 602), (801, 598)], 'peck': [(1224, 748), (1252, 748), (1250, 790), (1243, 815), (1232, 790)],
+    'caw': [(1680, 540), (1700, 518), (1748, 512), (1752, 520), (1710, 535), (1700, 550), (1725, 562), (1753, 575), (1745, 582), (1705, 575), (1680, 558)],
+}
+# порядок клеток листа поз, такой же в ui/CrowArt.kt
+CELLS = [('walk', None), ('walk', (13, -22)), ('walk', (24, -40)), ('preen', None), ('scratch', None), ('crouch', None), ('jump', None), ('peck', None), ('caw', None)]
+
+def poses(skin):
+    sheet = Image.new('RGBA', (CELL * 3, CELL * 3))
+    for i, (k, t) in enumerate(CELLS):
+        sheet.paste(pose(k, skin, t).resize((CELL, CELL), Image.LANCZOS), (i % 3 * CELL, i // 3 * CELL))
+    sheet.save(f'{OUT}/crow_{skin}_pose.webp', quality=86, method=6)
+
 if __name__ == '__main__':
     with Pool() as p:
         p.map(bake, ['black', 'grey', 'white', 'newyear'])
+        p.map(poses, ['black', 'grey', 'white', 'newyear'])

@@ -39,6 +39,8 @@ class Scanner(private val app: CrowApp) {
         val askFolder: Boolean = false,
         /** Есть новые карточки — показать результат зелёным. */
         val added: Boolean = false,
+        /** Чем занят или что закончил (раздел crow_deeds): об этом ворон и пошутит. */
+        val deed: String? = null,
     )
 
     private val _progress = MutableStateFlow(Progress())
@@ -93,7 +95,7 @@ class Scanner(private val app: CrowApp) {
             var bad = 0
             fresh.forEachIndexed { i, f ->
                 coroutineContext.ensureActive()
-                _progress.value = Progress(running = true, done = i, total = fresh.size, step = tr("Читаю документы: ${i + 1} из ${fresh.size}", "Reading documents: ${i + 1} of ${fresh.size}"))
+                _progress.value = Progress(running = true, deed = "read", done = i, total = fresh.size, step = tr("Читаю документы: ${i + 1} из ${fresh.size}", "Reading documents: ${i + 1} of ${fresh.size}"))
                 // отмечаем заранее: если файл уронит приложение, второй раз за него не возьмёмся
                 current = f
                 app.prefs.docsSeen = app.prefs.docsSeen + f.path
@@ -121,7 +123,7 @@ class Scanner(private val app: CrowApp) {
                 if (bad > 0) tr("Не смог прочитать документов: $bad (под паролем или повреждены)", "Couldn't read documents: $bad (password-protected or damaged)") else null,
                 before.lastResult,
             )
-            _progress.value = before.copy(running = false, lastResult = lines.joinToString("\n").ifBlank { null }, added = before.added || made > 0)
+            _progress.value = before.copy(running = false, lastResult = lines.joinToString("\n").ifBlank { null }, added = before.added || made > 0, deed = if (made > 0) "docs" else before.deed)
             if (made > 0 && !before.added) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {
             // остановили на середине файла: вернёмся к нему в следующий раз
@@ -157,7 +159,7 @@ class Scanner(private val app: CrowApp) {
                 _progress.value = Progress(lastResult = tr("Не получилось открыть картинку", "Couldn't open the picture"))
                 return@launch
             }
-            _progress.value = Progress(running = true, step = tr("Читаю картинку…", "Reading the picture…"), total = 1)
+            _progress.value = Progress(running = true, deed = "scan", step = tr("Читаю картинку…", "Reading the picture…"), total = 1)
             addedByCat.clear()
             try {
                 known = app.db.cards().allOnce().toMutableList()
@@ -169,7 +171,7 @@ class Scanner(private val app: CrowApp) {
                 if (!made) copy.delete()
                 _progress.value = Progress(
                     lastResult = if (made) tr("Карточка готова: ${addedSummary()}", "Card ready: ${addedSummary()}") else tr("Такая карточка уже есть, копию не делаю", "This card already exists, not making a copy"),
-                    added = made,
+                    added = made, deed = if (made) "new" else null,
                 )
                 app.refiner.startIfAuto()
             } catch (e: Exception) {
@@ -222,7 +224,7 @@ class Scanner(private val app: CrowApp) {
                 incoming.forEachIndexed { i, (dir, shown, copyError) ->
                     ensureActive()
                     _progress.value = Progress(
-                        running = true, done = i, total = incoming.size,
+                        running = true, deed = "read", done = i, total = incoming.size,
                         step = if (incoming.size == 1) tr("Ворон читает документ…", "The crow is reading the document…") else tr("Ворон читает документы: ${i + 1} из ${incoming.size}", "The crow is reading documents: ${i + 1} of ${incoming.size}"),
                     )
                     try {
@@ -238,7 +240,7 @@ class Scanner(private val app: CrowApp) {
                     }
                 }
                 val ready = if (made > 0) tr("Документы разобраны: ${addedSummary()}", "Documents sorted: ${addedSummary()}") else null
-                _progress.value = Progress(lastResult = (listOfNotNull(ready) + problems).joinToString("\n"), added = made > 0)
+                _progress.value = Progress(lastResult = (listOfNotNull(ready) + problems).joinToString("\n"), added = made > 0, deed = if (made > 0) "docs" else null)
                 if (incoming.size == 1 && last > 0) openCard.value = last
                 app.refiner.startIfAuto()
             } finally {
@@ -302,8 +304,10 @@ class Scanner(private val app: CrowApp) {
     private suspend fun runScan(rescan: Boolean) {
         val prefs = app.prefs
         val dao = app.db.cards()
-        _progress.value = Progress(running = true, step = tr("Ищу новые скриншоты…", "Looking for new screenshots…"))
+        _progress.value = Progress(running = true, deed = "scan", step = tr("Ищу новые скриншоты…", "Looking for new screenshots…"))
         try {
+            // убираем карточки без скрина, только пока человек смотрит: иначе он не увидит «Вернуть»
+            if (prefs.bgSince == 0L) runCatching { Gone.clean(app) }
             var since = prefs.lastScanSec
             if (since == 0L) since = System.currentTimeMillis() / 1000 - prefs.firstScanDays * 86_400L
             val access = ScreenshotSource.access(app)
@@ -335,16 +339,16 @@ class Scanner(private val app: CrowApp) {
                             tr("Нажми кнопку ниже и выбери «Разрешить все».", "Tap the button below and choose «Allow all»."),
                         needFullAccess = true,
                     )
-                    found.isNotEmpty() -> Progress(lastResult = tr("Новых скриншотов нет: все ${found.size} шт. $period уже разобраны", "No new screenshots: all ${found.size} $period are already sorted"))
+                    found.isNotEmpty() -> Progress(lastResult = tr("Новых скриншотов нет: все ${found.size} шт. $period уже разобраны", "No new screenshots: all ${found.size} $period are already sorted"), deed = "none")
                     seen > 0 && shotsFoundBefore -> Progress(
-                        lastResult = tr("Новых скринов нет, в $otherFolders просто картинки", "No new screenshots, just pictures in $otherFolders"),
+                        lastResult = tr("Новых скринов нет, в $otherFolders просто картинки", "No new screenshots, just pictures in $otherFolders"), deed = "none",
                         askFolder = true,
                     )
                     seen > 0 -> Progress(
                         lastResult = tr("Вижу $seen ${pictureWord(seen)} $period, но не понял, какие из них скриншоты", "I see $seen pictures $period, but can't tell which are screenshots"),
                         askFolder = true,
                     )
-                    else -> Progress(lastResult = tr("Новых картинок $period нет. Можно пересмотреть скрины за больший срок в Меню ☰ → Скриншоты.", "No new pictures $period. You can re-sort screenshots for a longer period in Menu ☰ → Screenshots."))
+                    else -> Progress(lastResult = tr("Новых картинок $period нет. Можно пересмотреть скрины за больший срок в Меню ☰ → Скриншоты.", "No new pictures $period. You can re-sort screenshots for a longer period in Menu ☰ → Screenshots."), deed = "none")
                 }
                 return
             }
@@ -388,7 +392,7 @@ class Scanner(private val app: CrowApp) {
             _progress.value = Progress(
                 lastResult = (if (created > 0) tr("Добавлено карточек: $created. ${addedSummary()}", "Cards added: $created. ${addedSummary()}") else tr("Новых карточек нет", "No new cards")) +
                     if (dupes > 0) tr("\nЕщё $dupes скринов оказались повторами того, что уже есть, их пропустил", "\n$dupes more screenshots were duplicates of existing ones, skipped them") else "",
-                added = created > 0,
+                added = created > 0, deed = if (created > 0) "new" else "none",
             )
             if (created > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {

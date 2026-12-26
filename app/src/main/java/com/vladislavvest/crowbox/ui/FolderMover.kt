@@ -119,6 +119,7 @@ class FolderMover(private val grid: LazyGridState) {
         val app = CrowApp.instance
         if (keys == cats.map { it.key }) { order = null; return }
         app.scope.launch { app.db.cards().saveOrder(keys) }
+        com.vladislavvest.crowbox.data.CrowDeeds.say("order")
     }
 
     companion object { const val GRIP = 1.04f; private const val SLOP = 14f }

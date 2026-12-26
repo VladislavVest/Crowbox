@@ -107,7 +107,12 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.LaunchedEffect(docCard) {
                     docCard?.let { app.scanner.openCard.value = null; nav.navigate("card/$it") }
                 }
-                UpdateDialog()
+                // после обновления один раз: что нового и где; окно о следующей версии подождёт
+                var news by remember { mutableStateOf(com.vladislavvest.crowbox.ui.newsWaiting()) }
+                if (news) com.vladislavvest.crowbox.ui.NewsDialog(
+                    onHelp = { com.vladislavvest.crowbox.ui.markNewsSeen(); news = false; nav.navigate("help") },
+                    onDismiss = { com.vladislavvest.crowbox.ui.markNewsSeen(); news = false },
+                ) else UpdateDialog()
                 com.vladislavvest.crowbox.ui.BatteryHint()
             }
             }

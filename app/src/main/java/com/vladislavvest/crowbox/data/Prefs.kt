@@ -176,6 +176,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("helpShown", false)
         set(v) = sp.edit { putBoolean("helpShown", v) }
 
+    /** Для какой версии уже показали «Что нового и где». */
+    var newsSeen: String
+        get() = sp.getString("newsSeen", "").orEmpty()
+        set(v) = sp.edit { putString("newsSeen", v) }
+
     var soundVolume: Float
         get() = sp.getFloat("soundVolume", 0.07f)
         set(v) = sp.edit { putFloat("soundVolume", v) }
@@ -254,6 +259,16 @@ class Prefs(ctx: Context) {
     var updateRemindAt: Long
         get() = sp.getLong("updateRemindAt", 0L)
         set(v) = sp.edit { putLong("updateRemindAt", v) }
+
+    /** Карточки без скрина, которые человек велел оставить (id). */
+    var keepGone: Set<String>
+        get() = sp.getStringSet("keepGone", null) ?: emptySet()
+        set(v) = sp.edit { putStringSet("keepGone", v) }
+
+    /** Тема оформления: forest, night, winter, pumpkin (ui/Theme.kt). */
+    var look: String
+        get() = sp.getString("look", "forest") ?: "forest"
+        set(v) = sp.edit { putString("look", v) }
 
     /** Какой ворон: black, grey, white. */
     var crowSkin: String

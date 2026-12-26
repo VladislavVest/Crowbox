@@ -42,20 +42,20 @@ import com.vladislavvest.crowbox.tr
 import kotlinx.coroutines.launch
 
 /**
- * Знакомство при первом запуске: 3 коротких экрана.
- * 1) что делает ворон, 2) доступ к фото, 3) бесплатный ИИ. Подробная справка — в Меню ☰ → ❓ Справка.
+ * Знакомство при первом запуске: 4 коротких экрана.
+ * 1) что делает ворон, 2) что где нажимать, 3) доступ к фото, 4) бесплатный ИИ. Подробно — в Меню ☰ → «Как всё работает».
  */
 @Composable
 fun WelcomeScreen(onDone: () -> Unit) {
     val app = CrowApp.instance
     val ctx = LocalContext.current
-    val pager = rememberPagerState { 3 }
+    val pager = rememberPagerState { 4 }
     val scope = rememberCoroutineScope()
     fun granted() = photoPermissions().any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
     var hasAccess by remember { mutableStateOf(granted()) }
     var denied by remember { mutableStateOf(false) }
     fun next() = scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
-    fun finish() { app.prefs.helpShown = true; onDone() }
+    fun finish() { app.prefs.helpShown = true; markNewsSeen(); onDone() }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         hasAccess = res.values.any { it } || granted()
         denied = !hasAccess
@@ -73,14 +73,16 @@ fun WelcomeScreen(onDone: () -> Unit) {
                 ) {
                     when (i) {
                         0 -> CrowPicture(Modifier.size(130.dp))
-                        1 -> Text("📸", fontSize = 72.sp)
+                        1 -> Text("🪶", fontSize = 72.sp)
+                        2 -> Text("📸", fontSize = 72.sp)
                         else -> Text("🧠", fontSize = 72.sp)
                     }
                     Spacer(Modifier.height(16.dp))
                     Text(
                         when (i) {
                             0 -> tr("Привет! Я ворон Crowbox", "Hi! I'm Crowbox the crow")
-                            1 -> tr("Покажи мне скриншоты", "Show me your screenshots")
+                            1 -> tr("Что где нажимать", "What to tap and where")
+                            2 -> tr("Покажи мне скриншоты", "Show me your screenshots")
                             else -> tr("Бесплатный ИИ", "Free AI")
                         },
                         style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
@@ -91,7 +93,9 @@ fun WelcomeScreen(onDone: () -> Unit) {
                             when (i) {
                                 0 -> tr("Делаешь скрин фильма, рецепта или реквизитов и забываешь? Я сам найду новые скриншоты, прочитаю текст и разложу по папкам: фильмы, книги, игры, покупки, реквизиты.\n\nВсё прямо на телефоне, скрины никуда не отправляются.",
                                     "Screenshot a movie, a recipe or bank details and forget about it? I find new screenshots, read the text and sort them into folders: movies, books, games, shopping, bank details.\n\nEverything stays on your phone, screenshots are never sent anywhere.")
-                                1 -> tr("Чтобы найти скрины, мне нужен доступ к фото. Если телефон спросит, выбери «Разрешить все», а не «выбранные»: иначе я не увижу новые скрины.",
+                                1 -> tr("📸 «Проверить новые скрины» на главном: найду и разложу. При открытии проверяю сам.\n\n🗂 Папки плитками ниже: нажми, чтобы открыть, зажми и тащи, чтобы переставить.\n\n🪶 «Задания ворону»: повторы, уборка, что посмотреть вечером, присмотр за соцсетями.\n\n🎨 Меню ☰ справа вверху: темы, ворон, звуки, ИИ. Там же «Как всё работает», если что-то забудешь.",
+                                    "📸 «Check new screenshots» on the home screen: I find and sort them. When you open the app I check by myself.\n\n🗂 Folder tiles below: tap to open, hold and drag to move.\n\n🪶 «Crow tasks»: duplicates, clean up, what to watch tonight, social apps on watch.\n\n🎨 Menu ☰ at the top right: themes, crow, sounds, AI. «How it all works» is there too if you forget something.")
+                                2 -> tr("Чтобы найти скрины, мне нужен доступ к фото. Если телефон спросит, выбери «Разрешить все», а не «выбранные»: иначе я не увижу новые скрины.",
                                     "To find screenshots I need access to photos. If the phone asks, choose «Allow all», not «selected»: otherwise I won't see new screenshots.")
                                 else -> tr("Сначала я раскладываю по простым правилам. С ИИ получается точнее: он сам проверит папки и названия. ИИ бесплатный и работает без интернета, скачивается один раз (около ${rec.approxMb} МБ, лучше по Wi‑Fi). Модель я подобрал под твой телефон.",
                                     "At first I sort by simple rules. With AI it's more precise: it checks folders and titles by itself. The AI is free and works offline, it downloads once (about ${rec.approxMb} MB, better over Wi‑Fi). I picked the model for your phone.")
@@ -99,18 +103,18 @@ fun WelcomeScreen(onDone: () -> Unit) {
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
-                    if (i == 1 && hasAccess) {
+                    if (i == 2 && hasAccess) {
                         Spacer(Modifier.height(10.dp))
                         Text(tr("✓ Доступ есть", "✓ Access granted"), color = Pal.Green, style = MaterialTheme.typography.bodyMedium)
                     }
-                    if (i == 1 && denied) {
+                    if (i == 2 && denied) {
                         Spacer(Modifier.height(10.dp))
                         Text(tr("Без доступа я не вижу скрины. Можно разрешить потом, кнопкой на главном.", "Without access I can't see screenshots. You can allow it later from the home screen."), color = Pal.Gold, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.Center) {
-                repeat(3) { i ->
+                repeat(4) { i ->
                     Box(
                         Modifier.padding(4.dp).size(if (i == pager.currentPage) 10.dp else 7.dp).clip(CircleShape)
                             .background(if (i == pager.currentPage) Pal.Orange else Pal.Muted)
@@ -119,8 +123,8 @@ fun WelcomeScreen(onDone: () -> Unit) {
             }
             Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
                 when (pager.currentPage) {
-                    0 -> GlowButton(tr("Дальше", "Next"), Modifier.fillMaxWidth()) { next() }
-                    1 -> {
+                    0, 1 -> GlowButton(tr("Дальше", "Next"), Modifier.fillMaxWidth()) { next() }
+                    2 -> {
                         if (hasAccess) GlowButton(tr("Дальше", "Next"), Modifier.fillMaxWidth()) { next() }
                         else {
                             GlowButton(tr("📸  Разрешить доступ к фото", "📸  Allow photo access"), Modifier.fillMaxWidth()) { perm.launch(photoPermissions()) }

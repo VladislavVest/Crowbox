@@ -12,10 +12,12 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,10 +34,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
@@ -72,6 +76,14 @@ object CrowSkins {
         else -> R.drawable.crow_black_fly
     }
 
+    /** Лист поз (см. [Pose]): 9 клеток, 3 в ряд. */
+    fun poses(skin: String): Int = when (skin) {
+        "newyear" -> R.drawable.crow_newyear_pose
+        "grey" -> R.drawable.crow_grey_pose
+        "white" -> R.drawable.crow_white_pose
+        else -> R.drawable.crow_black_pose
+    }
+
     /** Снег на стоящем вороне: тонкий слой и сугробы. У новогоднего лежит на шапке. */
     fun snow(skin: String): Pair<Int, Int> =
         if (skin == "newyear") R.drawable.snow_newyear_1 to R.drawable.snow_newyear_2 else R.drawable.snow_plain_1 to R.drawable.snow_plain_2
@@ -87,7 +99,17 @@ fun CrowPicture(modifier: Modifier = Modifier, skin: String? = null, frame: Crow
 /** Летящий ворон: взмах из 17 шагов по готовым кадрам. Пока лист не прочитан, [ready] = false и рисовать нечего. */
 class FlyingArt {
     internal var sheet by mutableStateOf<ImageBitmap?>(null)
+    internal var poses by mutableStateOf<ImageBitmap?>(null)
     val ready get() = sheet != null
+
+    /** Ворон в позе. Лист ещё не прочитан — false. */
+    fun DrawScope.draw(pose: Pose): Boolean {
+        val img = poses ?: return false
+        val cell = img.width / 3
+        val side = size.minDimension.toInt()
+        drawImage(img, srcOffset = IntOffset(pose.ordinal % 3 * cell, pose.ordinal / 3 * cell), srcSize = IntSize(cell, cell), dstSize = IntSize(side, side), filterQuality = FilterQuality.Medium)
+        return true
+    }
 
     /** [flap] — фаза взмаха в радианах, полный взмах за 2π. Начало и конец: крылья подняты. Рисует в квадрат размером с холст. */
     fun DrawScope.draw(flap: Float) {
@@ -122,7 +144,9 @@ fun rememberFlyingArt(skin: String): FlyingArt {
     val art = remember { FlyingArt() }
     // лист большой, читаем его не в потоке экрана
     LaunchedEffect(skin) {
-        art.sheet = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageBitmap.imageResource(res, CrowSkins.flight(skin)).also { it.prepareToDraw() } }
+        suspend fun read(id: Int) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageBitmap.imageResource(res, id).also { it.prepareToDraw() } }
+        art.poses = read(CrowSkins.poses(skin))
+        art.sheet = read(CrowSkins.flight(skin))
     }
     return art
 }
@@ -132,7 +156,7 @@ fun rememberFlyingArt(skin: String): FlyingArt {
  * а когда ворон сел, открывается меню заданий. Второй тап в полёте открывает меню сразу.
  */
 @Composable
-fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
+fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLanded: () -> Unit) {
     val flight = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -157,10 +181,16 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
     val still = remember {
         runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) == 0f
     }
+    val art = rememberFlyingArt(skin)
     suspend fun shake() {
         puff.animateTo(1f, tween(140))
         tilt.animateTo(4f, tween(60)); tilt.animateTo(-4f, tween(90)); tilt.animateTo(2f, tween(80)); tilt.animateTo(0f, tween(80))
         puff.animateTo(0f, tween(220))
+    }
+    suspend fun dropSnow() { snowFall.snapTo(0f); snowFall.animateTo(1f, tween(900, easing = LinearEasing)); snowAmount = 0f; snowFall.snapTo(0f) }
+    // говорит — открывает клюв
+    LaunchedEffect(stage.saying) {
+        if (stage.saying != null && !still && !stage.busy && !flight.isRunning) stage.act { caw(2) }
     }
     // всё ниже работает, только пока экран открыт (при свёрнутом приложении ничего не считается)
     LaunchedEffect(snowOn, still) {
@@ -175,18 +205,29 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
     LaunchedEffect(still) {
         if (still) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            // приложение свернули посреди дела — ворон снова на своём месте
+            if (!stage.busy) stage.atHome()
             var last = -1
             while (true) {
-                kotlinx.coroutines.delay(5000L + Random.nextLong(8000L))
-                if (flight.isRunning) continue
+                kotlinx.coroutines.delay(4000L + Random.nextLong(6000L))
+                Cheese.refill(System.currentTimeMillis())
+                if (flight.isRunning || stage.busy) continue
                 // много снега — ворон стряхивает его
                 if (snowAmount > 0.6f && Random.nextInt(3) > 0) {
-                    launch { snowFall.snapTo(0f); snowFall.animateTo(1f, tween(900, easing = LinearEasing)); snowAmount = 0f; snowFall.snapTo(0f) }
+                    launch { dropSnow() }
                     shake(); last = 2; continue
                 }
-                var move = Random.nextInt(5)
-                if (move == last) move = (move + 1) % 5
+                val all = 5 + CrowStage.KINDS
+                var move = Random.nextInt(all)
+                if (move == last) move = (move + 1) % all
                 last = move
+                if (move >= 5) {
+                    // в других позах снег на спине лежал бы мимо: сначала стряхнёт
+                    if (snowAmount > 0.01f) { launch { dropSnow() }; shake(); kotlinx.coroutines.delay(700) }
+                    // человек может прервать ворона, это не должно остановить остальную жизнь
+                    if (art.poses != null) launch { stage.idle(move - 5) }.join()
+                    continue
+                }
                 when (move) {
                     0 -> { // наклонил голову, подумал, вернул
                         val d = if (Random.nextBoolean()) 9f else -9f
@@ -198,7 +239,7 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
                         hop.animateTo(-3f, tween(110)); hop.animateTo(0f, tween(130))
                     }
                     2 -> {
-                        if (snowAmount > 0.15f) launch { snowFall.snapTo(0f); snowFall.animateTo(1f, tween(900, easing = LinearEasing)); snowAmount = 0f; snowFall.snapTo(0f) }
+                        if (snowAmount > 0.15f) launch { dropSnow() }
                         shake()
                     }
                     3 -> { // оглянулся в другую сторону
@@ -215,7 +256,6 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
     }
     // на месте иногда моргает (второй рисунок), в полёте листаются кадры взмаха
     val frame = if (blink.value > 0.4f) CrowSkins.Frame.BLINK else CrowSkins.Frame.STAND
-    val art = rememberFlyingArt(skin)
     val thin = painterResource(CrowSkins.snow(skin).first)
     val thick = painterResource(CrowSkins.snow(skin).second)
     CrowPicture(
@@ -223,24 +263,34 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
         modifier = modifier
             .zIndex(10f)
             .size(size)
+            .onGloballyPositioned { c ->
+                stage.density = density.density
+                stage.side = c.size.width.toFloat()
+                stage.header?.takeIf { it.isAttached }?.let { stage.home = it.localPositionOf(c, Offset.Zero) }
+            }
             .graphicsLayer {
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f)
-                scaleY = 1f + puff.value * 0.06f
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, CrowStage.PIVOT)
+                scaleY = (1f + puff.value * 0.06f) * stage.scale
                 val t = flight.value
                 if (t > 0f) {
                     // разгоняется и тормозит плавно
                     val a = 2 * PI.toFloat() * GLIDE.transform(t)
                     val face = path.face(a)
-                    translationX = path.rx * density.density * (1 - cos(a))
-                    translationY = path.ry * density.density * path.dir * sin(path.k * a) / if (path.k == 1) 1f else 1.4f
-                    scaleX = face
+                    // взлететь мог и с вывески: по дороге возвращается на своё место
+                    val left = 1f - GLIDE.transform(t)
+                    translationX = stage.x * left + path.rx * density.density * (1 - cos(a))
+                    translationY = stage.y * left + path.ry * density.density * path.dir * sin(path.k * a) / if (path.k == 1) 1f else 1.4f
+                    val k = 1f + (stage.scale - 1f) * left
+                    scaleX = face * k
+                    scaleY = k
                     // клюв смотрит туда, куда летит; у самой ветки ворон выравнивается
                     val level = minOf(1f, a / 0.6f, (2 * PI.toFloat() - a) / 0.6f)
                     rotationZ = (path.dir * path.k * cos(path.k * a) * 10f).coerceIn(-18f, 18f) * face * level
                 } else {
-                    scaleX = look.value
-                    translationY = hop.value * density.density
-                    rotationZ = tilt.value
+                    scaleX = look.value * stage.face * stage.scale
+                    translationX = stage.x
+                    translationY = stage.y + hop.value * density.density
+                    rotationZ = tilt.value + stage.lean * stage.face
                 }
             }
             .drawWithContent {
@@ -249,6 +299,7 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
                     with(art) { draw(flight.value * 2 * PI.toFloat() * path.flaps) }
                     return@drawWithContent
                 }
+                stage.pose?.let { p -> if (with(art) { draw(p) }) return@drawWithContent }
                 drawContent()
                 // снег сначала ложится тонко, потом нарастает; когда ворон встряхнётся, осыпается
                 val lying = snowAmount
@@ -265,9 +316,12 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
                 // меню закрыло бы полёт, поэтому сначала ворон летит, потом задания
                 if (still || flight.isRunning || !art.ready) onLanded()
                 else scope.launch {
-                    path = FlightPath.random()
-                    flight.animateTo(1f, tween(path.ms, easing = LinearEasing))
-                    flight.snapTo(0f)
+                    stage.act(byHand = true) {
+                        path = FlightPath.random()
+                        flight.animateTo(1f, tween(path.ms, easing = LinearEasing))
+                        atHome()
+                        flight.snapTo(0f)
+                    }
                     onLanded()
                 }
             },
@@ -341,16 +395,24 @@ fun CrowCheer(modifier: Modifier = Modifier) {
         alpha.snapTo(0f); hop.snapTo(0f)
         alpha.animateTo(1f, tween(150))
         repeat(2) { hop.animateTo(-14f, tween(140, easing = FastOutSlowInEasing)); hop.animateTo(0f, tween(160)) }
-        kotlinx.coroutines.delay(500)
+        // с фразой ворон задерживается, чтобы её успели прочитать
+        val said = com.vladislavvest.crowbox.data.CrowDeeds.last.value?.takeIf { it.deed == "done" && CrowApp.instance.prefs.crowTalk }
+        kotlinx.coroutines.delay(if (said == null) 500L else (com.vladislavvest.crowbox.data.CrowSays.seconds(said.text) * 700).toLong())
         alpha.animateTo(0f, tween(300))
     }
     val d = LocalDensity.current.density
-    CrowPicture(
-        modifier
-            .navigationBarsPaddingCompat()
-            .size(64.dp)
-            .graphicsLayer { translationY = hop.value * d; this.alpha = alpha.value },
-    )
+    val said by com.vladislavvest.crowbox.data.CrowDeeds.last.collectAsState()
+    androidx.compose.foundation.layout.Row(
+        modifier.navigationBarsPaddingCompat().graphicsLayer { this.alpha = alpha.value },
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        said?.takeIf { it.deed == "done" }?.let {
+            androidx.compose.foundation.layout.Box(
+                Modifier.widthIn(max = 220.dp).clip(Corner).background(Pal.Paper).padding(horizontal = 12.dp, vertical = 8.dp),
+            ) { Text(it.text, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = Pal.Night) }
+        }
+        CrowPicture(Modifier.size(64.dp).graphicsLayer { translationY = hop.value * d })
+    }
 }
 
 private fun Modifier.navigationBarsPaddingCompat() = this.then(Modifier.padding(end = 16.dp, bottom = 84.dp))

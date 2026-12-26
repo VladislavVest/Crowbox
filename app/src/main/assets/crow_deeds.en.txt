@@ -1,0 +1,190 @@
+# What the crow says at work and after a job. Section|phrase. Same order as crow_deeds.ru.txt
+# scan
+scan|Flipping through screenshots. With my beak, mind you
+scan|Quiet please, a professional is at work. A feathered one
+scan|Looking for new stuff. Finding old stuff too, but I keep quiet
+scan|So, a screenshot. Another screenshot. And that's a thumb
+scan|Searching the gallery. All legal, you allowed it
+scan|If I find a selfie, I'll look away. Crow's honor
+scan|Checking every pixel. Fine, every other pixel
+scan|Sniffing the screenshots. Smells like discounts
+scan|One moment, digging through your treasures
+scan|So many screenshots, only one crow. But what a crow
+scan|Looking under every screenshot. Could be cheese there
+scan|I remember this one. No, my mistake
+scan|Following the trail. It leads to the gallery
+scan|Working with beak, eyes and a bit of luck
+# read
+read|Reading documents. Fine print doesn't scare me, I have sharp eyes
+read|A nine-page contract. Someone really loved paper
+read|Flipping through a PDF. Few pictures, even less drama
+read|I could use glasses. Tiny crow ones
+read|Reading carefully. For me and for you
+read|«Appendix 1 to appendix 2». We're digging deep
+read|Looking for the important part. Usually at the bottom and tiny
+read|Opened an Excel file. So many cages, I'm nervous
+read|Papers rustle nicely. Even digital ones
+read|Reading. Who came up with this many commas?
+read|Got to the stamp. Round, pretty, I want it
+# think
+think|Thinking. Looks like sleeping, but it isn't
+think|Small brain, big effort
+think|Don't rush a genius, he only has claws
+think|Re-reading the cards. Gripping in places
+think|A thought is coming. Don't scare it off
+think|Gears are turning. There are two, but they get along
+think|If the phone is warm, that's me thinking on it
+think|Picking words. They run, but I'm faster
+think|Smart ones think long. I must be very smart
+think|Working on a title. Already rejected «Screenshot one hundred»
+think|Go have some tea. I'd have some too
+think|Asking my inner crow. He isn't sure either
+think|Thought three times, pecked once
+think|Putting on a smart face. It's working
+think|This one can't be solved without some cheese
+think|Almost got it. No, that was a sneeze
+# dups
+dups|Duplicates removed. Again: duplicates removed. Kidding
+dups|Caught the doubles and showed them out
+dups|There was a screenshot and its twin. The elder stayed
+dups|Extra copies went to the forest. They're welcome there
+dups|Practice makes perfect, copies don't
+dups|One screenshot, two screenshots... wait, same one. It was
+dups|Minus copies, plus order. Crow math
+dups|Spotted the copies by their eyes. Same eyes
+# dups0
+dups0|No duplicates. Every screenshot is unique, just like me
+dups0|Looked for twins, found only individuals
+dups0|Not a single copy. A bit sad, I was all warmed up
+dups0|No duplicates. Checked twice, so there was one repeat
+dups0|One of each. As treasures should be
+# new
+new|Checked, sorted, proud of myself
+new|Fresh catch! Already in folders
+new|Brought you new stuff. Don't thank me. OK, thank me
+new|Done! Everything is on its shelf, though I own no shelves
+new|Great haul. The nest is growing
+new|All sorted. Beak is tired, soul is singing
+new|New cards are in place. So am I, just in case
+new|Found it, got it, filed it. Three jobs, one crow
+new|Sorted! Some screenshots had an attitude
+new|Job done. Where's my shiny wrapper?
+new|Fresh screenshots caught. None of them bit me
+new|Sorted so nicely, I stopped to admire it
+new|New arrivals in the nest! Say hello
+new|All the new stuff is in folders. Taking a bow
+# none
+none|Checked. Nothing new. I even looked under the couch
+none|No new screenshots. Stability!
+none|Flew around the whole gallery. Silence and old screenshots
+none|Empty. Go screenshot something, I'll wait
+none|Nothing new, but I checked beautifully
+none|Nothing new. Either you're resting or I'm blind. Hoping for the first
+none|Checked again. Screenshots don't grow by themselves
+none|No catch, but it was a lovely flight
+none|Everything is sorted already. Nice to be this fast
+none|Checked. Clean as a plate after cheese
+none|Nothing new. At least I stretched my wings
+none|No new ones. The old ones say hi
+none|Searched so thoroughly I found myself
+none|Zero screenshots. Zero drama too
+# docs
+docs|Documents filed. I feel like a secretary
+docs|Papers are in folders. Can I ask for a raise now?
+docs|Read it all and filed it. Even the fine print
+docs|Documents in place. A tie would suit me
+docs|Sorted the papers. None torn, a record
+docs|Done. Now a contract is easier to find than a reason to read it
+docs|Bureaucracy defeated. For today
+docs|Contracts with contracts, receipts with receipts, me with cheese
+docs|Filed the papers. Kept the paper clip
+# ai
+ai|I had a think. No more today, please
+ai|Re-read everything, fixed what was needed. Brain smoking, but happy
+ai|Done. The cards got smarter, and so did I
+ai|Finished thinking. A pleasant emptiness has arrived
+ai|Checked every one. Tough calls went to a vote: I voted yes
+ai|The thinking is complete. The thought went to rest
+ai|Refined everything that could be refined
+ai|Thought it all through. Folded the thoughts into the nest
+ai|Finished. Off to cool my head in the wind
+# done
+done|Done! One task less, one shiny more
+done|Now that's someone who keeps their word
+done|You did it! I believed in you. Since this morning
+done|Crossing it off with pleasure. With my wing
+done|Beautifully closed. Standing caw-vation
+done|Minus a task, plus respect
+done|You really did it? I'm proud
+done|Done is done. It's in the chronicles
+done|Another task that didn't live to see Monday
+done|Hero of the day found. It's you
+done|Yes! A piece of cheese for you. In spirit
+done|At this pace I'll have nothing left to keep
+done|Done! The forest applauds with its branches
+done|Checked off. With a claw, carefully
+done|For the record: well done. Date, signature, caw
+# order
+order|Folder moved. Feng shui or just a mood?
+order|Oh, redecorating! Shall we move the couch too?
+order|New order accepted. The old one isn't offended
+order|It really is better this way. I was about to say so
+order|The folder is in a new spot. Settling in
+order|I remember where everything is. Crow memory
+order|The folder move went fine. No cups broken
+order|Moved it. More light here now
+# folder
+folder|The folder is gone. A minute of silence. OK, enough
+folder|Folder removed. Cards are safe, I watched
+folder|One folder less, easier to breathe
+folder|The folder flew away. Not me, the folder
+folder|Done. The cards moved out, housewarming without me
+# gone
+gone|Those screenshots are gone, so the cards followed
+gone|Tidied up empty cards. They were bored anyway
+gone|Swept out cards without pictures. Wings are handy for that
+gone|The screenshot was deleted, the card stayed. Now it rests too
+gone|Removed the empty cards. I can bring them back, no hard feelings
+# cheese1 - someone touched the cheese in the sign, the crow grumbles
+cheese1|Hey, that's my cheese. Paws off
+cheese1|The cheese on the sign isn't for guests. It's for me
+cheese1|Caw? Did you just touch the cheese, or did I imagine it?
+cheese1|It's the letter O. It just happens to be tasty. And mine
+cheese1|Looking is free. Touching isn't. Sniffing by appointment
+cheese1|This cheese is well aged. My patience isn't
+cheese1|Careful, the cheese is guarded. You're looking at the guard
+cheese1|A crow once lost her cheese in a fable. I'm smarter
+cheese1|I know your kind. First a poke, then a sniff, then no cheese
+cheese1|I found this cheese first, so it's mine. Law of the nest
+cheese1|Don't touch cheese, do touch screenshots. Easy to remember
+cheese1|The sign says Crowbox, not "help yourself"
+# cheese2 - again, the crow scolds
+cheese2|Again?! I cawed so politely!
+cheese2|Hands off the cheese! Feet too, just in case
+cheese2|That's it, I'm coming over. Look at me coming over
+cheese2|One more poke and I'm moving in on that sign
+cheese2|Oh really? Then I'll eat it right in front of you. Watch!
+cheese2|This is cheese robbery in broad daylight!
+cheese2|I've memorized your finger. It's on my list
+cheese2|A fox tried that once. Where is that fox now?
+cheese2|Don't push the bird! The bird is nervous and hungry
+cheese2|Mine! Mine! Any seagull will back me up. Mine!
+cheese2|Buy your own cheese. At a shop. I'll wait
+cheese2|I sort your screenshots, and this is what I get?
+cheese2|Where's my whistle? The cheese police are on their way
+cheese2|Every poke costs a bite. I defend it the way I can
+# cheese3 - still poking, the crow is furious
+cheese3|CAW! CAW! AND ONCE MORE, CAW!
+cheese3|THAT'S IT! I'm all puffed up! Do you see this puff?!
+cheese3|CHEESE! MINE! PERIOD! Exclamation mark!
+cheese3|I declare war on you. A cheese war. With holes!
+cheese3|I'm about to file it all under "Not Yours"!
+cheese3|May your sandwich always land cheese side down!
+cheese3|I'll eat it myself before you get any! Chomp!
+cheese3|Mom told me: get a human and there goes the cheese
+cheese3|You broke the crow. Proud? I can see you're proud
+cheese3|Crumbs! Nothing but crumbs! Who will answer for this?!
+cheese3|I'm calling the eagle. I know an eagle!
+cheese3|My beak is sharp and my patience ran out two days ago!
+cheese3|I'm joining a monastery! With the cheese! Without you!
+cheese3|Poke, poke, poke... Are you a woodpecker or a person?!

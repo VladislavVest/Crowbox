@@ -128,6 +128,7 @@ fun DeleteCategoryDialog(cat: Cat, cardsCount: Int, onDismiss: () -> Unit, onDel
                     if (place == other) dao.moveCards(cat.key, other) else dao.moveCardsByHand(cat.key, place)
                     dao.deleteCategory(cat.key)
                     app.setLocked(cat.key, false)
+                    com.vladislavvest.crowbox.data.CrowDeeds.say("folder")
                 }
                 onDismiss()
                 onDeleted()
@@ -245,6 +246,7 @@ fun FoldersDialog(onDismiss: () -> Unit, onNew: () -> Unit, onRename: (Cat) -> U
     fun drop() {
         dragging = null; offset = 0f
         val order = list.map { it.key }
+        if (order != cats.map { it.key }) com.vladislavvest.crowbox.data.CrowDeeds.say("order")
         app.scope.launch { app.db.cards().saveOrder(order) }
     }
     AlertDialog(

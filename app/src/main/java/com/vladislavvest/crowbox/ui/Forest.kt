@@ -35,6 +35,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -48,12 +51,74 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.random.Random
 
-private val FarFirs = Color(0xFF1F4A45)
-private val NearFirs = Color(0xFF153733)
-private val Cloud = Color(0xFF25524D)
+private val Snowy = Color(0xFFE6EFF2)
 
-/** Одна ёлка: зубчатая пирамида, ветки чуть неровные. */
-private fun Path.fir(x: Float, base: Float, h: Float, rnd: Random) {
+private fun DrawScope.stars() {
+    val rnd = Random(3)
+    repeat(34) {
+        drawCircle(Pal.Text.copy(alpha = 0.25f + rnd.nextFloat() * 0.5f), (0.6f + rnd.nextFloat() * 0.8f).dp.toPx(), Offset(rnd.nextFloat() * size.width, rnd.nextFloat() * size.height * 0.5f))
+    }
+}
+
+/** Летучая мышь одним пятном: два крыла с зубцами и уши. [w] — половина размаха в dp. */
+private fun DrawScope.bat(x: Float, y: Float, w: Float) {
+    val u = w.dp.toPx()
+    drawPath(Path().apply {
+        moveTo(x, y + u * 0.42f)
+        for (s in listOf(1f, -1f)) {
+            moveTo(x, y + u * 0.42f)
+            quadraticTo(x + s * u * 0.18f, y + u * 0.12f, x + s * u * 0.36f, y + u * 0.3f)
+            quadraticTo(x + s * u * 0.52f, y + u * 0.02f, x + s * u * 0.7f, y + u * 0.18f)
+            quadraticTo(x + s * u * 0.82f, y - u * 0.06f, x + s * u, y - u * 0.02f)
+            quadraticTo(x + s * u * 0.62f, y - u * 0.5f, x + s * u * 0.3f, y - u * 0.16f)
+            lineTo(x + s * u * 0.13f, y - u * 0.1f); lineTo(x + s * u * 0.11f, y - u * 0.3f); lineTo(x, y - u * 0.16f)
+            close()
+        }
+    }, Pal.Night)
+}
+
+/** Плоская тыква с вырезанной рожицей. [c] — середина, [w] — ширина. [glow] меньше 1 — далеко в темноте. */
+internal fun DrawScope.pumpkin(c: Offset, w: Float, glow: Float = 1f, look: Look = Pal.look) {
+    val h = w * 0.78f
+    val skin = lerp(Color(look.foot), Color(look.orange), glow * 0.95f)
+    val rib = lerp(Color(look.foot), Color(look.ember), glow)
+    val fire = lerp(Color(look.foot), Color(0xFFFFE08A), (glow * 1.3f).coerceAtMost(1f))
+    fun lobe(dx: Float, ww: Float, col: Color) = drawOval(col, Offset(c.x + dx * w - ww * w / 2, c.y - h / 2), Size(ww * w, h))
+    drawPath(Path().apply { // хвостик
+        moveTo(c.x - w * 0.05f, c.y - h * 0.4f); quadraticTo(c.x - w * 0.03f, c.y - h * 0.62f, c.x + w * 0.1f, c.y - h * 0.72f)
+        lineTo(c.x + w * 0.15f, c.y - h * 0.63f); quadraticTo(c.x + w * 0.06f, c.y - h * 0.55f, c.x + w * 0.07f, c.y - h * 0.4f); close()
+    }, lerp(Color(look.foot), Color(0xFF6E7F3E), glow))
+    lobe(-0.3f, 0.42f, rib); lobe(0.3f, 0.42f, rib); lobe(-0.17f, 0.42f, skin); lobe(0.17f, 0.42f, skin)
+    lobe(0f, 0.36f, lerp(skin, Color(0xFFFFD9A0), 0.12f * glow))
+    fun face(vararg p: Float) = drawPath(Path().apply {
+        moveTo(c.x + p[0] * w, c.y + p[1] * h); for (i in 2 until p.size step 2) lineTo(c.x + p[i] * w, c.y + p[i + 1] * h); close()
+    }, fire)
+    face(-0.29f, -0.02f, -0.18f, -0.24f, -0.08f, -0.02f); face(0.29f, -0.02f, 0.18f, -0.24f, 0.08f, -0.02f)
+    face(-0.04f, 0.09f, 0f, 0f, 0.04f, 0.09f)
+    face(-0.32f, 0.12f, -0.2f, 0.18f, -0.14f, 0.15f, -0.1f, 0.2f, 0.06f, 0.2f, 0.1f, 0.15f, 0.16f, 0.19f, 0.32f, 0.12f, 0.2f, 0.33f, 0.08f, 0.36f, 0.05f, 0.29f, -0.04f, 0.29f, -0.07f, 0.37f, -0.2f, 0.33f)
+}
+
+/** Маленькая картинка темы для выбора в меню. */
+@Composable
+fun LookPreview(look: Look, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier.clipToBounds()) {
+        val w = size.width; val h = size.height
+        drawRect(Color(look.sky)); drawCircle(Color(look.moon), h * 0.17f, Offset(w * 0.7f, h * 0.27f))
+        for ((k, seed, col) in listOf(Triple(0.72f, 4, look.far), Triple(0.88f, 9, look.near))) {
+            val snow = if (look == Look.WINTER) Path() else null
+            val path = firs(w / density, h / density * k, h / density * 0.28f, h / density * 0.5f, 13f, seed, snow)
+            scale(density, density, Offset.Zero) { drawPath(path, Color(col)); snow?.let { drawPath(it, Snowy) } }
+            drawRect(Color(col), Offset(0f, h * k - 1), Size(w, h))
+        }
+        if (look == Look.WINTER) drawRect(Snowy, Offset(0f, h * 0.84f), Size(w, h * 0.05f))
+        drawRect(Color(look.night), Offset(0f, h * 0.88f), Size(w, h))
+        if (look == Look.PUMPKIN) pumpkin(Offset(w * 0.2f, h * 0.78f), h * 0.26f, look = look)
+        drawRect(Color(look.ember), Offset(w * 0.1f, h * 0.9f), Size(w * 0.5f, h * 0.06f)); drawRect(Color(look.orange), Offset(w * 0.66f, h * 0.9f), Size(w * 0.24f, h * 0.06f))
+    }
+}
+
+/** Одна ёлка: зубчатая пирамида, ветки чуть неровные. [snow] — сюда складываются снежные шапки на ветках. */
+private fun Path.fir(x: Float, base: Float, h: Float, rnd: Random, snow: Path? = null) {
     val n = (h / 13f).toInt().coerceAtLeast(4)
     val w = h * 0.42f
     val left = ArrayList<Offset>(); val right = ArrayList<Offset>()
@@ -67,14 +132,22 @@ private fun Path.fir(x: Float, base: Float, h: Float, rnd: Random) {
     left.forEach { lineTo(it.x, it.y) }
     right.asReversed().forEach { lineTo(it.x, it.y) }
     close()
+    if (snow == null) return
+    // снег на макушке и верхних ветках; ниже чисто, там поверх леса написано название
+    for (i in listOf(0, 2)) {
+        val l = left[i * 2]; val r = right[i * 2]
+        val up = if (i == 0) base - h else l.y - 6f
+        snow.moveTo(l.x, l.y); snow.lineTo(x - (x - l.x) * 0.3f, up + if (i == 0) 0f else 1f); snow.lineTo(x + (r.x - x) * 0.3f, up + if (i == 0) 0f else 1f); snow.lineTo(r.x, r.y)
+        snow.lineTo(x + (r.x - x) * 0.45f, l.y - 2f); snow.lineTo(x + (r.x - x) * 0.1f, l.y + 0.5f); snow.lineTo(x - (x - l.x) * 0.4f, l.y - 2.2f); snow.close()
+    }
 }
 
 /** Ряд ёлок во всю ширину с запасом по краям, чтобы при сдвиге слоя не открывался край. Всё в dp. */
-private fun firs(width: Float, base: Float, low: Float, high: Float, step: Float, seed: Int): Path = Path().apply {
+private fun firs(width: Float, base: Float, low: Float, high: Float, step: Float, seed: Int, snow: Path? = null): Path = Path().apply {
     val rnd = Random(seed)
     var x = -30f
     while (x < width + 40f) {
-        fir(x, base, low + rnd.nextFloat() * (high - low), rnd)
+        fir(x, base, low + rnd.nextFloat() * (high - low), rnd, snow)
         x += step * (0.7f + rnd.nextFloat() * 0.6f)
     }
 }
@@ -130,23 +203,27 @@ fun ForestHeader(modifier: Modifier = Modifier, scroll: () -> Float, content: @C
         StormLayer() // молния бьёт за лесом
         Box(Modifier.fillMaxSize().plane(0.3f).drawBehind {
             val w = size.width; val h = size.height
-            fun cloud(x0: Float, x1: Float, y: Float, t: Float) = drawRect(Cloud, Offset(w * x0, h * y), Size(w * (x1 - x0), t.dp.toPx()))
+            fun cloud(x0: Float, x1: Float, y: Float, t: Float) = drawRect(Color(Pal.look.cloud), Offset(w * x0, h * y), Size(w * (x1 - x0), t.dp.toPx()))
+            if (Pal.look == Look.NIGHT || Pal.look == Look.PUMPKIN) stars()
+            if (Pal.look == Look.PUMPKIN) { bat(w * 0.2f, h * 0.27f, 15f); bat(w * 0.36f, h * 0.2f, 10f); bat(w * 0.88f, h * 0.36f, 11f) }
             cloud(-0.1f, 0.33f, 0.34f, 7f); cloud(0.11f, 0.49f, 0.395f, 5f); cloud(0.7f, 1.1f, 0.45f, 6f); cloud(0.82f, 1.1f, 0.235f, 5f)
         })
         Box(Modifier.fillMaxSize().plane(0.5f).drawWithCache {
             val base = size.height / density - 74f
-            val path = firs(size.width / density, base, 50f, 108f, 17f, 7)
+            val snow = if (Pal.look == Look.WINTER) Path() else null
+            val path = firs(size.width / density, base, 50f, 108f, 17f, 7, snow)
             onDrawBehind {
                 drawContext.transform.scale(density, density, Offset.Zero)
-                drawPath(path, FarFirs); drawRect(FarFirs, Offset(-30f, base - 3f), Size(size.width, 120f))
+                drawPath(path, Color(Pal.look.far)); snow?.let { drawPath(it, Snowy, alpha = 0.55f) }; drawRect(Color(Pal.look.far), Offset(-30f, base - 3f), Size(size.width, 120f))
             }
         })
         Box(Modifier.fillMaxSize().plane(0.8f).drawWithCache {
             val base = size.height / density - 42f
-            val path = firs(size.width / density, base, 62f, 132f, 30f, 21)
+            val snow = if (Pal.look == Look.WINTER) Path() else null
+            val path = firs(size.width / density, base, 62f, 132f, 30f, 21, snow)
             onDrawBehind {
                 drawContext.transform.scale(density, density, Offset.Zero)
-                drawPath(path, NearFirs); drawRect(NearFirs, Offset(-30f, base - 3f), Size(size.width, 120f))
+                drawPath(path, Color(Pal.look.near)); snow?.let { drawPath(it, Snowy) }; drawRect(Color(Pal.look.near), Offset(-30f, base - 3f), Size(size.width, 120f))
             }
         })
         // земля не двигается: на ней стоит ворон, под ней начинается экран
@@ -156,7 +233,12 @@ fun ForestHeader(modifier: Modifier = Modifier, scroll: () -> Float, content: @C
                 moveTo(0f, y); cubicTo(w * 0.17f, y - d, w * 0.36f, y + d * 0.7f, w * 0.56f, y); cubicTo(w * 0.72f, y - d * 0.6f, w * 0.88f, y - d * 0.8f, w, y)
                 lineTo(w, size.height + 1); lineTo(0f, size.height + 1); close()
             }
-            onDrawBehind { drawPath(ground, Pal.Night) }
+            val winter = Pal.look == Look.WINTER; val pumpkin = Pal.look == Look.PUMPKIN && fontScale < 1.15f
+            onDrawBehind {
+                if (winter) { translate(top = 6.dp.toPx()) { drawPath(ground, Snowy) }; translate(top = 14.dp.toPx()) { drawPath(ground, Pal.Night) } }
+                else drawPath(ground, Pal.Night)
+                if (pumpkin) { pumpkin(Offset(38.dp.toPx(), size.height - 26.dp.toPx()), 42.dp.toPx()); pumpkin(Offset(188.dp.toPx(), size.height - 18.dp.toPx()), 25.dp.toPx()) }
+            }
         })
         Snow()
         content()
@@ -180,8 +262,8 @@ internal fun Moon(modifier: Modifier) {
             val r = size.minDimension / 2
             val lit = moonLitPath(Offset(r, r), r, phase.illum.toFloat(), phase.waxing)
             onDrawBehind {
-                drawCircle(Color(0xFF477A72), r)
-                drawPath(lit, lerp(Pal.Paper, Color.White, flash.value))
+                drawCircle(Color(Pal.look.moonDark), r)
+                drawPath(lit, lerp(Color(Pal.look.moon), Color.White, flash.value))
             }
         }
     )
@@ -207,7 +289,13 @@ fun ForestFoot() {
         val path = firs(size.width / density, base, 60f, 150f, 30f, 5)
         onDrawBehind {
             drawContext.transform.scale(density, density, Offset.Zero)
-            drawPath(path, Color(0xFF112B28))
+            drawPath(path, Color(Pal.look.foot))
+            drawContext.transform.scale(1 / density, 1 / density, Offset.Zero)
+            // тыквы прячутся под ёлками, огонёк внутри еле тлеет
+            if (Pal.look == Look.PUMPKIN) {
+                val dp = density
+                pumpkin(Offset(size.width - 52 * dp, size.height - 24 * dp), 52 * dp, 0.45f); pumpkin(Offset(46 * dp, size.height - 14 * dp), 34 * dp, 0.45f)
+            }
         }
     })
 }
