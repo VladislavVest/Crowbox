@@ -96,9 +96,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
 
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(sections.firstOrNull { it.first == section }?.second ?: tr("Меню", "Menu"), { if (section != null) section = null else onBack() }) {
-                if (section == null) { MoonBadge(40.dp); Spacer(Modifier.width(12.dp)) }
-            }
+            TopBar(sections.firstOrNull { it.first == section }?.second ?: tr("Меню", "Menu"), { if (section != null) section = null else onBack() }) {}
             ScrollColumn(
                 Modifier.padding(horizontal = 16.dp).navigationBarsPadding(),
                 outer = Modifier.fillMaxSize(),
@@ -112,8 +110,10 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 Modifier.fillMaxWidth().clickable { Sfx.pop(); section = key }.padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                Ico(title.substringBefore(' '), 26.dp)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(title.substringAfter(' '), style = MaterialTheme.typography.titleMedium)
                                     Text(hint, style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                                 }
                                 Text("›", style = MaterialTheme.typography.titleLarge, color = Pal.Amber)
@@ -122,12 +122,12 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
-                            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Pal.Ember, Pal.Orange, Pal.Amber)))
+                            Modifier.clip(Corner)
+                                .background(Pal.Ember)
                                 .clickable { Sfx.pop(); if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true }
                                 .padding(horizontal = 24.dp, vertical = 11.dp),
                         ) {
-                            Text(tr("🧡 Поддержать автора", "🧡 Support the author"), style = MaterialTheme.typography.labelLarge, color = Pal.Night)
+                            Text(tr("🧡 Поддержать автора", "🧡 Support the author"), style = MaterialTheme.typography.labelLarge, color = Pal.Text)
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(tr("Crowbox бесплатный и без рекламы", "Crowbox is free and has no ads"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
@@ -205,7 +205,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 },
                                 colors = RadioButtonDefaults.colors(selectedColor = Pal.Orange, unselectedColor = Pal.Muted),
                             )
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
                                     k.title + (if (k == recommended) tr("  ⭐ для твоего телефона", "  ⭐ for your phone") else "") +
                                         (if (app.models.isDownloaded(k)) tr("  ✓ скачан", "  ✓ downloaded") else ""),
@@ -252,7 +252,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             Spacer(Modifier.height(8.dp))
                             var auto by remember { mutableStateOf(app.refiner.auto) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(tr("Сразу после сканирования", "Right after scanning"), style = MaterialTheme.typography.bodyMedium)
                                     Text(
                                         when {
@@ -275,7 +275,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             // после проверки галочка могла сняться сама — показываем как есть
                             androidx.compose.runtime.LaunchedEffect(checkNow.running) { gpu = app.prefs.useGpu }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(tr("⚡ Считать на видеочипе", "⚡ Use the GPU"), style = MaterialTheme.typography.bodyMedium)
                                     Text(
                                         tr("Попробуй: на многих телефонах ИИ так думает в 2–5 раз быстрее, а на слабых может выйти медленнее. Если не заработает, ворон сам вернётся к обычному режиму. Сравни время в «Проверить ИИ».",
@@ -347,7 +347,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Text(tr("🎨 Вид и звук", "🎨 Look and sound"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(tr("Звук «пузырика» при нажатиях", "Bubble sound on taps"), style = MaterialTheme.typography.bodyMedium)
                             Text(tr("Тихий и короткий", "Quiet and short"), style = MaterialTheme.typography.bodySmall)
                         }
@@ -370,7 +370,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             ),
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(tr("«Карр» и «дзынь»", "«Caw» and «ding»"), style = MaterialTheme.typography.bodyMedium)
                                 Text(tr("Ворон каркает, когда закончил разбор, и звенит, когда отмечаешь «Готово»", "The crow caws when it finishes sorting and dings when you mark «Done»"), style = MaterialTheme.typography.bodySmall)
                             }
@@ -390,9 +390,8 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                             val sel = key == skin
                             Column(
                                 Modifier.weight(1f)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                                    .background(if (sel) Pal.Orange.copy(alpha = 0.18f) else Pal.Night.copy(alpha = 0.3f))
-                                    .border(1.dp, if (sel) Pal.Orange else Pal.PanelBorder, androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                    .clip(Corner)
+                                    .background(if (sel) Pal.Teal else Pal.Dusk)
                                     .clickable { app.prefs.crowSkin = key; app.crowSkin.value = key; Sfx.cawTap() }
                                     .padding(6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -401,7 +400,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                                 // длинное «Новогодний» уменьшается, а не обрезается
                                 androidx.compose.foundation.text.BasicText(
                                     name,
-                                    style = MaterialTheme.typography.labelSmall.copy(color = if (sel) Pal.Orange else Pal.Muted),
+                                    style = MaterialTheme.typography.labelSmall.copy(color = Pal.Text),
                                     maxLines = 1,
                                     autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize),
                                 )
@@ -411,7 +410,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Spacer(Modifier.height(12.dp))
                     val snowOn by app.snow.collectAsState()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(tr("❄️ Снег", "❄️ Snow"), style = MaterialTheme.typography.bodyMedium)
                             Text(tr("Падает снег на фоне. На слабом телефоне снежинок меньше", "Snow falls in the background. Fewer flakes on a slow phone"), style = MaterialTheme.typography.bodySmall)
                         }
@@ -424,7 +423,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Spacer(Modifier.height(12.dp))
                     var talk by remember { mutableStateOf(app.prefs.crowTalk) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(tr("💬 Ворон болтает", "💬 Chatty crow"), style = MaterialTheme.typography.bodyMedium)
                             Text(tr("Иногда говорит на главном смешную мудрость", "Now and then says a funny bit of wisdom on the main screen"), style = MaterialTheme.typography.bodySmall)
                         }
@@ -437,7 +436,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Spacer(Modifier.height(12.dp))
                     var signature by remember { mutableStateOf(app.prefs.shareSignature) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(tr("Подпись «Сохранено в Crowbox»", "«Saved in Crowbox» signature"), style = MaterialTheme.typography.bodyMedium)
                             Text(tr("Когда делишься карточкой, внизу короткая строка со ссылкой на Crowbox", "When you share a card, a short line with a link to Crowbox goes at the bottom"), style = MaterialTheme.typography.bodySmall)
                         }
@@ -488,7 +487,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Text(tr("⏱ Когда разбирать", "⏱ When to sort"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(tr("Проверять скрины при открытии", "Check screenshots on open"), style = MaterialTheme.typography.bodyMedium)
                             Text(tr("Не надо жать кнопку: ворон сам посмотрит, что нового", "No need to tap the button: the crow checks what's new by itself"), style = MaterialTheme.typography.bodySmall)
                         }
@@ -500,7 +499,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(tr("Разбирать новые скрины в фоне", "Sort new screenshots in the background"), style = MaterialTheme.typography.bodyMedium)
                             Text(tr("Раз в день, когда телефон заряжается. Заходишь, а всё уже разложено", "Once a day while the phone is charging. You open the app and everything is already sorted"), style = MaterialTheme.typography.bodySmall)
                         }
@@ -520,7 +519,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         DocsSetup(askDocs) { askDocs = false }
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(tr("Искать документы", "Look for documents"), style = MaterialTheme.typography.bodyMedium)
                                 Text(tr("Новые PDF, Word и Excel в «Загрузках» и «Документах»", "New PDF, Word and Excel files in Downloads and Documents"), style = MaterialTheme.typography.bodySmall)
                             }
@@ -545,7 +544,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Text(tr("🔔 Напоминания", "🔔 Reminders"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(tr("Напоминать раз в неделю", "Weekly reminder"), style = MaterialTheme.typography.bodyMedium)
                             Text(tr("Например: «Фильмы: в планах 3»", "For example: «Movies: 3 to do»"), style = MaterialTheme.typography.bodySmall)
                         }
