@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -97,7 +96,7 @@ private fun DialogField(label: String, value: String, onChange: (String) -> Unit
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
         textStyle = MaterialTheme.typography.bodyLarge,
-        shape = RoundedCornerShape(12.dp),
+        shape = Corner,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.PanelBorder,
             cursorColor = Pal.Orange, focusedLabelColor = Pal.Orange,
@@ -239,7 +238,7 @@ fun ReorderFoldersDialog(onDismiss: () -> Unit) {
                                 .then(if (isDrag) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                                 .zIndex(if (isDrag) 1f else 0f)
                                 .graphicsLayer { translationY = if (isDrag) offset else 0f; scaleX = if (isDrag) 1.03f else 1f; scaleY = scaleX }
-                                .background(if (isDrag) Pal.Dusk else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                                .background(if (isDrag) Pal.Dusk else androidx.compose.ui.graphics.Color.Transparent, Corner),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                         ) {
                             Text(

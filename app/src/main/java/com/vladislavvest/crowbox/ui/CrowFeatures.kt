@@ -323,12 +323,12 @@ internal fun NestDialog(onDismiss: () -> Unit) {
     val next = Nest.toNext(shinies)
     CrowDialog(tr("🪺 Гнездо ворона", "🪺 Crow's nest"), onDismiss) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Text(lvl.emoji, fontSize = 64.sp)
+            Ico(lvl.emoji, 84.dp, color = Pal.Orange)
             Text(lvl.name, style = MaterialTheme.typography.titleMedium, color = Pal.Gold)
             Text(tr("✨ Блестяшек: $shinies", "✨ Shinies: $shinies"), style = MaterialTheme.typography.bodyLarge, color = Pal.Amber)
             Spacer(Modifier.height(10.dp))
             next?.let { (left, frac) ->
-                LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth(), color = Pal.Gold, trackColor = Pal.Dusk)
+                LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth(), color = Pal.Gold, trackColor = Pal.Dusk, drawStopIndicator = {})
                 Spacer(Modifier.height(4.dp))
                 Text(tr("До нового сокровища: $left", "Until the next treasure: $left"), style = MaterialTheme.typography.bodySmall)
             } ?: Text(tr("Ты собрал все сокровища леса! 🎃", "You collected all the forest treasures! 🎃"), style = MaterialTheme.typography.bodySmall)

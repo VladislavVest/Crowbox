@@ -5,6 +5,7 @@ import com.vladislavvest.crowbox.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -28,13 +29,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.vladislavvest.crowbox.CrowApp
@@ -47,14 +54,14 @@ import kotlin.random.Random
 
 object CrowSkins {
     val all get() = listOf("black" to tr("Чёрный", "Black"), "grey" to tr("Серый", "Grey"), "white" to tr("Белый", "White"), "newyear" to tr("Новогодний", "New Year"))
-    /** Кадры ворона (рисунки vlad, 0.2.2): стоит, моргает, крылья вверх, крылья вниз. */
-    enum class Frame { STAND, BLINK, UP, DOWN }
+    /** Рисунки ворона (tools/art/bake_flat_crows.py): стоит, моргает, а в полёте тело и два крыла отдельно. */
+    enum class Frame { STAND, BLINK, BODY, NEAR, FAR }
 
     fun res(skin: String, frame: Frame = Frame.STAND): Int = when (skin) {
-        "newyear" -> when (frame) { Frame.STAND -> R.drawable.crow_newyear_stand; Frame.BLINK -> R.drawable.crow_newyear_blink; Frame.UP -> R.drawable.crow_newyear_up; Frame.DOWN -> R.drawable.crow_newyear_down }
-        "grey" -> when (frame) { Frame.STAND -> R.drawable.crow_grey_stand; Frame.BLINK -> R.drawable.crow_grey_blink; Frame.UP -> R.drawable.crow_grey_up; Frame.DOWN -> R.drawable.crow_grey_down }
-        "white" -> when (frame) { Frame.STAND -> R.drawable.crow_white_stand; Frame.BLINK -> R.drawable.crow_white_blink; Frame.UP -> R.drawable.crow_white_up; Frame.DOWN -> R.drawable.crow_white_down }
-        else -> when (frame) { Frame.STAND -> R.drawable.crow_black_stand; Frame.BLINK -> R.drawable.crow_black_blink; Frame.UP -> R.drawable.crow_black_up; Frame.DOWN -> R.drawable.crow_black_down }
+        "newyear" -> when (frame) { Frame.STAND -> R.drawable.crow_newyear_stand; Frame.BLINK -> R.drawable.crow_newyear_blink; Frame.BODY -> R.drawable.crow_newyear_body; Frame.NEAR -> R.drawable.crow_newyear_near; Frame.FAR -> R.drawable.crow_newyear_far }
+        "grey" -> when (frame) { Frame.STAND -> R.drawable.crow_grey_stand; Frame.BLINK -> R.drawable.crow_grey_blink; Frame.BODY -> R.drawable.crow_grey_body; Frame.NEAR -> R.drawable.crow_grey_near; Frame.FAR -> R.drawable.crow_grey_far }
+        "white" -> when (frame) { Frame.STAND -> R.drawable.crow_white_stand; Frame.BLINK -> R.drawable.crow_white_blink; Frame.BODY -> R.drawable.crow_white_body; Frame.NEAR -> R.drawable.crow_white_near; Frame.FAR -> R.drawable.crow_white_far }
+        else -> when (frame) { Frame.STAND -> R.drawable.crow_black_stand; Frame.BLINK -> R.drawable.crow_black_blink; Frame.BODY -> R.drawable.crow_black_body; Frame.NEAR -> R.drawable.crow_black_near; Frame.FAR -> R.drawable.crow_black_far }
     }
 
     /** Где на стоящем вороне копится снег (в долях 200×200): голова и спина. У новогоднего — шапка. */
@@ -71,12 +78,45 @@ fun CrowPicture(modifier: Modifier = Modifier, skin: String? = null, frame: Crow
     Image(painterResource(CrowSkins.res(skin ?: current, frame)), contentDescription = tr("Ворон", "Crow"), modifier = modifier)
 }
 
+/** Летящий ворон из трёх рисунков. Крыло поворачивается вокруг плеча и «складывается» по высоте, поэтому взмах плавный. */
+class FlyingArt(val body: ImageBitmap, val near: ImageBitmap, val far: ImageBitmap) {
+    /** [flap] — фаза взмаха в радианах, полный взмах за 2π. Рисует в квадрат размером с холст. */
+    fun DrawScope.draw(flap: Float) {
+        val up = (cos(flap) + 1f) / 2f
+        val u = size.minDimension / 300f
+        val side = IntSize(size.minDimension.toInt(), size.minDimension.toInt())
+        fun wing(img: ImageBitmap, x: Float, y: Float, k: Float) {
+            var open = (1.8f * up - 0.8f) * k
+            if (kotlin.math.abs(open) < 0.06f) open = if (open < 0f) -0.06f else 0.06f
+            val shoulder = Offset(x * u, y * u)
+            withTransform({
+                rotate(if (open > 0f) -14f * (1f - up) else 0f, shoulder)
+                scale(1f, open, shoulder)
+            }) { drawImage(img, dstSize = side, filterQuality = FilterQuality.Medium) }
+        }
+        // тело чуть приподнимается, когда крылья идут вниз
+        translate(top = 8f * u * cos(flap)) {
+            wing(far, 172f, 146f, 0.9f)
+            drawImage(body, dstSize = side, filterQuality = FilterQuality.Medium)
+            wing(near, 140f, 196f, 1f)
+        }
+    }
+}
+
+@Composable
+fun rememberFlyingArt(skin: String): FlyingArt {
+    val body = ImageBitmap.imageResource(CrowSkins.res(skin, CrowSkins.Frame.BODY))
+    val near = ImageBitmap.imageResource(CrowSkins.res(skin, CrowSkins.Frame.NEAR))
+    val far = ImageBitmap.imageResource(CrowSkins.res(skin, CrowSkins.Frame.FAR))
+    return remember(body, near, far) { FlyingArt(body, near, far) }
+}
+
 /**
  * Ворон на главном: тап — тихое «кар» (каждый раз другим тоном)
  * и плавный кружок по экрану, потом открывается меню заданий.
  */
 @Composable
-fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
+fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
     val angle = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -164,16 +204,13 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
             }
         }
     }
-    // в полёте машет крыльями, на месте иногда моргает (второй кадр из рисунка)
-    val frame = when {
-        flying -> if (((a / (2 * PI.toFloat())) * 10f).toInt() % 2 == 0) CrowSkins.Frame.UP else CrowSkins.Frame.DOWN
-        blink.value > 0.4f -> CrowSkins.Frame.BLINK
-        else -> CrowSkins.Frame.STAND
-    }
+    // на месте иногда моргает (второй рисунок), в полёте крылья машут кодом
+    val frame = if (blink.value > 0.4f) CrowSkins.Frame.BLINK else CrowSkins.Frame.STAND
+    val art = rememberFlyingArt(skin)
     val spots = remember(skin) { CrowSkins.snowSpots(skin) }
     CrowPicture(
         frame = frame,
-        modifier = Modifier
+        modifier = modifier
             .zIndex(10f)
             .size(size)
             .graphicsLayer {
@@ -186,8 +223,12 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
                 rotationZ = if (flying) (vy * 10f * if (vx < 0f) -1f else 1f).coerceIn(-18f, 18f) else tilt.value
             }
             .drawWithContent {
+                if (flying) {
+                    // целое число взмахов за полёт: взлетает и садится с поднятыми крыльями
+                    with(art) { draw(a * path.flaps) }
+                    return@drawWithContent
+                }
                 drawContent()
-                if (flying) return@drawWithContent
                 val u = this.size.width / 200f
                 // снежная шапка на голове и спине
                 val a = snowAmount
@@ -208,14 +249,14 @@ fun FlyingCrow(size: Dp, onLanded: () -> Unit) {
                 if (!angle.isRunning) scope.launch {
                     path = FlightPath.random()
                     angle.snapTo(0f)
-                    angle.animateTo(2 * PI.toFloat(), tween(path.ms, easing = FastOutSlowInEasing))
+                    angle.animateTo(2 * PI.toFloat(), tween(path.ms, easing = LinearOutSlowInEasing))
                     angle.snapTo(0f)
                 }
             },
     )
 }
 
-private class FlightPath(val rx: Float = 70f, val ry: Float = 40f, val dir: Float = 1f, val k: Int = 1, val ms: Int = 1500) {
+private class FlightPath(val rx: Float = 70f, val ry: Float = 40f, val dir: Float = 1f, val k: Int = 1, val ms: Int = 1500, val flaps: Int = 5) {
     companion object {
         fun random(): FlightPath {
             val r = Random.Default
@@ -224,7 +265,8 @@ private class FlightPath(val rx: Float = 70f, val ry: Float = 40f, val dir: Floa
                 ry = 20f + r.nextFloat() * 45f,
                 dir = if (r.nextBoolean()) 1f else -1f,
                 k = listOf(1, 1, 2, 3).random(r),
-                ms = 1300 + r.nextInt(900),
+                ms = 1700 + r.nextInt(900),
+                flaps = 5 + r.nextInt(3),
             )
         }
     }
@@ -232,7 +274,7 @@ private class FlightPath(val rx: Float = 70f, val ry: Float = 40f, val dir: Floa
 
 /** Снег поверх фона. На слабом телефоне снежинок меньше. */
 @Composable
-fun Snow() {
+fun Snow(alpha: Float = 0.6f) {
     val app = CrowApp.instance
     val on by app.snow.collectAsState()
     if (!on) return
@@ -249,7 +291,7 @@ fun Snow() {
             val (x0, y0, sz, ph, speed) = f
             val y = ((y0 + t * 6f * speed) % 1f) * size.height
             val x = (x0 + 0.02f * sin((t * 40f * speed + ph * 6.28f).toDouble()).toFloat()) * size.width
-            drawCircle(Color.White.copy(alpha = 0.55f), radius = sz * 2.2f, center = Offset(x, y))
+            drawCircle(Pal.Text.copy(alpha = alpha), radius = sz * 2.2f, center = Offset(x, y))
         }
     }
 }
