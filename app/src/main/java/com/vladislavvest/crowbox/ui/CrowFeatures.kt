@@ -129,7 +129,7 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
                 Spacer(Modifier.height(4.dp))
                 Text(tr("Для души", "Just for fun"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                 if (com.vladislavvest.crowbox.BuildConfig.CROW_WATCH) {
-                    GhostButton(tr("⏱  Посторожи меня в ТикТоке…", "⏱  Keep an eye on my TikTok…"), Modifier.fillMaxWidth()) { page = "watch" }
+                    GhostButton(tr("⏱  Посторожи меня в соцсетях…", "⏱  Keep an eye on my social media…"), Modifier.fillMaxWidth()) { page = "watch" }
                 }
                 GhostButton(tr("🎲  Что посмотреть сегодня?", "🎲  What to watch tonight?"), Modifier.fillMaxWidth()) { page = "tonight" }
                 GhostButton(tr("📊  Итоги месяца", "📊  Month in review"), Modifier.fillMaxWidth()) { page = "month" }

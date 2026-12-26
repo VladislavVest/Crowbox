@@ -52,10 +52,10 @@ internal fun WatchDialog(onDismiss: () -> Unit) {
         }
     }
     val allowed = usage && overlay
-    CrowDialog(tr("Посторожить тебя?", "Keep watch?"), onDismiss, crow = true) {
+    CrowDialog(tr("Посторожить тебя в соцсетях?", "Watch your social media time?"), onDismiss, crow = true) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                tr("Засидишься в ТикТоке, Ютубе или Инсте - я прилечу прямо туда и каркну.", "If you get stuck in TikTok, YouTube or Instagram, I'll fly right in and caw."),
+                tr("Слежу за ТикТоком, Ютубом и Инстой. Засидишься в любом из них, и я прилечу прямо туда и каркну.", "I watch TikTok, YouTube and Instagram. Get stuck in any of them and I'll fly right in and caw."),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(tr("Сначала разреши", "Allow these first"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
