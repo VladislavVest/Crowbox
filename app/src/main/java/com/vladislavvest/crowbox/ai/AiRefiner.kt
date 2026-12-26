@@ -186,7 +186,7 @@ class AiRefiner(private val app: CrowApp) {
                 val cats = app.categories.value
                 val moved = ArrayList<Triple<Long, String, String>>()
                 cards.forEach { c ->
-                    val r = RuleAnalyzer.analyze(c.ocrText, cats, doc = c.file.isNotBlank())
+                    val r = if (c.file.isNotBlank()) DocAnalyzer.ofCard(c, cats) else RuleAnalyzer.analyze(c.ocrText, cats)
                     if (!c.folderByHand && r.category != c.category && r.category != Category.OTHER.name) {
                         dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
                         moved += Triple(c.id, c.category, r.category)
@@ -612,12 +612,14 @@ class AiRefiner(private val app: CrowApp) {
                 }
                 val fixed = base !== fresh
                 // название и описание из карточки: они учитывали крупный шрифт скрина
-                val rules0 = RuleAnalyzer.analyze(fresh.ocrText, cats, doc = fresh.file.isNotBlank()).copy(title = base.title, summary = base.summary)
+                val rules0 = (if (fresh.file.isNotBlank()) DocAnalyzer.ofCard(fresh, cats) else RuleAnalyzer.analyze(fresh.ocrText, cats)).copy(title = base.title, summary = base.summary)
                 // средняя и умная модель смотрят все карточки: «уверенность» правил (кроме переписки) ИИ не запрещает
                 val rules = if (quickMode || rules0.confidence >= 12) rules0 else rules0.copy(confidence = minOf(rules0.confidence, 8))
                 val res0 = runCatching {
                     llm.similar = similarOf(fresh)
-                    if (quickMode) llm.classify(fresh.ocrText, rules, cats) else llm.analyze(fresh.ocrText, rules, cats)
+                    // у документа имя файла часто говорит больше, чем первая страница
+                    val seen = if (fresh.file.isBlank()) fresh.ocrText else "Файл: ${DocAnalyzer.niceName(fresh.file.substringAfterLast('/'))}\n${fresh.ocrText}"
+                    if (quickMode) llm.classify(seen, rules, cats) else llm.analyze(seen, rules, cats)
                 }.getOrNull()
                     ?: return@forEachIndexed
                 // хорошее название от правил оставляем; слабое ИИ переписывает, если новое взято из слов со скрина

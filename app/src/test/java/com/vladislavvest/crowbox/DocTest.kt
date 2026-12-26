@@ -107,7 +107,7 @@ class DocTest {
         org.junit.Assert.assertEquals("USEFUL" to "Электронный билет", ticket.category to ticket.title)
         val day = com.vladislavvest.crowbox.ai.Deadline.ofCard(com.vladislavvest.crowbox.data.Card(file = "77041-013.pdf", ocrText = text, takenAt = java.util.GregorianCalendar(year - 1, 11, 26).timeInMillis))
         org.junit.Assert.assertEquals("14.01.$year", java.text.SimpleDateFormat("dd.MM.yyyy").format(day))
-        val school = a("Директору школы № 0\nот родителя ученика 3 класса\nЗаявление\nПрошу разрешить", "Новый документ.doc")
+        val school = a("Директору школы № 0\nот родителя ученика 3 класса\nЗаявление\nПрошу разрешить сыну отсутствовать на занятиях, темы обязуемся изучить", "Новый документ.doc")
         org.junit.Assert.assertEquals("USEFUL" to "Заявление", school.category to school.title)
         org.junit.Assert.assertEquals("WORK", a("Директору ООО «Двор»\nЗаявление\nПрошу предоставить отпуск", "Новый документ.doc").category)
         org.junit.Assert.assertEquals("SHOPPING", a("ГАРАНТИЙНЫЙ ТАЛОН № 318\nПокупатель, чек", "IMG_0417.pdf").category)
