@@ -3,10 +3,11 @@ package com.vladislavvest.crowbox.ui
 import com.vladislavvest.crowbox.tr
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -45,7 +46,8 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
         containerColor = Pal.Deep,
         title = { Text(tr("Новая папка", "New folder"), style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column {
+            // с крупным шрифтом и открытой клавиатурой всё разом не помещается
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 DialogField(tr("Значок (эмодзи)", "Icon (emoji)"), emoji) { emoji = it.take(4) }
                 DialogField(tr("Название, например «Игры»", "Name, e.g. «Games»"), title) { title = it.take(40) }
                 DialogField(tr("Слова-подсказки через запятую (можно пусто)", "Hint words, comma separated (optional)"), words) { words = it.take(300) }
@@ -208,7 +210,7 @@ fun RenameCategoryDialog(cat: Cat, onDismiss: () -> Unit) {
         containerColor = Pal.Deep,
         title = { Text(tr("Переименовать папку", "Rename folder"), style = MaterialTheme.typography.titleMedium) },
         text = {
-            androidx.compose.foundation.layout.Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(title, { title = it.take(30) }, label = { Text(tr("Название", "Title")) }, singleLine = true, colors = colors)
                 androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
                 OutlinedTextField(emoji, { emoji = it.take(8) }, label = { Text(tr("Значок (эмодзи)", "Icon (emoji)")) }, singleLine = true, colors = colors)

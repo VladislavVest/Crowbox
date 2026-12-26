@@ -5,7 +5,6 @@ import com.vladislavvest.crowbox.tr
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
@@ -72,11 +72,9 @@ object CrowSkins {
         else -> R.drawable.crow_black_fly
     }
 
-    /** Где на стоящем вороне копится снег (в долях 200×200): голова и спина. У новогоднего — шапка. */
-    fun snowSpots(skin: String): List<Pair<Float, Float>> = when (skin) {
-        "newyear" -> listOf(130f to 66f, 137f to 63f, 144f to 64f, 151f to 67f, 113f to 85f, 116f to 101f, 108f to 105f, 98f to 110f, 88f to 115f)
-        else -> listOf(146f to 79f, 151f to 78f, 156f to 77f, 161f to 78f, 124f to 98f, 116f to 101f, 108f to 105f, 98f to 110f, 88f to 115f)
-    }
+    /** Снег на стоящем вороне: тонкий слой и сугробы. У новогоднего лежит на шапке. */
+    fun snow(skin: String): Pair<Int, Int> =
+        if (skin == "newyear") R.drawable.snow_newyear_1 to R.drawable.snow_newyear_2 else R.drawable.snow_plain_1 to R.drawable.snow_plain_2
 }
 
 /** Картинка выбранного ворона. */
@@ -94,15 +92,21 @@ class FlyingArt {
     /** [flap] — фаза взмаха в радианах, полный взмах за 2π. Начало и конец: крылья подняты. Рисует в квадрат размером с холст. */
     fun DrawScope.draw(flap: Float) {
         val img = sheet ?: return
-        val turn = (flap / (2 * PI)).mod(1.0)
-        val n = STEPS[(turn * STEPS.size).toInt().coerceIn(0, STEPS.lastIndex)]
+        val pos = (flap / (2 * PI)).mod(1.0) * STEPS.size
+        val i = pos.toInt().coerceIn(0, STEPS.lastIndex)
+        val t = (pos - i).toFloat()
         val cell = img.width / 4
         val side = size.minDimension
         // клетка листа: часть того же холста 512×512, на котором стоит сидящий ворон
         val box = side * 456f / 512f
         // тело чуть приподнимается, когда крылья идут вниз
         translate(left = side * 30f / 512f, top = side * (15f / 512f + 0.012f * cos(flap))) {
-            drawImage(img, srcOffset = IntOffset(n % 4 * cell, n / 4 * cell), srcSize = IntSize(cell, cell), dstSize = IntSize(box.toInt(), box.toInt()), filterQuality = FilterQuality.Medium)
+            // соседние кадры перетекают друг в друга, иначе крылья двигаются рывками
+            fun step(n: Int, alpha: Float) {
+                if (alpha > 0.01f) drawImage(img, srcOffset = IntOffset(n % 4 * cell, n / 4 * cell), srcSize = IntSize(cell, cell), dstSize = IntSize(box.toInt(), box.toInt()), alpha = alpha, filterQuality = FilterQuality.Medium)
+            }
+            step(STEPS[i], (2 - 2 * t).coerceAtMost(1f))
+            step(STEPS[(i + 1) % STEPS.size], (2 * t).coerceAtMost(1f))
         }
     }
 
@@ -118,31 +122,24 @@ fun rememberFlyingArt(skin: String): FlyingArt {
     val art = remember { FlyingArt() }
     // лист большой, читаем его не в потоке экрана
     LaunchedEffect(skin) {
-        art.sheet = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageBitmap.imageResource(res, CrowSkins.flight(skin)) }
+        art.sheet = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageBitmap.imageResource(res, CrowSkins.flight(skin)).also { it.prepareToDraw() } }
     }
     return art
 }
 
 /**
- * Ворон на главном: тап — тихое «кар» (каждый раз другим тоном)
- * и плавный кружок по экрану, потом открывается меню заданий.
+ * Ворон на главном: тап — тихое «кар» (каждый раз другим тоном) и плавный кружок по экрану,
+ * а когда ворон сел, открывается меню заданий. Второй тап в полёте открывает меню сразу.
  */
 @Composable
 fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
-    val angle = remember { Animatable(0f) }
+    val flight = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     // траектория каждый раз новая: размах, направление и фигура (овал, восьмёрка, волна)
     var path by remember { mutableStateOf(FlightPath()) }
-    val a = angle.value
-    val rx = with(density) { path.rx.dp.toPx() }
-    val ry = with(density) { path.ry.dp.toPx() }
-    val dx = rx * (1 - cos(a))
-    val dy = ry * path.dir * sin(path.k * a) / if (path.k == 1) 1f else 1.4f
-    // куда летит сейчас: вправо или влево, вверх или вниз
-    val vx = sin(a)
-    val vy = path.dir * path.k * cos(path.k * a)
-    val flying = a > 0f
+    // доля полёта 0..1; сам полёт читают только слой и рисование, экран во время полёта не пересобирается
+    val flying by remember { derivedStateOf { flight.value > 0f } }
     // Ворон иногда оживает: наклонит голову, переступит, встряхнётся, оглянется.
     // Рисуется только слой (без перерисовки экрана), а между движениями ничего не работает.
     val tilt = remember { Animatable(0f) }
@@ -181,7 +178,7 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
             var last = -1
             while (true) {
                 kotlinx.coroutines.delay(5000L + Random.nextLong(8000L))
-                if (angle.isRunning) continue
+                if (flight.isRunning) continue
                 // много снега — ворон стряхивает его
                 if (snowAmount > 0.6f && Random.nextInt(3) > 0) {
                     launch { snowFall.snapTo(0f); snowFall.animateTo(1f, tween(900, easing = LinearEasing)); snowAmount = 0f; snowFall.snapTo(0f) }
@@ -219,66 +216,88 @@ fun FlyingCrow(size: Dp, modifier: Modifier = Modifier, onLanded: () -> Unit) {
     // на месте иногда моргает (второй рисунок), в полёте листаются кадры взмаха
     val frame = if (blink.value > 0.4f) CrowSkins.Frame.BLINK else CrowSkins.Frame.STAND
     val art = rememberFlyingArt(skin)
-    val spots = remember(skin) { CrowSkins.snowSpots(skin) }
+    val thin = painterResource(CrowSkins.snow(skin).first)
+    val thick = painterResource(CrowSkins.snow(skin).second)
     CrowPicture(
         frame = frame,
         modifier = modifier
             .zIndex(10f)
             .size(size)
             .graphicsLayer {
-                translationX = dx
-                translationY = dy
-                scaleX = if (flying && vx < 0f) -1f else if (flying) 1f else look.value
-                scaleY = 1f + puff.value * 0.06f
-                if (!flying) { translationY = dy + hop.value * density.density }
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f)
-                rotationZ = if (flying) (vy * 10f * if (vx < 0f) -1f else 1f).coerceIn(-18f, 18f) else tilt.value
+                scaleY = 1f + puff.value * 0.06f
+                val t = flight.value
+                if (t > 0f) {
+                    // разгоняется и тормозит плавно
+                    val a = 2 * PI.toFloat() * GLIDE.transform(t)
+                    val face = path.face(a)
+                    translationX = path.rx * density.density * (1 - cos(a))
+                    translationY = path.ry * density.density * path.dir * sin(path.k * a) / if (path.k == 1) 1f else 1.4f
+                    scaleX = face
+                    // клюв смотрит туда, куда летит; у самой ветки ворон выравнивается
+                    val level = minOf(1f, a / 0.6f, (2 * PI.toFloat() - a) / 0.6f)
+                    rotationZ = (path.dir * path.k * cos(path.k * a) * 10f).coerceIn(-18f, 18f) * face * level
+                } else {
+                    scaleX = look.value
+                    translationY = hop.value * density.density
+                    rotationZ = tilt.value
+                }
             }
             .drawWithContent {
                 if (flying && art.ready) {
                     // целое число взмахов за полёт: взлетает и садится с поднятыми крыльями
-                    with(art) { draw(a * path.flaps) }
+                    with(art) { draw(flight.value * 2 * PI.toFloat() * path.flaps) }
                     return@drawWithContent
                 }
                 drawContent()
-                val u = this.size.width / 200f
-                // снежная шапка на голове и спине
-                val a = snowAmount
-                if (a > 0.01f) {
+                // снег сначала ложится тонко, потом нарастает; когда ворон встряхнётся, осыпается
+                val lying = snowAmount
+                if (lying > 0.01f) {
                     val fall = snowFall.value
-                    val alpha = (1f - fall) * 0.95f
-                    val dy = fall * 60f * u
-                    spots.forEachIndexed { i, (x, y) ->
-                        val k = ((a * 9f) - i * 0.35f).coerceIn(0f, 1f)
-                        if (k > 0f) drawCircle(Color.White.copy(alpha = alpha * (0.75f + 0.25f * k)), radius = (1.4f + 1.5f * k) * u, center = Offset(x * u + (i % 2) * fall * 6f * u, (y - 1.5f * k) * u + dy * (0.7f + (i % 3) * 0.2f)))
+                    translate(top = fall * this.size.height * 0.3f) {
+                        with(thin) { draw(this@drawWithContent.size, alpha = (lying * 2).coerceAtMost(1f) * (1f - fall)) }
+                        with(thick) { draw(this@drawWithContent.size, alpha = (lying * 2 - 1).coerceIn(0f, 1f) * (1f - fall)) }
                     }
                 }
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 Sfx.cawTap()
-                // задания открываются сразу, а ворон в это время летает
-                onLanded()
-                if (!angle.isRunning) scope.launch {
+                // меню закрыло бы полёт, поэтому сначала ворон летит, потом задания
+                if (still || flight.isRunning || !art.ready) onLanded()
+                else scope.launch {
                     path = FlightPath.random()
-                    angle.snapTo(0f)
-                    angle.animateTo(2 * PI.toFloat(), tween(path.ms, easing = LinearOutSlowInEasing))
-                    angle.snapTo(0f)
+                    flight.animateTo(1f, tween(path.ms, easing = LinearEasing))
+                    flight.snapTo(0f)
+                    onLanded()
                 }
             },
     )
 }
 
-private class FlightPath(val rx: Float = 70f, val ry: Float = 40f, val dir: Float = 1f, val k: Int = 1, val ms: Int = 1500, val flaps: Int = 5) {
+/** Плавный разгон и плавная посадка. */
+private val GLIDE = androidx.compose.animation.core.CubicBezierEasing(0.35f, 0f, 0.5f, 1f)
+
+private class FlightPath(val rx: Float = 70f, val ry: Float = 40f, val dir: Float = 1f, val k: Int = 1, val ms: Int = 1900, val flaps: Int = 5) {
+    /** Куда повёрнут ворон: 1 вправо, -1 влево. Туда летит вправо, обратно влево, развороты плавные. */
+    fun face(a: Float): Float {
+        val p = PI.toFloat()
+        fun turn(from: Float) = cos(((a - from) / 0.5f).coerceIn(0f, 1f) * p)
+        return when {
+            a < p + 0.25f -> turn(p - 0.25f)
+            else -> -turn(2 * p - 0.5f)
+        }
+    }
+
     companion object {
         fun random(): FlightPath {
             val r = Random.Default
             return FlightPath(
-                rx = 45f + r.nextFloat() * 70f,
+                rx = 45f + r.nextFloat() * 30f, // не залетает за правый край
                 ry = 20f + r.nextFloat() * 45f,
                 dir = if (r.nextBoolean()) 1f else -1f,
                 k = listOf(1, 1, 2, 3).random(r),
-                ms = 1700 + r.nextInt(900),
-                flaps = 4 + r.nextInt(3),
+                ms = 1900 + r.nextInt(500),
+                flaps = 5 + r.nextInt(2),
             )
         }
     }

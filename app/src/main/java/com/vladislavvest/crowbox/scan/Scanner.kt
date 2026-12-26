@@ -35,6 +35,8 @@ class Scanner(private val app: CrowApp) {
         val lastResult: String? = null,
         /** Доступ дан только к части фото — показать кнопку «Разрешить все». */
         val needFullAccess: Boolean = false,
+        /** Есть картинки не из папки скринов: показать кнопку выбора папки. */
+        val askFolder: Boolean = false,
         /** Есть новые карточки — показать результат зелёным. */
         val added: Boolean = false,
     )
@@ -335,12 +337,12 @@ class Scanner(private val app: CrowApp) {
                     )
                     found.isNotEmpty() -> Progress(lastResult = tr("Новых скриншотов нет: все ${found.size} шт. $period уже разобраны", "No new screenshots: all ${found.size} $period are already sorted"))
                     seen > 0 && shotsFoundBefore -> Progress(
-                        lastResult = tr("Новых скриншотов $period нет. Нашёл $seen ${pictureWord(seen)} в папке $otherFolders, это не скрины. ", "No new screenshots $period. There are $seen pictures in $otherFolders, not screenshots. ") +
-                            tr("Если там тоже скрины, отметь эту папку: Меню ☰ → Скриншоты → «Показать папки на телефоне».", "If those are screenshots too, pick that folder: Menu ☰ → Screenshots → «Show folders on the phone».")
+                        lastResult = tr("Новых скринов нет, в $otherFolders просто картинки", "No new screenshots, just pictures in $otherFolders"),
+                        askFolder = true,
                     )
                     seen > 0 -> Progress(
-                        lastResult = tr("Вижу $seen ${pictureWord(seen)} $period, но не понял, какие из них скриншоты. ", "I see $seen pictures $period, but can't tell which are screenshots. ") +
-                            tr("Выбери папку со скринами: Меню ☰ → Скриншоты → «Показать папки на телефоне».", "Choose your screenshot folder: Menu ☰ → Screenshots → «Show folders on the phone».")
+                        lastResult = tr("Вижу $seen ${pictureWord(seen)} $period, но не понял, какие из них скриншоты", "I see $seen pictures $period, but can't tell which are screenshots"),
+                        askFolder = true,
                     )
                     else -> Progress(lastResult = tr("Новых картинок $period нет. Можно пересмотреть скрины за больший срок в Меню ☰ → Скриншоты.", "No new pictures $period. You can re-sort screenshots for a longer period in Menu ☰ → Screenshots."))
                 }
@@ -575,7 +577,7 @@ class Scanner(private val app: CrowApp) {
     }
 }
 
-private fun ruForm(n: Long, one: String, few: String, many: String): String {
+internal fun ruForm(n: Long, one: String, few: String, many: String): String {
     val m100 = n % 100; val m10 = n % 10
     return when {
         m100 in 11..14 -> many

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -62,7 +61,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
+/** [start] — сразу открыть этот раздел (с главного), тогда «назад» возвращает на главный. */
+fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String? = null) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val model by app.models.state.collectAsState()
@@ -90,13 +90,13 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
     fun open(url: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
     // Меню — короткий список разделов, каждый раздел открывается своим экраном
-    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    androidx.activity.compose.BackHandler(enabled = section != null) { section = null }
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(start) }
+    androidx.activity.compose.BackHandler(enabled = section != null && start == null) { section = null }
     val sections = menuSections()
 
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(sections.firstOrNull { it.first == section }?.second ?: tr("Меню", "Menu"), { if (section != null) section = null else onBack() }) {}
+            TopBar(sections.firstOrNull { it.first == section }?.second ?: tr("Меню", "Menu"), { if (section != null && start == null) section = null else onBack() }) {}
             ScrollColumn(
                 Modifier.padding(horizontal = 16.dp).navigationBarsPadding(),
                 outer = Modifier.fillMaxSize(),
@@ -537,7 +537,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Spacer(Modifier.height(10.dp))
                     Text(tr("Пересмотреть заново за неделю, месяц или всё время можно на главном экране, кнопка «За период».", "To re-sort for a week, a month or all time, tap «By period» on the home screen."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                 }
-                if (section == "shots") ScreenshotsPanel(dataPart = false)
+                if (section == "shots") ScreenshotsPanel(dataPart = false, showFolders = start != null)
 
                 // Напоминания
                 if (section == "remind") Panel(Modifier.fillMaxWidth()) {
@@ -711,7 +711,7 @@ fun UpdateDialog() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ScreenshotsPanel(dataPart: Boolean) {
+private fun ScreenshotsPanel(dataPart: Boolean, showFolders: Boolean = false) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     var cleaned by remember { mutableStateOf<String?>(null) }
@@ -786,13 +786,15 @@ private fun ScreenshotsPanel(dataPart: Boolean) {
         )
         Spacer(Modifier.height(8.dp))
         if (buckets == null) {
-            GhostButton(tr("Показать папки на телефоне", "Show folders on the phone")) {
+            fun load() {
                 if (ScreenshotSource.access(ctx) == Access.NONE) {
                     buckets = emptyList()
                 } else scope.launch {
                     buckets = withContext(Dispatchers.IO) { runCatching { ScreenshotSource.buckets(ctx) }.getOrDefault(emptyList()) }
                 }
             }
+            if (showFolders) androidx.compose.runtime.LaunchedEffect(Unit) { load() }
+            GhostButton(tr("Показать папки на телефоне", "Show folders on the phone")) { load() }
         } else {
             val list = buckets.orEmpty()
             if (list.isEmpty()) {

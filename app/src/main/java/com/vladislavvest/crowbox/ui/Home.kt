@@ -85,7 +85,7 @@ import androidx.compose.runtime.LaunchedEffect
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit, openHelp: () -> Unit = {}) {
+fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit, openHelp: () -> Unit = {}, openShots: () -> Unit = openSettings) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val dao = app.db.cards()
@@ -179,7 +179,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     scroll = { if (grid.firstVisibleItemIndex == 0) grid.firstVisibleItemScrollOffset.toFloat() else headerPx },
                     // видно сразу под названием, что ИИ работает
                     hint = if (ai.running && ai.forCard == null) tr("Ворон думает", "Thinking") + (if (ai.total > 0) " ${(ai.done + 1).coerceAtMost(ai.total)}/${ai.total}" else "…")
-                        else tr("нажми на ворона", "tap the crow"),
+                        else null,
                     busy = progress.running || ai.running,
                     onCrow = { crowMenu = true }, openSettings = openSettings,
                 )
@@ -209,7 +209,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             QuickAction("🔍", tr("Поиск", "Search")) { if (searchOpen) query = ""; searchOpen = !searchOpen }
                         }
                         if (!docsOn && com.vladislavvest.crowbox.scan.DocFolders.supported) {
-                            GhostButton(tr("📄  Разбирать и документы", "📄  Sort documents too"), Modifier.fillMaxWidth()) { askDocs = true }
+                            GhostButton(tr("📄  Найти PDF, Word и Excel", "📄  Find PDF, Word and Excel"), Modifier.fillMaxWidth()) { askDocs = true }
                             Spacer(Modifier.height(6.dp))
                         }
                         val note = permissionNote ?: progress.lastResult
@@ -219,6 +219,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                 note, style = MaterialTheme.typography.bodyMedium,
                                 color = if (permissionNote == null && progress.added) Pal.Green else Pal.Gold,
                             )
+                        }
+                        if (progress.askFolder && permissionNote == null) {
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton(tr("📁  Выбрать папку со скринами", "📁  Choose the screenshot folder"), Modifier.fillMaxWidth()) { openShots() }
                         }
                         if (progress.needFullAccess || permissionNote != null) {
                             Spacer(Modifier.height(8.dp))
@@ -263,7 +267,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                 }
                             }
                             if (pendingAi > 0 && model is ModelManager.State.Ready && app.prefs.useAi) {
-                                GhostButton(tr("🧠  Уточнить с ИИ: $pendingAi карт.", "🧠  Refine with AI: $pendingAi cards"), Modifier.fillMaxWidth()) { app.refiner.start() }
+                                GhostButton(tr("🧠  Уточнить с ИИ: $pendingAi ${com.vladislavvest.crowbox.scan.ruForm(pendingAi.toLong(), "карточку", "карточки", "карточек")}", "🧠  Refine with AI: $pendingAi cards"), Modifier.fillMaxWidth()) { app.refiner.start() }
                                 if (app.refiner.weakPhone) {
                                     Spacer(Modifier.height(4.dp))
                                     Text(tr("На этом телефоне ИИ медленный (минута-две на карточку). Можно оставить его работать и пользоваться приложением.", "AI is slow on this phone (a minute or two per card). You can leave it running and keep using the app."), style = MaterialTheme.typography.bodySmall)
@@ -447,7 +451,7 @@ private fun tileInk(i: Int): Pair<Color, Color> = when (i % 8) {
 
 /** Шапка: лес слоями, ворон и название. На своих обоях леса нет, остаются ворон и название. */
 @Composable
-private fun HomeHeader(scroll: () -> Float, hint: String, busy: Boolean, onCrow: () -> Unit, openSettings: () -> Unit) {
+private fun HomeHeader(scroll: () -> Float, hint: String?, busy: Boolean, onCrow: () -> Unit, openSettings: () -> Unit) {
     val ownPicture = CrowApp.instance.wallpaper.collectAsState().value > 0L
     // шапка во всю ширину экрана, хотя у списка есть поля; ворон летает поверх всего
     Box(Modifier.zIndex(5f).layout { m, c ->
@@ -464,9 +468,13 @@ private fun HomeHeader(scroll: () -> Float, hint: String, busy: Boolean, onCrow:
             // размер вывески не растёт вместе с шрифтом телефона, иначе она наезжает на ворона
             val fs = LocalDensity.current.fontScale
             Text("Crowbox", style = MaterialTheme.typography.displaySmall.let { it.copy(fontSize = it.fontSize / fs, lineHeight = it.lineHeight / fs) }, maxLines = 1, softWrap = false)
-            Text(hint, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            // видно, что ворону можно дать дело: это кнопка, а не подпись
+            if (hint == null) {
+                Spacer(Modifier.height(4.dp))
+                Chip(tr("Задания ворону", "Crow tasks"), Pal.Orange, onClick = onCrow)
+            } else Text(hint, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
-        FlyingCrow(225.dp, Modifier.align(Alignment.BottomStart).offset(x = (-10).dp, y = (-14).dp)) { onCrow() }
+        FlyingCrow(212.dp, Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-14).dp)) { onCrow() }
         IconButton(onClick = openSettings, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 8.dp)) {
             Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Text, modifier = Modifier.size(28.dp))
         }

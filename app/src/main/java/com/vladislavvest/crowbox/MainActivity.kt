@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
                             openCard = { nav.navigate("card/$it") },
                             openSettings = { nav.navigate("settings") },
                             openHelp = { nav.navigate("help") },
+                            openShots = { nav.navigate("folders") },
                         )
                     }
                     composable("cat/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) {
@@ -84,6 +85,9 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("card/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                         CardScreen(id = it.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
+                    }
+                    composable("folders") {
+                        SettingsScreen(onBack = { nav.popBackStack() }, start = "shots")
                     }
                     composable("settings") {
                         SettingsScreen(onBack = { nav.popBackStack() }, openHelp = { nav.navigate("help") })

@@ -32,6 +32,12 @@ def cut(key):
     # цвет края берём изнутри, иначе остаётся светлая кайма
     idx = nd.distance_transform_edt(al <= .97, return_distances=False, return_indices=True)
     col = np.where((al < .97)[..., None], a[tuple(idx)], a)
+    # белые крошки у самого края (между перьями, у когтей) гасим до цвета соседей, а сам край смягчаем
+    l = col.mean(-1)
+    near = nd.gaussian_filter(l * al, 3) / np.maximum(nd.gaussian_filter(al, 3), .05)
+    rim = np.clip((4 - nd.distance_transform_edt(al > .02)) / 2, 0, 1)
+    col = col * (1 - rim * (1 - np.minimum(1, near / np.maximum(l, 1))))[..., None]
+    al = np.minimum(al, nd.gaussian_filter(al, .7) * 1.15)
     cx, cy = EYE.get(key, FLY_EYE)
     im = Image.new('RGBA', (S, S))
     im.paste(Image.fromarray(np.dstack([col, al * 255]).astype(np.uint8)), (cx - (ex - x0), cy - (ey - y0)))
@@ -161,8 +167,40 @@ def lid(im, skin):
     out = im.copy(); out.paste(big.resize((32, 32), Image.LANCZOS), (ex - 16, ey - 16))
     return out
 
+def snow(st, thick, spans, seed):
+    """Снег, который лёг на птицу сверху: сугробик по верхнему краю, где не слишком круто."""
+    al = np.array(st)[..., 3] > 128
+    top = np.where(al.any(0), al.argmax(0), S).astype(float)
+    rnd = np.random.default_rng(seed)
+    up, down = np.zeros(S), np.zeros(S)
+    line = nd.gaussian_filter1d(top, 2.5)
+    for a, b in spans:
+        x = np.arange(a, b)
+        t = (x - a) / (b - a - 1)
+        steep = np.clip(1.6 - np.abs(np.gradient(nd.gaussian_filter1d(top[a:b], 4))), .15, 1)
+        lump = 1 + .55 * nd.gaussian_filter1d(rnd.normal(size=b - a), 10) * 5
+        body = np.clip(4 * np.minimum(t, 1 - t), 0, 1) ** .6 * nd.gaussian_filter1d(steep, 5) * np.clip(lump, .55, 1.6)
+        up[a:b] = thick * body
+        # нижний край рваный: снег затекает между перьями
+        down[a:b] = thick * body * (.55 + .5 * np.clip(nd.gaussian_filter1d(rnd.normal(size=b - a), 2.2) * 2.6, -.8, 1.6))
+        line[a:b] = nd.gaussian_filter1d(top[a:b], 2)
+    y = np.arange(S)[:, None]
+    k = np.clip(np.minimum(y - (line - up), line + down - y) + .5, 0, 1) * (up > .4)
+    k = nd.gaussian_filter(k, .8)
+    depth = np.clip((y - (line - up)) / np.maximum(up + down, 1), 0, 1)[..., None]
+    col = np.array([247, 248, 246], np.float32) * (1 - depth) + np.array([176, 194, 206], np.float32) * depth
+    col = col + (nd.gaussian_filter(rnd.normal(size=(S, S)), 1.1) * 26)[..., None]
+    return Image.fromarray(np.dstack([np.clip(col, 0, 255), k * 255]).astype(np.uint8))
+
+# где лежит снег: у обычного голова и спина, у новогоднего шапка, помпон и спина
+DRIFT = {'plain': [(362, 430), (178, 338)], 'newyear': [(318, 424), (276, 304), (170, 264)]}
+
 def bake(skin):
     st = finish(paint('st', skin), skin, True)
+    if skin in ('black', 'newyear'):
+        kind = 'newyear' if skin == 'newyear' else 'plain'
+        for i, thick in enumerate((5, 11)):
+            snow(st, thick, DRIFT[kind], 5).save(f'{OUT}/snow_{kind}_{i + 1}.webp', quality=88, method=6)
     st.save(f'{OUT}/crow_{skin}_stand.webp', quality=90, method=6)
     lid(st, skin).save(f'{OUT}/crow_{skin}_blink.webp', quality=90, method=6)
     f = {k: paint(k, skin) for k in ('f1', 'f2', 'f3', 'f4', 'f5', 'f6')}
