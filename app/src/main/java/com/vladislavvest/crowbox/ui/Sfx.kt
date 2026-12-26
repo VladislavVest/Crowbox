@@ -86,6 +86,14 @@ object Sfx {
         pool?.play(caw, v, v, 1, 0, 0.82f + (Math.random() * 0.36).toFloat())
     }
 
+    /** Прилетел поверх чужого приложения: громче обычного, там играет видео. */
+    fun cawOver() {
+        val prefs = CrowApp.instance.prefs
+        if (!ready || !prefs.sound) return
+        val v = (prefs.soundVolume * 6f).coerceIn(0.2f, 0.6f)
+        pool?.play(caw, v, v, 1, 0, 0.9f + (Math.random() * 0.2).toFloat())
+    }
+
     /** Тихий далёкий гром (нажали на луну): три записи по очереди в случайном порядке, без повтора подряд. */
     fun thunder() {
         val prefs = CrowApp.instance.prefs

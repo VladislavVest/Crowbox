@@ -38,11 +38,14 @@ android {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("String", "STORE", "\"github\"")
+            // ворон сторожит время в ТикТоке: в RuStore пока нет, лишние разрешения могут задержать проверку
+            buildConfigField("boolean", "CROW_WATCH", "true")
         }
         create("rustore") {
             dimension = "store"
             buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("String", "STORE", "\"rustore\"")
+            buildConfigField("boolean", "CROW_WATCH", "false")
         }
     }
 

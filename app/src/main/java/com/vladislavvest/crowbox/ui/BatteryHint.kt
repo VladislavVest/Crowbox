@@ -63,7 +63,7 @@ fun BatteryHint() {
     )
 }
 
-private fun isXiaomi() = Build.MANUFACTURER.lowercase().let { it.contains("xiaomi") || it.contains("redmi") || it.contains("poco") }
+internal fun isXiaomi() = Build.MANUFACTURER.lowercase().let { it.contains("xiaomi") || it.contains("redmi") || it.contains("poco") }
 
 private fun needsHint(ctx: Context): Boolean {
     // на Xiaomi своя экономия батареи, Android о ней не знает — спрашиваем всегда (один раз)

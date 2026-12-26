@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        runCatching { com.vladislavvest.crowbox.watch.CrowWatchService.sync(this) }
         // телефон выгрузил приложение посреди работы ИИ — продолжаем с того же места
         (application as CrowApp).refiner.resumePending()
         // приложение долго висело в памяти — раз в 6 часов тихо проверяем новую версию

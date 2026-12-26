@@ -63,7 +63,7 @@ import kotlinx.coroutines.withContext
 private fun toast(ctx: android.content.Context, s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
 
 @Composable
-private fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composable () -> Unit = {}, dismissText: String = tr("Закрыть", "Close"), crow: Boolean = false, body: @Composable () -> Unit) {
+internal fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composable () -> Unit = {}, dismissText: String = tr("Закрыть", "Close"), crow: Boolean = false, body: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
@@ -104,6 +104,7 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
         "tonight" -> TonightDialog(onDismiss) { id -> close { openCard(id) } }
         "month" -> MonthDialog(onDismiss)
         "nest" -> NestDialog(onDismiss)
+        "watch" -> WatchDialog(onDismiss)
         else -> CrowDialog(tr("Что сделать?", "What should I do?"), onDismiss, crow = true) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Разобрать", "Sorting"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
@@ -126,6 +127,9 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
                 GhostButton(tr("🧹  Уборка", "🧹  Clean up"), Modifier.fillMaxWidth()) { page = "clean" }
                 Spacer(Modifier.height(4.dp))
                 Text(tr("Для души", "Just for fun"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                if (com.vladislavvest.crowbox.BuildConfig.CROW_WATCH) {
+                    GhostButton(tr("🪶  Посторожи меня в ТикТоке…", "🪶  Keep an eye on my TikTok…"), Modifier.fillMaxWidth()) { page = "watch" }
+                }
                 GhostButton(tr("🎲  Что посмотреть сегодня?", "🎲  What to watch tonight?"), Modifier.fillMaxWidth()) { page = "tonight" }
                 GhostButton(tr("📊  Итоги месяца", "📊  Month in review"), Modifier.fillMaxWidth()) { page = "month" }
                 GhostButton(tr("🪺  Гнездо ворона", "🪺  Crow's nest"), Modifier.fillMaxWidth()) { page = "nest" }

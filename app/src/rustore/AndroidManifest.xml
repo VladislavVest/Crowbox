@@ -3,4 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- В RuStore обновляет сам магазин: устанавливать APK приложению не нужно -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <!-- Слежки за ТикТоком в RuStore-сборке нет (BuildConfig.CROW_WATCH = false) -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:node="remove" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:node="remove" />
+    <application>
+        <service android:name=".watch.CrowWatchService" tools:node="remove" />
+        <receiver android:name=".watch.CrowWatchService$BootReceiver" tools:node="remove" />
+    </application>
 </manifest>

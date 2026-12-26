@@ -145,6 +145,7 @@ class CrowApp : Application() {
         scope.launch { runCatching { scanner.cleanDocs() } }
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
         runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(this) }
+        runCatching { com.vladislavvest.crowbox.watch.CrowWatchService.sync(this) }
         // ИИ скачался — включаем его и сразу перепроверяем то, что уже разложено правилами
         scope.launch {
             models.state.collect { st ->

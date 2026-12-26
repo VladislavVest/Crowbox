@@ -273,4 +273,19 @@ class Prefs(ctx: Context) {
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""
         set(v) = sp.edit { putString("skippedUpdate", v) }
+
+    /** Ворон сторожит время в ТикТоке, Ютубе и Инсте (watch/). По умолчанию выключено. */
+    var watchOn: Boolean
+        get() = sp.getBoolean("watchOn", false)
+        set(v) = sp.edit { putBoolean("watchOn", v) }
+
+    /** За чем следить: ключи Watched. */
+    var watchApps: Set<String>
+        get() = sp.getStringSet("watchApps", null) ?: setOf("tt", "yt", "ig")
+        set(v) = sp.edit { putStringSet("watchApps", v) }
+
+    /** Через сколько минут каркать. */
+    var watchMinutes: Int
+        get() = sp.getInt("watchMinutes", 10)
+        set(v) = sp.edit { putInt("watchMinutes", v) }
 }
