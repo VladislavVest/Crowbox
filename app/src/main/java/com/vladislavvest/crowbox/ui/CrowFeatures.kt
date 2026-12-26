@@ -173,7 +173,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
         listOf(
             Triple(tr("🔁 Повторы", "🔁 Duplicates"), Dedup.duplicates(cards.filter { !app.isLocked(it.category) }), true),
             Triple(tr("😂 Приколы старше месяца", "😂 Funny ones older than a month"), free.filter { it.category == Category.FUN.name && it.takenAt < now - month }, true),
-            Triple(tr("📦 Картинки без текста в «Другом»", "📦 Pictures without text in «Other»"), free.filter { it.category == Category.OTHER.name && it.ocrText.isBlank() && it.imageUri.isNotBlank() }, false),
+            Triple(tr("📦 Картинки без текста в «Другом»", "📦 Pictures without text in «Other»"), free.filter { it.category == Category.OTHER.name && it.ocrText.isBlank() && it.imageUri.isNotBlank() && it.file.isBlank() }, false),
             Triple(tr("✓ Уже сделанное, старше месяца", "✓ Done items older than a month"), free.filter { it.done && it.takenAt < now - month }, false),
         ).filter { it.second.isNotEmpty() }
     }

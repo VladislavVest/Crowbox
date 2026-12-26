@@ -15,6 +15,18 @@ object Dedup {
         return common.toDouble() / (wa.size + wb.size - common) >= 0.8
     }
 
+    /**
+     * Документы и подписки похожи по шаблону (два счёта от одной фирмы, та же подписка через год),
+     * поэтому повтор документа — только слово в слово, у подписки похожий текст за те же дни.
+     */
+    fun strict(c: com.vladislavvest.crowbox.data.Card) = c.file.isNotBlank() || c.source == com.vladislavvest.crowbox.data.Card.SURE
+
+    fun same(a: com.vladislavvest.crowbox.data.Card, b: com.vladislavvest.crowbox.data.Card): Boolean = when {
+        a.file.isNotBlank() || b.file.isNotBlank() -> a.file.isNotBlank() && b.file.isNotBlank() && a.ocrText == b.ocrText && (a.ocrText.isNotBlank() || a.title == b.title)
+        strict(a) || strict(b) -> sameText(a.ocrText, b.ocrText) && kotlin.math.abs(a.takenAt - b.takenAt) < 3 * 86_400_000L
+        else -> sameText(a.ocrText, b.ocrText) || (sameTitle(a.title, b.title) && a.category == b.category)
+    }
+
     private fun norm(s: String) = core(s)
 
     fun sameTitle(a: String, b: String): Boolean {
@@ -40,6 +52,7 @@ object Dedup {
      */
     fun sameThing(a: com.vladislavvest.crowbox.data.Card, b: com.vladislavvest.crowbox.data.Card): Boolean {
         if (a.id == b.id || a.category != b.category) return false
+        if (strict(a) || strict(b)) return false
         if (a.category in setOf("OTHER", "FINANCE", "FUN", "USEFUL")) return false
         val ta = core(a.title); val tb = core(b.title)
         if (ta.length < 4 || tb.length < 4) return false
@@ -67,9 +80,7 @@ object Dedup {
         val keep = ArrayList<com.vladislavvest.crowbox.data.Card>()
         val dups = ArrayList<com.vladislavvest.crowbox.data.Card>()
         for (c in cards.sortedBy { it.createdAt }) {
-            val dup = keep.any { k ->
-                sameText(k.ocrText, c.ocrText) || (sameTitle(k.title, c.title) && k.category == c.category)
-            }
+            val dup = keep.any { k -> same(k, c) }
             if (dup && !c.folderByHand) dups += c else keep += c
         }
         return dups

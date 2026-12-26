@@ -7,6 +7,7 @@ import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.ai.Analysis
 import com.vladislavvest.crowbox.ai.LlmAnalyzer
 import com.vladislavvest.crowbox.ai.RuleAnalyzer
+import com.vladislavvest.crowbox.ai.Subscription
 import com.vladislavvest.crowbox.data.Card
 import com.vladislavvest.crowbox.data.Category
 import com.vladislavvest.crowbox.data.Processed
@@ -94,6 +95,90 @@ class Scanner(private val app: CrowApp) {
                 _progress.value = Progress(lastResult = tr("Не получилось: ${e.message}", "Didn't work: ${e.message}"))
             }
         }
+    }
+
+    /** Прислали файл через «Поделиться»: картинку разбираем как скрин, PDF, Word и Excel — как документ. */
+    fun addShared(uri: Uri, intentType: String?) {
+        val type = runCatching { app.contentResolver.getType(uri) }.getOrNull() ?: intentType.orEmpty()
+        if (type.startsWith("image/")) addManual(uri) else addDoc(uri)
+    }
+
+    /** Папка документов: у каждого своя подпапка, чтобы имя файла осталось как было. */
+    private val docsDir get() = java.io.File(app.filesDir, "docs")
+
+    private fun displayName(uri: Uri): String = runCatching {
+        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+
+    private fun addDoc(uri: Uri) {
+        app.refiner.pause()
+        val before = job
+        job = app.scope.launch(Dispatchers.IO) {
+            val key = java.util.UUID.randomUUID().toString().take(12)
+            val dir = java.io.File(docsDir, key).apply { mkdirs() }
+            var made = false
+            try {
+                // Сначала копия: доступ к присланному файлу у приложения временный
+                val raw = java.io.File(dir, "in.tmp")
+                app.contentResolver.openInputStream(uri)!!.use { inp -> raw.outputStream().use { out -> copyLimited(inp, out) } }
+                before?.join()
+                _progress.value = Progress(running = true, step = tr("Ворон читает документ…", "The crow is reading the document…"), total = 1)
+                addedByCat.clear()
+                val r = DocReader(app).read(raw, java.io.File(dir, "page.jpg"))
+                val base = displayName(uri).substringAfterLast('/').replace(Regex("[\\\\:*?\"<>|\\p{Cntrl}]"), " ").trim().trimStart('.').ifBlank { "document" }
+                val name = (if (base.endsWith("." + r.kind.ext, true)) base.dropLast(r.kind.ext.length + 1) else base).take(80) + "." + r.kind.ext
+                val file = java.io.File(dir, name)
+                check(raw.renameTo(file)) { "rename" }
+                val a = com.vladislavvest.crowbox.ai.DocAnalyzer.analyze(r.text, name, r.pages, app.categories.value)
+                made = saveLock.withLock {
+                    known = app.db.cards().allOnce().toMutableList()
+                    insert(a, r.text, mediaId = 0, uri = r.preview?.let { Uri.fromFile(it) }, takenAtMs = System.currentTimeMillis(), file = "$key/$name")
+                }
+                _progress.value = Progress(
+                    lastResult = if (made) tr("Документ разобран: ${addedSummary()}", "Document sorted: ${addedSummary()}") else tr("Такой документ уже есть, копию не делаю", "This document already exists, not making a copy"),
+                    added = made,
+                )
+                app.refiner.startIfAuto()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: DocText.Unsupported) {
+                _progress.value = Progress(lastResult = when (e.reason) {
+                    DocText.Reason.PASSWORD -> tr("Документ под паролем, ворон не может его открыть", "The document is password-protected, the crow can't open it")
+                    DocText.Reason.OLD_EXCEL -> tr("Это старый Excel (.xls). Сохрани таблицу как .xlsx и пришли ещё раз", "This is an old Excel file (.xls). Save it as .xlsx and share again")
+                    DocText.Reason.UNKNOWN -> tr("Такой файл ворон читать не умеет. Понимает PDF, Word, Excel и картинки", "The crow can't read this file. It understands PDF, Word, Excel and pictures")
+                })
+            } catch (e: TooBig) {
+                _progress.value = Progress(lastResult = tr("Файл слишком большой, беру до $MAX_DOC_MB МБ", "The file is too big, the limit is $MAX_DOC_MB MB"))
+            } catch (e: Throwable) {
+                // большой документ может не поместиться в память (OutOfMemoryError) — говорим, а не падаем
+                _progress.value = Progress(lastResult = tr("Не получилось прочитать документ", "Couldn't read the document"))
+            } finally {
+                if (!made) dir.deleteRecursively()
+            }
+        }
+    }
+
+    private class TooBig : Exception()
+
+    private fun copyLimited(inp: java.io.InputStream, out: java.io.OutputStream) {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = inp.read(buf)
+            if (n < 0) return
+            total += n
+            if (total > MAX_DOC_MB * 1024L * 1024L) throw TooBig()
+            out.write(buf, 0, n)
+        }
+    }
+
+    /** Файлы удалённых карточек: убираем при запуске, спустя сутки (раньше карточку ещё можно вернуть). */
+    suspend fun cleanDocs() {
+        val dirs = docsDir.listFiles() ?: return
+        val used = app.db.cards().allOnce().map { it.file.substringBefore('/') }.toSet()
+        dirs.filter { it.name !in used && System.currentTimeMillis() - it.lastModified() > 86_400_000L }.forEach { it.deleteRecursively() }
     }
 
     private suspend fun runScan(rescan: Boolean) {
@@ -324,8 +409,18 @@ class Scanner(private val app: CrowApp) {
             val first = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() } ?: return false
             result = result.copy(title = first.take(60), summary = tr("Прислано через «Поделиться»", "Sent via «Share»"))
         }
-        if (known.any { Dedup.sameText(it.ocrText, text) }) return false
-        if (known.any { Dedup.sameTitle(it.title, result.title) && it.category == result.category }) return false
+        // «Ловец подписок»: пробный срок и сумма со скрина — в финансы, с понятным названием
+        Subscription.find(text, ref = takenAtMs)?.let { s ->
+            result = result.copy(
+                category = Category.FINANCE.name, action = app.catOf(Category.FINANCE.name).action, title = Subscription.title(s),
+                summary = Subscription.line(s) + tr(", если не отменить", " unless you cancel"), source = Card.SURE,
+            )
+        }
+        return insert(result, text, mediaId, uri, takenAtMs)
+    }
+
+    /** Готовую карточку — в базу, если такой ещё нет, и ставим напоминание о сроке. */
+    private suspend fun insert(result: Analysis, text: String, mediaId: Long, uri: Uri?, takenAtMs: Long, file: String = ""): Boolean {
         val card = Card(
             mediaId = mediaId,
             imageUri = uri?.toString() ?: "",
@@ -339,20 +434,24 @@ class Scanner(private val app: CrowApp) {
             ocrText = text,
             source = result.source,
             fresh = 2,
+            file = file,
         )
+        if (known.any { Dedup.same(it, card) }) return false
         val id = app.db.cards().insert(card)
         // «Сроки сами»: промокод, билет, скидка с датой — напомним накануне
         runCatching {
-            com.vladislavvest.crowbox.ai.Deadline.find(text, ref = takenAtMs)?.let { d ->
-                com.vladislavvest.crowbox.ai.Deadline.remindAt(d)?.let { t ->
-                    com.vladislavvest.crowbox.notify.CardReminder.schedule(app, card.copy(id = id), t)
-                }
-            }
+            val sub = Subscription.ofCard(card)
+            val at = if (sub != null) Subscription.remindAt(sub) else com.vladislavvest.crowbox.ai.Deadline.ofCard(card)?.let { com.vladislavvest.crowbox.ai.Deadline.remindAt(it) }
+            at?.let { com.vladislavvest.crowbox.notify.CardReminder.schedule(app, card.copy(id = id), it) }
         }
         app.addShinies(com.vladislavvest.crowbox.data.Nest.PER_CARD)
         known += card.copy(id = id)
         addedByCat[result.category] = (addedByCat[result.category] ?: 0) + 1
         return true
+    }
+
+    private companion object {
+        const val MAX_DOC_MB = 50
     }
 }
 

@@ -196,6 +196,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("gamesAdded", false)
         set(v) = sp.edit { putBoolean("gamesAdded", v) }
 
+    /** Подписки на старых скринах уже просмотрены (один раз после 0.2.4). */
+    var subsChecked: Boolean
+        get() = sp.getBoolean("subsChecked", false)
+        set(v) = sp.edit { putBoolean("subsChecked", v) }
+
     /** Подпись со ссылкой на Crowbox, когда делишься карточкой. */
     var shareSignature: Boolean
         get() = sp.getBoolean("shareSignature", true)

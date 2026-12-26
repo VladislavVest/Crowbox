@@ -141,6 +141,8 @@ class CrowApp : Application() {
         cleanOldGarbage()
         fixFunCards()
         fixUndoneTitles()
+        remindOldSubs()
+        scope.launch { runCatching { scanner.cleanDocs() } }
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
         runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(this) }
         // ИИ скачался — включаем его и сразу перепроверяем то, что уже разложено правилами
@@ -267,6 +269,22 @@ class CrowApp : Application() {
                     }
                 }
                 prefs.gamesAdded = true
+            }
+        }
+    }
+
+    /** Один раз (0.2.4): подписки на скринах, разобранных раньше, — тоже напомнить за день. */
+    private fun remindOldSubs() {
+        if (prefs.subsChecked) return
+        scope.launch {
+            runCatching {
+                db.cards().allOnce().filter { !it.done && it.ocrText.isNotBlank() }.forEach { c ->
+                    val s = com.vladislavvest.crowbox.ai.Subscription.ofCard(c) ?: return@forEach
+                    val at = com.vladislavvest.crowbox.ai.Subscription.remindAt(s) ?: return@forEach
+                    // своё напоминание хозяина не трогаем
+                    if (com.vladislavvest.crowbox.notify.CardReminder.at(c.id) < System.currentTimeMillis()) com.vladislavvest.crowbox.notify.CardReminder.schedule(this@CrowApp, c, at)
+                }
+                prefs.subsChecked = true
             }
         }
     }

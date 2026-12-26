@@ -139,8 +139,8 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris: List<Uri> = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
-            uris.forEach { app.scanner.addManual(it) }
-            if (uris.isNotEmpty()) Toast.makeText(this, tr("Ворон разбирает картинки: ${uris.size}", "The crow is sorting pictures: ${uris.size}"), Toast.LENGTH_SHORT).show()
+            uris.forEach { app.scanner.addShared(it, intent.type) }
+            if (uris.isNotEmpty()) Toast.makeText(this, tr("Ворон разбирает файлы: ${uris.size}", "The crow is sorting files: ${uris.size}"), Toast.LENGTH_SHORT).show()
             intent.action = null
             return
         }
@@ -153,6 +153,10 @@ class MainActivity : ComponentActivity() {
             uri != null && intent.type?.startsWith("image/") == true -> {
                 app.scanner.addManual(uri)
                 Toast.makeText(this, tr("Ворон разбирает картинку…", "The crow is sorting the picture…"), Toast.LENGTH_SHORT).show()
+            }
+            uri != null -> {
+                app.scanner.addShared(uri, intent.type)
+                Toast.makeText(this, tr("Ворон читает документ…", "The crow is reading the document…"), Toast.LENGTH_SHORT).show()
             }
             text.isNotBlank() -> {
                 app.scanner.addText(text)

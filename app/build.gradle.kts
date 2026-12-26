@@ -97,6 +97,11 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     // QR-коды со скрина, офлайн (Apache 2.0)
     implementation("com.google.zxing:core:3.5.3")
+    // Текст из PDF, офлайн (Apache 2.0)
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        // нужен только для PDF, закрытых сертификатом: без него APK меньше на несколько МБ
+        exclude(group = "org.bouncycastle")
+    }
     testImplementation("junit:junit:4.13.2")
 
     implementation("androidx.core:core-ktx:1.17.0")

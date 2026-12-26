@@ -58,6 +58,9 @@ object CardReminder {
             prefs(app).edit().remove("r$id").apply()
             val card = app.db.cards().byIdOnce(id) ?: return Result.success()
             val secret = card.category in app.prefs.lockedCats
+            val sub = com.vladislavvest.crowbox.ai.Subscription.ofCard(card)
+            // подписку уже отменил или оплатил
+            if (sub != null && card.done) return Result.success()
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return Result.success()
@@ -66,6 +69,7 @@ object CardReminder {
                 nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("Напоминания о карточках", "Card reminders"), NotificationManager.IMPORTANCE_HIGH))
             }
             val cat = app.catOf(card.category)
+            val hiddenText = tr("🔒 Карточка из секретной папки", "🔒 A card from a secret folder")
             val open = PendingIntent.getActivity(
                 app, id.toInt(),
                 Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_CARD, id)
@@ -74,9 +78,13 @@ object CardReminder {
             )
             val n = NotificationCompat.Builder(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(tr("${cat.emoji} Ты просил напомнить", "${cat.emoji} You asked for a reminder"))
-                .setContentText(if (secret) tr("🔒 Карточка из секретной папки", "🔒 A card from a secret folder") else card.title)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(if (secret) tr("🔒 Карточка из секретной папки", "🔒 A card from a secret folder") else card.title + if (card.summary.isNotBlank()) "\n" + card.summary else ""))
+                .setContentTitle(if (sub != null && !secret) "💳 " + com.vladislavvest.crowbox.ai.Subscription.line(sub) else tr("${cat.emoji} Ты просил напомнить", "${cat.emoji} You asked for a reminder"))
+                .setContentText(if (secret) hiddenText else card.title)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(when {
+                    secret -> hiddenText
+                    sub != null -> card.title + tr("\nЕсли подписка не нужна, отмени её заранее", "\nIf you don't need it, cancel in advance")
+                    else -> card.title + if (card.summary.isNotBlank()) "\n" + card.summary else ""
+                }))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build()

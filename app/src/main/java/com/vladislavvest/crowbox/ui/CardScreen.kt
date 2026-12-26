@@ -53,6 +53,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.data.Card
+import com.vladislavvest.crowbox.scan.Dedup
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -231,6 +232,8 @@ private fun ViewCard(
                 model = c.imageUri,
                 contentDescription = tr("Скриншот", "Screenshot"),
                 contentScale = ContentScale.Crop,
+                // у документа главное сверху: шапка и заголовок
+                alignment = if (c.file.isNotBlank()) Alignment.TopCenter else Alignment.Center,
                 modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)).background(Pal.Dusk).clickable(onClick = onImage),
             )
             Spacer(Modifier.height(14.dp))
@@ -241,8 +244,10 @@ private fun ViewCard(
             val cat = CrowApp.instance.catOf(c.category)
             Chip("${cat.emoji} ${cat.title}  ▾", Pal.Orange, onClick = onChangeCategory)
             Chip(if (c.done) tr("✓ Готово", "✓ Done") else tr("📌 В планах", "📌 To do"), if (c.done) Pal.Green else Pal.Amber)
-            val deadline = remember(c.id, c.ocrText) { com.vladislavvest.crowbox.ai.Deadline.find(c.ocrText, ref = c.takenAt) }
-            if (deadline != null && !c.done) Chip(com.vladislavvest.crowbox.ai.Deadline.label(deadline), Pal.Red)
+            val sub = remember(c.id, c.ocrText) { com.vladislavvest.crowbox.ai.Subscription.ofCard(c) }
+            if (sub != null && !c.done) Chip("💳 " + com.vladislavvest.crowbox.ai.Subscription.line(sub), Pal.Red)
+            val deadline = remember(c.id, c.ocrText) { com.vladislavvest.crowbox.ai.Deadline.ofCard(c) }
+            if (sub == null && deadline != null && !c.done) Chip(com.vladislavvest.crowbox.ai.Deadline.label(deadline), Pal.Red)
             Chip(
                 when (c.source) { "ai" -> tr("🧠 разобрал ИИ", "🧠 sorted by AI"); "manual" -> tr("✏️ поправлено тобой", "✏️ edited by you"); "folder" -> tr("📁 папку выбрал ты", "📁 folder picked by you"); else -> tr("⚙️ разобрано без ИИ", "⚙️ sorted without AI") },
                 Pal.Muted,
@@ -276,6 +281,10 @@ private fun ViewCard(
                     }
                 }
             }
+            if (c.file.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                GhostButton(tr("📖  Открыть файл", "📖  Open file"), Modifier.fillMaxWidth()) { Share.openFile(ctx, c) }
+            }
             if (c.link.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
                 val full = if (c.link.startsWith("http")) c.link else "https://${c.link}"
@@ -286,7 +295,7 @@ private fun ViewCard(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Text(if (c.imageUri.isBlank()) tr("Добавлено $date", "Added $date") else tr("Скрин от $date", "Screenshot from $date"), style = MaterialTheme.typography.bodySmall)
+            Text(if (c.imageUri.isBlank() || c.file.isNotBlank()) tr("Добавлено $date", "Added $date") else tr("Скрин от $date", "Screenshot from $date"), style = MaterialTheme.typography.bodySmall)
         }
         if (c.source == "link") {
             Spacer(Modifier.height(10.dp))
@@ -295,9 +304,9 @@ private fun ViewCard(
         SmartActions(c)
         QrAction(c)
         Spacer(Modifier.height(14.dp))
-        GlowButton(if (c.done) tr("Вернуть в планы", "Back to to-do") else "✓  " + doneLabel(c.category), onClick = onToggleDone)
+        GlowButton(if (c.done) tr("Вернуть в планы", "Back to to-do") else "✓  " + (if (Dedup.strict(c)) tr("Готово", "Done") else doneLabel(c.category)), onClick = onToggleDone)
         var findQuery by remember(c.id) { mutableStateOf<String?>(null) }
-        if (c.category != "FINANCE") {
+        if (c.category != "FINANCE" && c.file.isBlank()) {
             Spacer(Modifier.height(10.dp))
             GhostButton(com.vladislavvest.crowbox.ai.Finder.label(c.category), Modifier.fillMaxWidth()) {
                 findQuery = com.vladislavvest.crowbox.ai.Finder.clean(c.title)
@@ -320,7 +329,7 @@ private fun ViewCard(
         )
         val app = CrowApp.instance
         val ai by app.refiner.state.collectAsState()
-        if (c.ocrText.isNotBlank() && app.models.isReady) {
+        if (c.ocrText.isNotBlank() && c.file.isBlank() && app.models.isReady) {
             Spacer(Modifier.height(10.dp))
             if (ai.running) {
                 ThinkingBar(ai.step)
@@ -344,7 +353,8 @@ private fun ViewCard(
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (c.imageUri.isNotBlank()) GhostButton(tr("📤 Поделиться со скрином", "📤 Share with screenshot"), Modifier.weight(1f)) { onShare(true) }
+            if (c.file.isNotBlank()) GhostButton(tr("📤 Поделиться файлом", "📤 Share file"), Modifier.weight(1f)) { onShare(true) }
+            else if (c.imageUri.isNotBlank()) GhostButton(tr("📤 Поделиться со скрином", "📤 Share with screenshot"), Modifier.weight(1f)) { onShare(true) }
             GhostButton(tr("💬 Только текст", "💬 Text only"), Modifier.weight(1f)) { onShare(false) }
         }
         Spacer(Modifier.height(24.dp))

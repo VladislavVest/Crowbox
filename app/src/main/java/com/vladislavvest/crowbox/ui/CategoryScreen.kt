@@ -288,6 +288,9 @@ fun Thumb(card: Card, modifier: Modifier) {
             Text(CrowApp.instance.catOf(card.category).emoji, fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp))
         }
     } else {
-        AsyncImage(model = card.imageUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+        AsyncImage(
+            model = card.imageUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier,
+            alignment = if (card.file.isNotBlank()) Alignment.TopCenter else Alignment.Center,
+        )
     }
 }

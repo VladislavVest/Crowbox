@@ -174,7 +174,7 @@ class AiRefiner(private val app: CrowApp) {
             val dao = app.db.cards()
             val own = app.prefs.titleExamples.map { it.second }
             // карточку, где человек и папку выбрал, и название написал сам, не трогаем
-            val cards = dao.allOnce().filter { it.id !in done && !(it.folderByHand && it.titleByHand(own)) && it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category) }
+            val cards = dao.allOnce().filter { it.id !in done && it.source != Card.SURE && !(it.folderByHand && it.titleByHand(own)) && it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category) }
             if (cards.isEmpty()) {
                 _state.value = State(lastResult = tr("Перепроверять нечего: здесь только карточки, которые ты поправил сам", "Nothing to recheck: there are only cards you edited yourself"))
                 return@launchJob
@@ -186,7 +186,7 @@ class AiRefiner(private val app: CrowApp) {
                 val cats = app.categories.value
                 val moved = ArrayList<Triple<Long, String, String>>()
                 cards.forEach { c ->
-                    val r = RuleAnalyzer.analyze(c.ocrText, cats)
+                    val r = RuleAnalyzer.analyze(c.ocrText, cats, doc = c.file.isNotBlank())
                     if (!c.folderByHand && r.category != c.category && r.category != Category.OTHER.name) {
                         dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
                         moved += Triple(c.id, c.category, r.category)
@@ -277,7 +277,7 @@ class AiRefiner(private val app: CrowApp) {
         launchJob(if (onlyId != null) "rewrite:id:$onlyId" else if (includeOwn) "rewrite:own:$category" else "rewrite:cat:$category") { done ->
             val dao = app.db.cards()
             val own = app.prefs.titleExamples.map { it.second }
-            val inFolder = if (onlyId != null) emptyList() else dao.allOnce().filter { it.category == category && it.id !in done }
+            val inFolder = if (onlyId != null) emptyList() else dao.allOnce().filter { it.category == category && it.id !in done && it.source != Card.SURE && it.file.isBlank() }
             val skippedOwn = if (includeOwn) 0 else inFolder.count { it.titleByHand(own) }
             val queue = if (onlyId != null) listOfNotNull(dao.byIdOnce(onlyId)) else inFolder.filter { includeOwn || !it.titleByHand(own) }
             val cards = queue.filter { it.ocrText.isNotBlank() && !app.isLocked(it.category) }
@@ -430,7 +430,8 @@ class AiRefiner(private val app: CrowApp) {
     }
 
     private suspend fun rescan(card: Card): Pair<String, List<String>> {
-        if (card.imageUri.isBlank()) return card.ocrText to emptyList()
+        // у документа картинка — только первая страница, а текст уже весь
+        if (card.imageUri.isBlank() || card.file.isNotBlank()) return card.ocrText to emptyList()
         val r = withContext(Dispatchers.IO) {
             runCatching {
                 val ocr = com.vladislavvest.crowbox.scan.Ocr(app)
@@ -583,7 +584,8 @@ class AiRefiner(private val app: CrowApp) {
                 val fresh = dao.byIdOnce(card.id) ?: return@forEachIndexed
                 app.prefs.markAiDone(fresh.id)
                 val lockFolder = fresh.folderByHand
-                val lockTitle = fresh.titleByHand(app.prefs.titleExamples.map { it.second })
+                // у документа название из имени файла: ИИ выбирает ему только папку
+                val lockTitle = fresh.file.isNotBlank() || fresh.titleByHand(app.prefs.titleExamples.map { it.second })
                 if ((lockFolder && lockTitle) || (!force && fresh.source != "rules")) return@forEachIndexed
                 val cats = app.categories.value
                 // слабое название (одно слово, капс): сначала пробуем крупный заголовок скрина
@@ -607,7 +609,7 @@ class AiRefiner(private val app: CrowApp) {
                 }
                 val fixed = base !== fresh
                 // название и описание из карточки: они учитывали крупный шрифт скрина
-                val rules0 = RuleAnalyzer.analyze(fresh.ocrText, cats).copy(title = base.title, summary = base.summary)
+                val rules0 = RuleAnalyzer.analyze(fresh.ocrText, cats, doc = fresh.file.isNotBlank()).copy(title = base.title, summary = base.summary)
                 // средняя и умная модель смотрят все карточки: «уверенность» правил (кроме переписки) ИИ не запрещает
                 val rules = if (quickMode || rules0.confidence >= 12) rules0 else rules0.copy(confidence = minOf(rules0.confidence, 8))
                 val res0 = runCatching {
@@ -628,6 +630,7 @@ class AiRefiner(private val app: CrowApp) {
                     else -> res1.copy(category = fresh.category, title = base.title, summary = base.summary, action = fresh.action, details = fresh.details, link = fresh.link)
                 }.let { r -> if (lockFolder) r.copy(category = fresh.category, action = fresh.action) else r }
                     .let { r -> if (lockTitle) r.copy(title = fresh.title, summary = fresh.summary) else r }
+                    .let { r -> if (fresh.file.isNotBlank()) r.copy(details = fresh.details, link = fresh.link) else r }
                     .let { r -> page?.let { p -> r.copy(title = p.first, summary = p.second) } ?: r }
                     .let { r -> chatSummary?.let { s -> r.copy(summary = s) } ?: r }
                 if (res.category == fresh.category && res.title == fresh.title && res.summary == fresh.summary && fresh.source != "rules") { improved++; return@forEachIndexed }
