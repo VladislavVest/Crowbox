@@ -11,41 +11,17 @@ import com.vladislavvest.crowbox.tr
  * Документ не похож на скрин: у него есть имя файла и заголовок, а кнопок и рекламы нет.
  */
 object DocAnalyzer {
-    /** Вид документа узнаём по имени файла и началу текста. */
-    private val money = Regex("""(?iu)(?<!\p{L})(сч[её]т(?:а|у|ом)?(?:[\s-]+(?:на\s+оплату|фактур\p{L}*|№|n))|квитанци\p{L}*|плат[её]жн\p{L}+\s+поручени\p{L}*|реквизит\p{L}*|накладн\p{L}*|акт\s+сверки|смет[аы]|расч[её]т(?:ы)?|прайс(?:-лист)?|выписк[аи]|кассовый\s+чек|чек|справк[аи]\s+(?:по|об)\s+операци\p{L}*|invoice|receipt)(?!\p{L})""")
-    private val work = Regex("""(?iu)(?<!\p{L})(резюме|коммерческ\p{L}+\s+предложени\p{L}*|кп|договор\p{L}*|контракт|соглашени[ея]|техническ\p{L}+\s+задани\p{L}*|тз|акт\s+(?:вы|об|при)\p{L}*|доверенност\p{L}*|заявлени[ея]|должностн\p{L}+\s+инструкци\p{L}*|contract|agreement|proposal|resume|cv)(?!\p{L})""")
-
-    /** Гарантия — к покупкам; билеты, учёба и инструкции — в «Полезное». */
-    private val shop = Regex("""(?iu)(?<!\p{L})(гарантийн\p{L}+\s+(?:талон\p{L}*|обязательств\p{L}*)|warranty\s+card)(?!\p{L})""")
-    private val useful = Regex("""(?iu)(?<!\p{L})(реферат\p{L}*|доклад|курсов\p{L}+\s+работ\p{L}*|конспект\p{L}*|инструкци[яи]|руководство\s+(?:по|пользовател\p{L}*)|памятка|расписание|user\s+manual|instructions)(?!\p{L})""")
     private val ticket = Regex("""(?iu)(?<!\p{L})(электронн\p{L}+\s+(?:\p{L}+\s+)?билет\p{L}*|посадочн\p{L}+\s+талон\p{L}*|маршрут\p{L}*[\s/-]+квитанци\p{L}*|e-?ticket|boarding\s+pass)(?!\p{L})""")
-    private val study = Regex("""(?iu)(?<!\p{L})(школ\p{L}*|ученик\p{L}*|класса|детск\p{L}+\s+сад\p{L}*|студент\p{L}*|занятия\p{L}*)(?!\p{L})""")
 
     fun isTicket(text: String) = ticket.containsMatchIn(text.lines().take(12).joinToString("\n"))
 
-    /** Самое первое слово о виде документа: папка и само совпадение. При равенстве важнее тот, кто выше в списке. */
-    private fun kindOf(s: String): Pair<Category, MatchResult>? =
-        listOf(Category.USEFUL to ticket, Category.SHOPPING to shop, Category.FINANCE to money, Category.WORK to work, Category.USEFUL to useful)
-            .mapNotNull { (c, re) -> re.find(s)?.let { c to it } }.minByOrNull { it.second.range.first }
-
     /** Строка, которая сама называет документ: «Справка по операции», «Заявление». У реферата и инструкции важнее тема. */
-    private fun typeLine(text: String): String? = text.lines().take(12).map(RuleAnalyzer::tidy)
-        .firstOrNull { l -> l.length <= 70 && !useful.containsMatchIn(l) && (kindOf(l)?.second?.range?.first ?: 99) <= 2 }?.substringBefore(" / ")?.let(RuleAnalyzer::calmCaps)
-
-    /** Заголовка нет или он не прочитался: документ узнаём по словам внутри. */
-    private val moneyInside = Regex("""(?iu)(?<!\p{L})(?:итого|к\s+оплате|ИНН|БИК|КПП|р/с|расч[её]тный\s+сч[её]т|поставщик|покупатель|плательщик|получатель\s+плат\p{L}*|НДС)(?!\p{L})""")
-    private val workInside = Regex("""(?iu)(?<!\p{L})(?:арендодател\p{L}*|арендатор\p{L}*|заказчик\p{L}*|исполнител\p{L}*|стороны|работодател\p{L}*|опыт\s+работы|обязанности|образование|навыки|должность|зарплат\p{L}*)(?!\p{L})""")
-
-    private fun kinds(re: Regex, text: String) = re.findAll(text).map { it.value.lowercase().take(6) }.distinct().count()
-
-    /** Два разных слова одного вида: случайно так почти не бывает. */
-    private fun inside(text: String): Category? {
-        val m = kinds(moneyInside, text); val w = kinds(workInside, text)
-        return when {
-            maxOf(m, w) < 2 -> null
-            m >= w -> Category.FINANCE
-            else -> Category.WORK
-        }
+    private fun typeLine(text: String, kind: DocKinds.Kind?): String? {
+        if (kind?.topic == true) return null
+        val lines = text.lines().take(12).map(RuleAnalyzer::tidy).filter { it.length in 3..70 }
+        // «Заявление» отдельной строкой — заголовок, даже если папку выбрали по другим словам
+        val line = lines.firstOrNull { l -> kind != null && DocKinds.names(kind, l) } ?: lines.firstOrNull { l -> ' ' !in l && DocKinds.all.any { !it.topic && DocKinds.names(it, l) } }
+        return line?.substringBefore(" / ")?.let(RuleAnalyzer::calmCaps)
     }
 
     /** Имена, которые ничего не говорят: «scan0001», «Документ (3)». */
@@ -54,18 +30,16 @@ object DocAnalyzer {
     fun analyze(text: String, file: String, pages: Int, cats: List<Cat>): Analysis {
         val kind = DocText.Kind.ofFile(file)
         val name = niceName(file)
-        val head = text.lines().take(12).joinToString("\n").take(600)
         val byRules = RuleAnalyzer.analyze((name + "\n" + text).take(3000), cats, listOf(name), doc = true)
-        // имя файла важнее текста: «Смета» остаётся сметой, даже если внутри есть слово «договор»
-        val sure = listOf(name, head).firstNotNullOfOrNull { s -> kindOf(s) }?.let { (c, m) ->
-            // заявление в школу — не работа
-            if (c == Category.WORK && m.value.startsWith("заявлен", true) && study.containsMatchIn(head)) Category.USEFUL else c
-        }
+        val guess = DocKinds.guess(name, text)
         // своя папка хозяина («Дача», «Учёба») важнее догадки по виду документа
         val own = cats.firstOrNull { !it.builtin && it.key == byRules.category }
-        val guess = if (byRules.category == Category.OTHER.name) inside(text)?.name else null
-        val category = own?.key ?: sure?.name ?: guess ?: byRules.category
-        val title = (name.takeUnless { dullName.matches(it) || hash(it) } ?: typeLine(text) ?: heading(text) ?: tr("Документ ", "Document ") + (kind?.label ?: "")).trim().take(80)
+        // правила для скринов в документах часто ошибаются: слушаем их, только если они уверены
+        val category = own?.key ?: guess?.category?.name ?: byRules.category.takeIf { byRules.confidence >= 4 } ?: Category.OTHER.name
+        val sure = own != null || guess?.sure == true
+        // имя латиницей («dov», «kvit_12») у русского документа ничего не говорит, в самом документе название лучше
+        val weakName = dullName.matches(name) || hash(name) || (name.none(::cyr) && text.count(::cyr) > 20)
+        val title = (name.takeUnless { weakName } ?: typeLine(text, guess?.kind) ?: heading(text) ?: name.takeUnless { dullName.matches(it) || hash(it) } ?: tr("Документ ", "Document ") + (kind?.label ?: "")).trim().take(80)
         val size = if (pages > 0) tr(", $pages стр.", ", $pages p.") else ""
         val first = heading(text)?.takeIf { !it.equals(title, true) && !it.startsWith("$title / ", true) }
         return byRules.copy(
@@ -74,9 +48,16 @@ object DocAnalyzer {
             summary = (kind?.label ?: tr("Файл", "File")) + size + (first?.let { (if (pages > 0) " " else ". ") + it } ?: ""),
             action = cats.firstOrNull { it.key == category }?.action ?: byRules.action,
             details = details(text),
-            source = if (own != null || sure != null) Card.SURE else "rules",
+            source = if (sure) Card.SURE else "rules",
+            // не уверены — решает ИИ, если он включён
+            confidence = if (sure) 12 else 3,
         )
     }
+
+    private fun cyr(c: Char) = c in 'а'..'я' || c in 'А'..'Я' || c == 'ё' || c == 'Ё'
+
+    /** Разобрать заново карточку, сделанную из файла. */
+    fun ofCard(c: Card, cats: List<Cat>): Analysis = analyze(c.ocrText, c.file.substringAfterLast('/'), 0, cats)
 
     /** «КП_Ромашка_2026 (1).docx» → «КП Ромашка 2026». */
     fun niceName(file: String): String = decoded(file).substringBeforeLast('.').replace(Regex("[_+]+"), " ")
