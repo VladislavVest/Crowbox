@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -65,6 +64,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -112,6 +115,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val found = remember(query, allCards, cats, locked, secretOpen, ftsIds) {
         SmartSearch.filter(allCards.filter { secretOpen || it.category !in locked }, query, cats, ftsIds)
     }
+    var pinDelete by remember { mutableStateOf<Cat?>(null) }
     var periodAsk by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var crowMenu by remember { mutableStateOf(false) }
@@ -160,6 +164,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val grid = rememberLazyGridState()
     val headerPx = with(LocalDensity.current) { HEADER.toPx() }
     val focus = remember { FocusRequester() }
+    val mover = rememberFolderMover(grid, cats)
     ForestBackground {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -273,7 +278,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         val rec = app.models.recommended
                         Spacer(Modifier.height(12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CrowPicture(Modifier.size(48.dp))
+                            CrowPicture(Modifier.size(60.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(tr("Разложил по-простому. Хочешь точнее?", "Sorted the simple way. Want it more precise?"), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
@@ -350,15 +355,27 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     CardRow(card, onClick = { openCard(card.id) })
                 }
             } else {
-                itemsIndexed(cats, key = { _, it -> it.key }) { i, cat ->
+                item(key = "folders", span = { GridItemSpan(2) }) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Папки", "Folders"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        QuickAction("✏️", tr("Изменить", "Edit")) { reorder = true }
+                    }
+                }
+                itemsIndexed(mover.shown, key = { _, it -> it.key }) { i, cat ->
                     // карточки из удалённых/неизвестных категорий показываем в «Другом»
                     val keys = cats.map { it.key }.toSet()
                     val mine = counts.filter { it.category == cat.key || (cat.key == Category.OTHER.name && it.category !in keys) }
                     val isLocked = cat.key in locked
+                    val held = mover.held == cat.key
                     CategoryTile(
-                        cat, tileInk(i), todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }, fresh = mine.sumOf { it.fresh },
+                        cat, tileInk(mover.inkOf(cat.key) ?: i), todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }, fresh = mine.sumOf { it.fresh },
                         locked = isLocked && !secretOpen,
-                        onLongClick = { Sfx.click(); folderMenu = cat },
+                        // зажатая плитка идёт за пальцем, остальные уступают место
+                        modifier = (if (held) Modifier.zIndex(3f) else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)).graphicsLayer {
+                            if (held) { val o = mover.shift(); translationX = o.x; translationY = o.y; scaleX = FolderMover.GRIP; scaleY = FolderMover.GRIP }
+                        },
+                        drag = Modifier.pointerInput(cat.key) { mover.detect(this, cat.key) { folderMenu = cat } },
+                        onLongClick = { folderMenu = cat },
                     ) { if (isLocked && !secretOpen) pinFor = cat.key else openCategory(cat.key) }
                 }
                 item(key = "new") {
@@ -366,7 +383,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                 }
                 item(span = { GridItemSpan(2) }) {
                     Text(
-                        tr("Зажми папку пальцем, чтобы переименовать её, поменять порядок или убрать.", "Long-press a folder to rename it, reorder or remove it."),
+                        tr("Зажми папку и тащи, чтобы переставить. Зажми и отпусти, чтобы переименовать или убрать.", "Hold a folder and drag to move it. Hold and release to rename or remove it."),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -398,17 +415,19 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     }
     if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard)
     pinFor?.let { key -> PinDialog("check", onDismiss = { pinFor = null }) { pinFor = null; openCategory(key) } }
+    // секретную папку без пароля не убрать: иначе её карточки окажутся на виду
+    pinDelete?.let { c -> PinDialog("check", onDismiss = { pinDelete = null }) { pinDelete = null; app.secretOpen.value = false; deleteCat = c } }
     if (newCategory) NewCategoryDialog(onDismiss = { newCategory = false })
     folderMenu?.let { c ->
         FolderMenuDialog(
             c, onDismiss = { folderMenu = null },
             onRename = { folderMenu = null; renameCat = c },
             onReorder = { folderMenu = null; reorder = true },
-            onDelete = { folderMenu = null; deleteCat = c },
+            onDelete = { folderMenu = null; if (app.hidden(c.key)) pinDelete = c else deleteCat = c },
         )
     }
     renameCat?.let { c -> RenameCategoryDialog(c, onDismiss = { renameCat = null }) }
-    if (reorder) ReorderFoldersDialog(onDismiss = { reorder = false })
+    if (reorder) FoldersManager(onDismiss = { reorder = false })
     deleteCat?.let { c ->
         val n = counts.filter { it.category == c.key }.sumOf { it.total }
         DeleteCategoryDialog(c, n, onDismiss = { deleteCat = null }, onDeleted = {})
@@ -437,6 +456,7 @@ private fun HomeHeader(scroll: () -> Float, hint: String, busy: Boolean, onCrow:
         layout(c.maxWidth, p.height) { p.place(-side, 0) }
     }.fillMaxWidth().height(HEADER)) {
         if (!ownPicture) ForestHeader(Modifier.fillMaxSize(), scroll) {}
+        else Moon(Modifier.align(Alignment.TopCenter).offset(x = 62.dp, y = 32.dp))
         Column(
             Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 8.dp).clickable(remember { MutableInteractionSource() }, indication = null) { onCrow() },
             horizontalAlignment = Alignment.End,
@@ -446,7 +466,7 @@ private fun HomeHeader(scroll: () -> Float, hint: String, busy: Boolean, onCrow:
             Text("Crowbox", style = MaterialTheme.typography.displaySmall.let { it.copy(fontSize = it.fontSize / fs, lineHeight = it.lineHeight / fs) }, maxLines = 1, softWrap = false)
             Text(hint, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
-        FlyingCrow(188.dp, Modifier.align(Alignment.BottomStart).offset(x = 4.dp, y = (-18).dp)) { onCrow() }
+        FlyingCrow(225.dp, Modifier.align(Alignment.BottomStart).offset(x = (-10).dp, y = (-14).dp)) { onCrow() }
         IconButton(onClick = openSettings, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 8.dp)) {
             Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Text, modifier = Modifier.size(28.dp))
         }
@@ -459,19 +479,23 @@ private fun QuickAction(icon: String, label: String, onClick: () -> Unit) {
     Row(Modifier.clip(Corner).clickable { Sfx.pop(); onClick() }.heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Ico(icon, 20.dp)
         Spacer(Modifier.width(7.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Pal.Text)
+        // три кнопки должны встать в ряд и при крупном шрифте телефона
+        val k = LocalDensity.current.fontScale.let { if (it > 1.12f) 1.12f / it else 1f }
+        Text(label, style = MaterialTheme.typography.bodyMedium.let { it.copy(fontSize = it.fontSize * k, lineHeight = it.lineHeight * k) }, color = Pal.Text)
     }
 }
 
 /** Плитка ровного цвета: значок, крупное название, строчка под ним. С крупным шрифтом она выше, чтобы ничего не обрезалось. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Tile(ink: Pair<Color, Color>, icon: String, title: String, line: String, badge: String = "", onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun Tile(ink: Pair<Color, Color>, icon: String, title: String, line: String, badge: String = "", modifier: Modifier = Modifier, drag: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val fs = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    val (back, front) = ink
+    val back by androidx.compose.animation.animateColorAsState(ink.first, label = "back")
+    val front by androidx.compose.animation.animateColorAsState(ink.second, label = "front")
     Column(
-        Modifier.fillMaxWidth().height(80.dp + 62.dp * fs + if (fs > 1.15f) 22.dp * fs else 0.dp).clip(Corner).background(back)
-            .combinedClickable(onLongClick = onLongClick) { Sfx.pop(); onClick() }.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+        modifier.fillMaxWidth().height(80.dp + 62.dp * fs + if (fs > 1.15f) 22.dp * fs else 0.dp).clip(Corner).background(back)
+            .clickable { Sfx.pop(); onClick() }
+            // долгое нажатие ловит drag; для экранного диктора оно объявлено отдельно
+            .semantics { onLongClick?.let { f -> this.onLongClick { f(); true } } }.then(drag).padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             // у своей папки может быть любой смайлик, для него значка нет
@@ -486,7 +510,7 @@ private fun Tile(ink: Pair<Color, Color>, icon: String, title: String, line: Str
 }
 
 @Composable
-private fun CategoryTile(cat: Cat, ink: Pair<Color, Color>, todo: Int, total: Int, fresh: Int, locked: Boolean = false, onLongClick: () -> Unit, onClick: () -> Unit) = Tile(
+private fun CategoryTile(cat: Cat, ink: Pair<Color, Color>, todo: Int, total: Int, fresh: Int, locked: Boolean = false, modifier: Modifier, drag: Modifier, onLongClick: () -> Unit, onClick: () -> Unit) = Tile(
     ink, cat.emoji, cat.title,
     line = when {
         locked -> tr("секретная папка", "secret folder")
@@ -494,7 +518,7 @@ private fun CategoryTile(cat: Cat, ink: Pair<Color, Color>, todo: Int, total: In
         else -> tr("в планах $todo из $total", "to do: $todo of $total")
     },
     badge = if (locked) "🔒" else if (fresh > 0) "+$fresh" else "",
-    onLongClick = onLongClick, onClick = onClick,
+    modifier = modifier, drag = drag, onLongClick = onLongClick, onClick = onClick,
 )
 
 /** Облачко ворона после проверки ИИ: «Проверил 12, переложил 3, переименовал 2». Нажал — видно, что изменилось, и можно вернуть. */

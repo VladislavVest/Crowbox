@@ -21,7 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,14 +43,14 @@ fun NewCategoryDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text(tr("Новая категория", "New folder"), style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Новая папка", "New folder"), style = MaterialTheme.typography.titleMedium) },
         text = {
             Column {
                 DialogField(tr("Значок (эмодзи)", "Icon (emoji)"), emoji) { emoji = it.take(4) }
                 DialogField(tr("Название, например «Игры»", "Name, e.g. «Games»"), title) { title = it.take(40) }
                 DialogField(tr("Слова-подсказки через запятую (можно пусто)", "Hint words, comma separated (optional)"), words) { words = it.take(300) }
                 Text(
-                    tr("Ворон будет класть сюда скрины, где есть название категории или слова-подсказки. ", "The crow will put screenshots here that mention the folder name or hint words. ") +
+                    tr("Ворон будет класть сюда скрины, где есть название папки или слова-подсказки. ", "The crow will put screenshots here that mention the folder name or hint words. ") +
                         tr("Например, для «Игр»: steam, playstation, прохождение. Подходящие карточки из «Другого» я перенесу сразу.", "For example, for «Games»: steam, playstation, walkthrough. Matching cards from «Other» will move right away."),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -106,35 +106,50 @@ private fun DialogField(label: String, value: String, onChange: (String) -> Unit
 }
 
 
-/** Удалить категорию: карточки из неё не пропадают, а переезжают в «Другое». */
+/** Убрать папку: карточки из неё не пропадают, человек выбирает, куда их переложить. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DeleteCategoryDialog(cat: Cat, cardsCount: Int, onDismiss: () -> Unit, onDeleted: () -> Unit) {
     val app = CrowApp.instance
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Pal.Deep,
-        title = { Text(tr("Убрать категорию «${cat.emoji} ${cat.title}»?", "Remove folder «${cat.emoji} ${cat.title}»?"), style = MaterialTheme.typography.titleMedium) },
-        text = {
-            Text(
-                (if (cardsCount == 0) tr("Карточек в ней нет.", "It has no cards.") else tr("Карточки из неё ($cardsCount) не пропадут, а переедут в «Другое».", "Its cards ($cardsCount) won't be lost, they'll move to «Other».")) +
-                    tr(" Новые скрины сюда больше попадать не будут.", " New screenshots won't go here anymore."),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        },
-        confirmButton = {
+    val other = com.vladislavvest.crowbox.data.Category.OTHER.name
+    val cats by app.categories.collectAsState()
+    var to by remember { mutableStateOf(other) }
+    CrowDialog(
+        tr("Убрать папку «${cat.title}»?", "Remove folder «${cat.title}»?"), onDismiss, dismissText = tr("Отмена", "Cancel"),
+        confirm = {
             TextButton(onClick = {
                 Sfx.pop()
                 app.scope.launch {
                     val dao = app.db.cards()
-                    dao.moveCards(cat.key, com.vladislavvest.crowbox.data.Category.OTHER.name)
+                    // выбранную папку могли убрать, пока окно открыто
+                    val place = to.takeIf { k -> dao.categoriesOnce().any { it.key == k } } ?: other
+                    if (place == other) dao.moveCards(cat.key, other) else dao.moveCardsByHand(cat.key, place)
                     dao.deleteCategory(cat.key)
+                    app.setLocked(cat.key, false)
                 }
                 onDismiss()
                 onDeleted()
-            }) { Text(tr("Убрать", "Remove"), color = Pal.Red) }
+            }) { Text(tr("Убрать папку", "Remove folder"), color = Pal.Red) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
-    )
+    ) {
+        Column {
+            if (cardsCount == 0) Text(tr("Карточек в ней нет.", "It has no cards."), style = MaterialTheme.typography.bodyMedium)
+            else {
+                Text(tr("Карточек в ней: $cardsCount. Они не пропадут. Куда их переложить?", "Cards inside: $cardsCount. They won't be lost. Where to move them?"), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    cats.filter { it.key != cat.key }.sortedByDescending { it.key == other }.forEach { c ->
+                        Chip("${c.emoji} ${c.title}", if (c.key == to) Pal.Orange else Pal.Muted) { to = c.key }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(tr("Новые скрины в эту папку больше попадать не будут.", "New screenshots won't go to this folder anymore."), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }
 
 /** Быстрая смена категории карточки: одно касание по нужной. */
@@ -161,7 +176,7 @@ fun ChangeCategoryDialog(current: String, onDismiss: () -> Unit, onPick: (String
     )
 }
 
-/** Долгое нажатие на папку: переименовать, поменять порядок, убрать. */
+/** Зажал папку и отпустил на месте: переименовать, поменять порядок, убрать. */
 @Composable
 fun FolderMenuDialog(cat: Cat, onDismiss: () -> Unit, onRename: () -> Unit, onReorder: () -> Unit, onDelete: () -> Unit) {
     AlertDialog(
@@ -213,28 +228,36 @@ fun RenameCategoryDialog(cat: Cat, onDismiss: () -> Unit) {
     )
 }
 
-/** Порядок папок: тянешь за ☰ пальцем, соседние папки плавно уступают место, на каждом шаге тихий «клик». */
+/** Все папки списком: порядок (тянешь за ☰, сохраняется сразу), имя, убрать, добавить. */
 @Composable
-fun ReorderFoldersDialog(onDismiss: () -> Unit) {
+fun FoldersDialog(onDismiss: () -> Unit, onNew: () -> Unit, onRename: (Cat) -> Unit, onDelete: (Cat) -> Unit) {
     val app = CrowApp.instance
-    val initial = remember { app.categories.value }
-    var list by remember { mutableStateOf(initial) }
+    val cats by app.categories.collectAsState()
+    var list by remember { mutableStateOf(cats) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableStateOf(0f) }
-    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.toPx() }
+    // папку переименовали или убрали, пока список открыт
+    androidx.compose.runtime.LaunchedEffect(cats) { if (dragging == null) list = cats }
+    val row = 52.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { row.toPx() }
+    fun drop() {
+        dragging = null; offset = 0f
+        val order = list.map { it.key }
+        app.scope.launch { app.db.cards().saveOrder(order) }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
-        title = { Text(tr("Порядок папок", "Folder order"), style = MaterialTheme.typography.titleMedium) },
+        title = { Text(tr("Мои папки", "My folders"), style = MaterialTheme.typography.titleMedium) },
         text = {
-            androidx.compose.foundation.layout.Column {
-                Text(tr("Тяни за ☰ вверх или вниз", "Drag ☰ up or down"), style = MaterialTheme.typography.bodySmall)
-                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 460.dp)) {
+            Column {
+                Text(tr("Порядок: тяни за ☰ вверх или вниз", "Order: drag ☰ up or down"), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(list, key = { it.key }) { c ->
                         val isDrag = dragging == c.key
                         androidx.compose.foundation.layout.Row(
-                            Modifier.fillMaxWidth().height(52.dp)
+                            Modifier.fillMaxWidth().height(row)
                                 .then(if (isDrag) Modifier else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
                                 .zIndex(if (isDrag) 1f else 0f)
                                 .graphicsLayer { translationY = if (isDrag) offset else 0f; scaleX = if (isDrag) 1.03f else 1f; scaleY = scaleX }
@@ -242,21 +265,17 @@ fun ReorderFoldersDialog(onDismiss: () -> Unit) {
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                         ) {
                             Text(
-                                "${c.emoji}  ${c.title}", style = MaterialTheme.typography.bodyLarge,
-                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(start = 8.dp),
-                            )
-                            Text(
                                 "☰", style = MaterialTheme.typography.titleLarge, color = Pal.Amber,
-                                modifier = Modifier.padding(horizontal = 8.dp).pointerInput(c.key) {
+                                modifier = Modifier.pointerInput(c.key) {
                                     detectDragGestures(
                                         onDragStart = { dragging = c.key; offset = 0f; Sfx.click() },
-                                        onDragEnd = { dragging = null; offset = 0f },
-                                        onDragCancel = { dragging = null; offset = 0f },
+                                        onDragEnd = { drop() },
+                                        onDragCancel = { drop() },
                                     ) { change, amount ->
                                         change.consume()
                                         offset += amount.y
                                         val i = list.indexOfFirst { it.key == c.key }
+                                        if (i < 0) return@detectDragGestures
                                         if (offset > rowPx * 0.6f && i < list.size - 1) {
                                             list = list.toMutableList().also { it.add(i + 1, it.removeAt(i)) }
                                             offset -= rowPx; Sfx.click()
@@ -267,19 +286,42 @@ fun ReorderFoldersDialog(onDismiss: () -> Unit) {
                                     }
                                 }.padding(8.dp),
                             )
+                            Text(
+                                c.title, style = MaterialTheme.typography.bodyLarge.let { it.copy(lineHeight = it.fontSize * 1.15f) },
+                                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                            )
+                            androidx.compose.material3.IconButton(onClick = { onRename(c) }) { Ico("✏️", 22.dp, color = Pal.Soft) }
+                            // «Другое» убрать нельзя: туда складывается всё, чему нет места
+                            if (c.key != com.vladislavvest.crowbox.data.Category.OTHER.name) {
+                                androidx.compose.material3.IconButton(onClick = { onDelete(c) }) { Ico("🗑", 22.dp, color = Pal.Muted) }
+                            } else Spacer(Modifier.width(48.dp))
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                GhostButton(tr("＋  Новая папка", "＋  New folder"), Modifier.fillMaxWidth()) { onNew() }
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                Sfx.pop()
-                val order = list
-                app.scope.launch { order.forEachIndexed { i, c -> app.db.cards().saveCategory(c.copy(sort = i)) } }
-                onDismiss()
-            }) { Text(tr("Готово", "Done"), color = Pal.Orange) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Готово", "Done"), color = Pal.Orange) } },
     )
+}
+
+/** «Мои папки» вместе с окнами, которые из них открываются. Секретную папку без пароля убрать нельзя. */
+@Composable
+fun FoldersManager(onDismiss: () -> Unit) {
+    val app = CrowApp.instance
+    val cats by app.categories.collectAsState()
+    val counts by remember { app.db.cards().counts() }.collectAsState(initial = emptyList())
+    var create by remember { mutableStateOf(false) }
+    var rename by remember { mutableStateOf<Cat?>(null) }
+    var delete by remember { mutableStateOf<Cat?>(null) }
+    var pin by remember { mutableStateOf<Cat?>(null) }
+    FoldersDialog(onDismiss, onNew = { create = true }, onRename = { rename = it }, onDelete = { if (app.hidden(it.key)) pin = it else delete = it })
+    if (create) NewCategoryDialog { create = false }
+    rename?.let { c -> RenameCategoryDialog(c) { rename = null } }
+    pin?.let { c -> PinDialog("check", onDismiss = { pin = null }) { pin = null; app.secretOpen.value = false; delete = c } }
+    delete?.let { c ->
+        DeleteCategoryDialog(cats.firstOrNull { it.key == c.key } ?: c, counts.filter { it.category == c.key }.sumOf { it.total }, onDismiss = { delete = null }, onDeleted = {})
+    }
 }

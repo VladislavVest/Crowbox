@@ -449,7 +449,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                     Spacer(Modifier.height(12.dp))
                     var reorderOpen by remember { mutableStateOf(false) }
                     GhostButton(tr("↕️  Порядок папок", "↕️  Folder order"), Modifier.fillMaxWidth()) { reorderOpen = true }
-                    if (reorderOpen) ReorderFoldersDialog(onDismiss = { reorderOpen = false })
+                    if (reorderOpen) FoldersManager(onDismiss = { reorderOpen = false })
                     Spacer(Modifier.height(12.dp))
                     Text(tr("Обои: ${if (wallpaper > 0) "твоя картинка" else "ночной лес"}", "Wallpaper: ${if (wallpaper > 0) "your picture" else "night forest"}"), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(8.dp))
@@ -535,7 +535,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text(tr("Пересмотреть заново за неделю, месяц или всё время можно кнопками на главном экране.", "To re-sort for a week, a month or all time, use the buttons on the home screen."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                    Text(tr("Пересмотреть заново за неделю, месяц или всё время можно на главном экране, кнопка «За период».", "To re-sort for a week, a month or all time, tap «By period» on the home screen."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                 }
                 if (section == "shots") ScreenshotsPanel(dataPart = false)
 
@@ -559,7 +559,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}) {
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text(tr("Напомнить про одну карточку: открой её и нажми «⏰ Напомнить про эту карточку». Сроки (промокоды, билеты) ворон ставит сам.", "To be reminded about one card: open it and tap «⏰ Remind me about this card». Deadlines (promo codes, tickets) the crow sets by itself."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                    Text(tr("Напомнить про одну карточку: открой её и нажми строчку «Напомню». Сроки (промокоды, билеты) ворон ставит сам.", "To be reminded about one card: open it and tap «Reminder». Deadlines (promo codes, tickets) the crow sets by itself."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                 }
 
                 // Секретные папки и данные
@@ -725,8 +725,8 @@ private fun ScreenshotsPanel(dataPart: Boolean) {
             title = { Text(tr("Удалить все карточки?", "Delete all cards?"), style = MaterialTheme.typography.titleMedium) },
             text = {
                 Text(
-                    tr("Все карточки удалятся, а ворон забудет, какие скрины уже видел. Сами скриншоты в галерее и твои категории останутся. ", "All cards will be deleted and the crow will forget which screenshots it has seen. Screenshots in the gallery and your folders stay. ") +
-                        tr("Потом на главном экране выбери, за какой период пересмотреть скрины.", "Then pick a period on the home screen to re-sort screenshots."),
+                    tr("Все карточки удалятся, а ворон забудет, какие скрины уже видел. Сами скриншоты в галерее и твои папки останутся. ", "All cards will be deleted and the crow will forget which screenshots it has seen. Screenshots in the gallery and your folders stay. ") +
+                        tr("Потом на главном экране нажми «За период» и выбери, какие скрины пересмотреть.", "Then pick a period on the home screen to re-sort screenshots."),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -766,7 +766,7 @@ private fun ScreenshotsPanel(dataPart: Boolean) {
         Text(
             tr("Повторы: если на новом скрине тот же текст или то же название, что у карточки, которая уже есть, ", "Duplicates: if a new screenshot has the same text or title as an existing card, ") +
                 tr("новую карточку я не создаю. Удалённые карточки при обычной проверке не возвращаются, ", "I don't create a new card. Deleted cards don't come back with a normal check, ") +
-                tr("а кнопки «пересмотреть заново» на главном экране вернут их.", "but the «re-sort» buttons on the home screen will bring them back."),
+                tr("а кнопка «За период» на главном экране вернёт их.", "but «By period» on the home screen will bring them back."),
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(6.dp))
@@ -851,8 +851,8 @@ private fun AdvancedAi() {
     val sliderColors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Pal.Orange, activeTrackColor = Pal.Orange, inactiveTrackColor = Pal.Dusk)
     Spacer(Modifier.height(6.dp))
     Text(
-        tr("Влияет на разбор карточек и «Поправить надписи». Если стало хуже, нажми «Сбросить».",
-            "Affects card sorting and «Fix the texts». If it gets worse, tap «Reset»."),
+        tr("Влияет на разбор карточек и «Поправить ИИ». Если стало хуже, нажми «Сбросить».",
+            "Affects card sorting and «Fix with AI». If it gets worse, tap «Reset»."),
         style = MaterialTheme.typography.bodySmall,
     )
     Spacer(Modifier.height(10.dp))

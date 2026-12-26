@@ -171,6 +171,17 @@ interface CardDao {
     @Query("UPDATE cards SET category = :to WHERE category = :from")
     suspend fun moveCards(from: String, to: String)
 
+    /** Переложить всё из папки в другую по выбору человека: ИИ эти карточки потом не двигает. */
+    @Query("UPDATE cards SET category = :to, source = CASE WHEN source = 'manual' THEN 'manual' ELSE 'folder' END WHERE category = :from")
+    suspend fun moveCardsByHand(from: String, to: String)
+
+    @Query("UPDATE categories SET sort = :sort WHERE `key` = :key")
+    suspend fun setSort(key: String, sort: Int)
+
+    /** Новый порядок папок одним разом, чтобы экран не мигал промежуточными. */
+    @androidx.room.Transaction
+    suspend fun saveOrder(keys: List<String>) = keys.forEachIndexed { i, k -> setSort(k, i) }
+
     @Query("SELECT COALESCE(MAX(sort), 0) FROM categories")
     suspend fun maxSort(): Int
 

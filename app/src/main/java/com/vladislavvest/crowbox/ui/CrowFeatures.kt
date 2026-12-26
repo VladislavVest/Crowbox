@@ -64,6 +64,8 @@ private fun toast(ctx: android.content.Context, s: String) = Toast.makeText(ctx,
 
 @Composable
 internal fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composable () -> Unit = {}, dismissText: String = tr("Закрыть", "Close"), crow: Boolean = false, body: @Composable () -> Unit) {
+    // заголовок и кнопки растут вместе с шрифтом, а окну нельзя быть выше экрана
+    val room = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 260.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Pal.Deep,
@@ -73,7 +75,7 @@ internal fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composab
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
         },
-        text = { ScrollColumn(outer = Modifier.heightIn(max = 520.dp), fill = false) { body() } },
+        text = { ScrollColumn(outer = Modifier.heightIn(max = room.coerceIn(200.dp, 520.dp)), fill = false) { body() } },
         confirmButton = confirm,
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText, color = Pal.Soft) } },
     )

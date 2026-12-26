@@ -165,7 +165,7 @@ fun ForestHeader(modifier: Modifier = Modifier, scroll: () -> Float, content: @C
 
 /** Луна ровным кругом, фаза настоящая, по календарю. Нажатие: вспышка, молния, гром. */
 @Composable
-private fun Moon(modifier: Modifier) {
+internal fun Moon(modifier: Modifier) {
     val phase = remember { MoonPhase.of() }
     val ctx = LocalContext.current
     val flash = remember { Animatable(0f) }
