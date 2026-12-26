@@ -55,6 +55,27 @@ object RewriteCheck {
             (letters.length >= 4 && letters.count(Char::isUpperCase) * 10 >= letters.length * 7)
     }
 
+    private val notTitle = setOf(
+        "фильм", "фильмы", "сериал", "сериалы", "мультфильм", "аниме", "дорама", "книга", "роман", "игра", "игры", "автор", "режиссер",
+        "драма", "комедия", "триллер", "ужасы", "боевик", "фантастика", "фэнтези", "детектив", "мелодрама", "криминал", "приключения", "биография",
+        "смотреть", "посмотреть", "смотри", "читать", "почитать", "прочитать", "играть", "скачать", "купить", "советую", "совет", "трейлер", "сезон", "серия",
+        "movie", "film", "series", "book", "game", "watch", "read", "play", "drama", "comedy", "thriller", "horror", "action", "trailer", "season",
+    )
+
+    /**
+     * В названии осталось одно последнее слово, а целиком оно ушло в суть: «Фарси» и «Уроки Фарси».
+     * @return полное название, если оно именно так стоит на скрине.
+     */
+    fun fullTitle(title: String, summary: String, ocr: String, category: String): String? {
+        if (category !in setOf("MOVIES", "BOOKS", "GAMES", "MUSIC")) return null
+        val full = summary.trim().trimEnd('.')
+        if (full.any { it in ",·:;!?…\n" }) return null
+        val t = words(title); val f = words(full)
+        if (t.size != 1 || f.size !in 2..4 || f.last() != t[0]) return null
+        if (f.dropLast(1).any { it in notTitle || it.all(Char::isDigit) }) return null
+        return full.takeIf { (" " + words(ocr).joinToString(" ") + " ").contains(" " + f.joinToString(" ") + " ") }
+    }
+
     /** Описание не оборвано на полуслове и не пустое. */
     fun summaryOk(new: String): Boolean {
         val t = new.trim()

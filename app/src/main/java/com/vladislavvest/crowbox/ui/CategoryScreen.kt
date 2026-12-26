@@ -283,13 +283,15 @@ fun CardRow(
 /** Картинка карточки, а если её нет (карточка из текста) — значок категории. */
 @Composable
 fun Thumb(card: Card, modifier: Modifier) {
-    if (card.imageUri.isBlank()) {
+    // скрин могли удалить из галереи: вместо пустоты тоже значок папки
+    var broken by remember(card.imageUri) { mutableStateOf(false) }
+    if (card.imageUri.isBlank() || broken) {
         Box(modifier, contentAlignment = Alignment.Center) {
             Text(CrowApp.instance.catOf(card.category).emoji, fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp))
         }
     } else {
         AsyncImage(
-            model = card.imageUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier,
+            model = card.imageUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier, onError = { broken = true },
             alignment = if (card.file.isNotBlank()) Alignment.TopCenter else Alignment.Center,
         )
     }

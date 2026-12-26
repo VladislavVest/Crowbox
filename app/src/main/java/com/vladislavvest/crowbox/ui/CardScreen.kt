@@ -209,6 +209,25 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     }
 }
 
+private enum class Picture { OK, GONE, NO_ACCESS }
+
+/** На месте ли картинка карточки: скрин могли удалить из галереи мимо приложения. */
+@Composable
+private fun pictureState(uri: String): Picture {
+    val ctx = LocalContext.current
+    val state by androidx.compose.runtime.produceState(Picture.OK, uri) {
+        if (uri.isNotBlank()) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val opened = runCatching { ctx.contentResolver.openInputStream(android.net.Uri.parse(uri))!!.close() }.isSuccess
+            when {
+                opened -> Picture.OK
+                uri.startsWith("file:") || com.vladislavvest.crowbox.scan.ScreenshotSource.access(ctx) == com.vladislavvest.crowbox.scan.Access.FULL -> Picture.GONE
+                else -> Picture.NO_ACCESS
+            }
+        }
+    }
+    return state
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ViewCard(
@@ -227,7 +246,18 @@ private fun ViewCard(
         Modifier.padding(horizontal = 16.dp).navigationBarsPadding(),
         outer = Modifier.fillMaxSize(),
     ) {
-        if (c.imageUri.isNotBlank()) {
+        val picture = pictureState(c.imageUri)
+        if (picture != Picture.OK && c.imageUri.isNotBlank()) {
+            // карточка нужна и без картинки: вместо пустого прямоугольника короткая строчка
+            if (c.file.isBlank()) {
+                Text(
+                    if (picture == Picture.GONE) tr("🖼 Скрин удалён с телефона, текст карточки остался", "🖼 The screenshot was deleted from the phone, the card text is still here")
+                    else tr("🖼 Нет доступа к этому скрину", "🖼 No access to this screenshot"),
+                    style = MaterialTheme.typography.bodySmall, color = Pal.Muted,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+        } else if (c.imageUri.isNotBlank()) {
             AsyncImage(
                 model = c.imageUri,
                 contentDescription = tr("Скриншот", "Screenshot"),
@@ -354,7 +384,7 @@ private fun ViewCard(
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (c.file.isNotBlank()) GhostButton(tr("📤 Поделиться файлом", "📤 Share file"), Modifier.weight(1f)) { onShare(true) }
-            else if (c.imageUri.isNotBlank()) GhostButton(tr("📤 Поделиться со скрином", "📤 Share with screenshot"), Modifier.weight(1f)) { onShare(true) }
+            else if (c.imageUri.isNotBlank() && picture == Picture.OK) GhostButton(tr("📤 Поделиться со скрином", "📤 Share with screenshot"), Modifier.weight(1f)) { onShare(true) }
             GhostButton(tr("💬 Только текст", "💬 Text only"), Modifier.weight(1f)) { onShare(false) }
         }
         Spacer(Modifier.height(24.dp))

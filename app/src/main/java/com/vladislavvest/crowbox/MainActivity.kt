@@ -98,6 +98,11 @@ class MainActivity : ComponentActivity() {
                     openCardId?.let { if (it > 0) nav.navigate("card/$it") }
                     pendingCard.value = null
                 }
+                // Добавили один документ — сразу показываем его карточку
+                val docCard by app.scanner.openCard.collectAsState()
+                androidx.compose.runtime.LaunchedEffect(docCard) {
+                    docCard?.let { app.scanner.openCard.value = null; nav.navigate("card/$it") }
+                }
                 UpdateDialog()
                 com.vladislavvest.crowbox.ui.BatteryHint()
             }
@@ -139,7 +144,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris: List<Uri> = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
-            uris.forEach { app.scanner.addShared(it, intent.type) }
+            app.scanner.addShared(uris, intent.type)
             if (uris.isNotEmpty()) Toast.makeText(this, tr("Ворон разбирает файлы: ${uris.size}", "The crow is sorting files: ${uris.size}"), Toast.LENGTH_SHORT).show()
             intent.action = null
             return
@@ -155,7 +160,7 @@ class MainActivity : ComponentActivity() {
                 Toast.makeText(this, tr("Ворон разбирает картинку…", "The crow is sorting the picture…"), Toast.LENGTH_SHORT).show()
             }
             uri != null -> {
-                app.scanner.addShared(uri, intent.type)
+                app.scanner.addShared(listOf(uri), intent.type)
                 Toast.makeText(this, tr("Ворон читает документ…", "The crow is reading the document…"), Toast.LENGTH_SHORT).show()
             }
             text.isNotBlank() -> {

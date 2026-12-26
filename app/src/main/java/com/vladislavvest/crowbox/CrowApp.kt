@@ -142,6 +142,7 @@ class CrowApp : Application() {
         fixFunCards()
         fixUndoneTitles()
         remindOldSubs()
+        fillOldTitles()
         scope.launch { runCatching { scanner.cleanDocs() } }
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
         runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(this) }
@@ -285,6 +286,21 @@ class CrowApp : Application() {
                     if (com.vladislavvest.crowbox.notify.CardReminder.at(c.id) < System.currentTimeMillis()) com.vladislavvest.crowbox.notify.CardReminder.schedule(this@CrowApp, c, at)
                 }
                 prefs.subsChecked = true
+            }
+        }
+    }
+
+    /** Один раз: названия, от которых осталось последнее слово, дополнить из сути («Фарси» → «Уроки Фарси»). */
+    private fun fillOldTitles() {
+        if (prefs.titlesFilled) return
+        scope.launch {
+            runCatching {
+                val dao = db.cards()
+                dao.allOnce().filter { (it.source == "ai" || it.source == "rules" || it.source == "folder") && it.file.isBlank() }.forEach { c ->
+                    val full = com.vladislavvest.crowbox.ai.RewriteCheck.fullTitle(c.title, c.summary, c.ocrText, c.category) ?: return@forEach
+                    dao.update(c.copy(title = full, summary = ""))
+                }
+                prefs.titlesFilled = true
             }
         }
     }
