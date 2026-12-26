@@ -104,7 +104,7 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         }
         // заголовки ищем в порядке проходов (иначе одна надпись из двух проходов склеится сама с собой),
         // а текст отдаём сверху вниз
-        headlines = pickHeadlines(items.map { it.second }, items.map { it.third })
+        headlines = pickHeadlines(items.map { fixD(it.second) }, items.map { it.third })
         items.sortBy { it.first }
         val lines = items.map { it.second }
         return clean(lines.joinToString("\n"))
@@ -251,7 +251,27 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         fun clean(raw: String): String = raw.lines()
             .map { it.trim() }
             .filter { line -> line.count { it.isLetterOrDigit() } >= 2 && !isGarbage(line) }
-            .joinToString("\n")
+            .joinToString("\n") { fixD(it) }
+
+        /**
+         * В округлых шрифтах «д» читается как «о»: «Когоа», «С онём рождения». Правим только частые слова,
+         * которые с «о» на месте «д» ничего не значат («для» нельзя: есть имя Оля).
+         */
+        private val dWords = ("когда тогда всегда иногда никогда день дня днём днем дней сегодня где везде года году годы один одна одно " +
+            "дело дела делать сделать дома дом друг друга друзья друзей другой другие другое надо буду будет будут будем деньги денег " +
+            "дата даты добавить удалить найди выбери сюда туда вода воды еда еды рождения ждать жду подарок подарки ещё идея идеи неделя неделю неделе")
+            .split(' ').filter { 'д' in it }.associateBy { it.replace('д', 'о') }
+        private val word = Regex("\\p{L}+")
+
+        fun fixD(line: String): String = word.replace(line) { m ->
+            val w = m.value
+            val right = dWords[w.lowercase()] ?: return@replace w
+            when {
+                w.length > 1 && w.all(Char::isUpperCase) -> right.uppercase()
+                w[0].isUpperCase() -> right.replaceFirstChar(Char::uppercase)
+                else -> right
+            }
+        }
 
         /** Слово со второго прохода годится в заголовок: уверенное, из букв и намного крупнее текста. */
         fun brightWordOk(word: String, conf: Float, height: Int, median: Int): Boolean =

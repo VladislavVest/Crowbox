@@ -23,7 +23,9 @@ class DocReader(private val ctx: Context) {
         val (typed, pages) = pdfText(f)
         val preview = runCatching { savePreview(f, previewTo) }.getOrNull()
         // скан или шрифт без букв внутри: читаем страницы глазами, как скриншот
-        val text = if (readable(typed)) typed else runCatching { ocr(f) }.getOrDefault("").ifBlank { typed }
+        val text = if (readable(typed)) typed else runCatching { ocr(f, 1600) }.getOrDefault("")
+            // слабому телефону могло не хватить памяти: ещё раз, помельче
+            .ifBlank { runCatching { ocr(f, 1100) }.getOrDefault("") }.ifBlank { typed }
         return Result(kind, DocText.tidy(text), pages, preview)
     }
 
@@ -44,9 +46,9 @@ class DocReader(private val ctx: Context) {
         to
     }.firstOrNull()
 
-    private fun ocr(f: File): String {
+    private fun ocr(f: File, width: Int): String {
         val o = Ocr(ctx)
-        return try { pages(f, OCR_PAGES, 1600) { o.read(it) }.joinToString("\n") } finally { runCatching { o.close() } }
+        return try { pages(f, OCR_PAGES, width) { o.read(it) }.joinToString("\n") } finally { runCatching { o.close() } }
     }
 
     /** Рисуем первые [count] страниц шириной [width] и отдаём по одной. */

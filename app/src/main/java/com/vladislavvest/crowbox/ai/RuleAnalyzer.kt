@@ -235,6 +235,8 @@ object RuleAnalyzer {
 
     fun isChat(text: String): Boolean {
         val lower = text.lowercase()
+        // окошко «Когда напомнить?» самого Crowbox: время в строках есть, а переписки нет
+        if ("когда напомнить" in lower && "не напоминать" in lower) return false
         var score = Markers.chat.sumOf { Markers.count(lower, it) }
         if (lower.contains("разблокируйте") || lower.contains("этого отправителя")) score += 3
         // время сообщения стоит после текста («Да 18:21»); одинокое «3:45» — это длительность трека
