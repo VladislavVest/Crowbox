@@ -95,7 +95,8 @@ object RuleAnalyzer {
             listOf("купить", "=цена", "товар", "=заказ", "доставк", "распродаж").none { Markers.count(lower, it) > 0 }
         ) scores[Category.SHOPPING.name] = 0
         // Экран настроек любого приложения
-        if (ScreenParts.isSettings(lower)) add(Category.USEFUL, 3)
+        val settings = ScreenParts.isSettings(lower)
+        if (settings) add(Category.USEFUL, 3)
         // Зарплата «от 80 000 ₽»
         if (salaryRe.containsMatchIn(lower)) add(Category.WORK, 4)
         // Переписка и уведомления — не «Приколы»
@@ -220,6 +221,8 @@ object RuleAnalyzer {
             confidence = when {
                 chat && categoryKey == Category.OTHER.name -> 12 // переписка: ИИ её не перекладывает
                 categoryKey == Category.OTHER.name -> 0
+                // явный экран настроек: других признаков почти нет, ИИ его тоже не перекладывает
+                settings && categoryKey == Category.USEFUL.name && scores.none { (k, v) -> k != categoryKey && v >= 3 } -> 12
                 else -> best?.value ?: 0
             },
         )
