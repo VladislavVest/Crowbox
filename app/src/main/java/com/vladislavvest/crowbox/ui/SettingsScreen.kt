@@ -125,7 +125,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                         Box(
                             Modifier.clip(Corner)
                                 .background(Pal.Ember)
-                                .clickable { Sfx.pop(); if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true }
+                                .clickable { Sfx.pop(); if (CrowApp.SUPPORT_URL.isNotBlank()) { app.prefs.supportOpenedAt = System.currentTimeMillis(); open(CrowApp.SUPPORT_URL) } else supportSoon = true }
                                 .padding(horizontal = 24.dp, vertical = 11.dp),
                         ) {
                             Text(tr("🧡 Поддержать автора", "🧡 Support the author"), style = MaterialTheme.typography.labelLarge, color = Pal.Text)
@@ -184,8 +184,8 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                     Text(tr("🧠 ИИ на телефоне", "🧠 On-device AI"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        tr("Бесплатно и без интернета: модель скачивается один раз (лучше по Wi-Fi), ", "Free and offline: the model downloads once (better over Wi-Fi), ") +
-                            tr("дальше всё думает сам телефон. Без неё карточки делаются по простым правилам.", "then the phone does all the thinking. Without it cards are made by simple rules."),
+                        tr("Скрины ворон разбирает сам, а ИИ потом перепроверяет за ним. Скачивать не обязательно, без ИИ просто больше ошибок с папками. ", "The crow sorts screenshots by himself, and the AI then double-checks him. You don't have to download it, there are just more wrong folders without it. ") +
+                            tr("Бесплатно и без интернета, модель скачивается один раз (лучше по Wi-Fi).", "Free and offline, the model downloads once (better over Wi-Fi)."),
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Spacer(Modifier.height(10.dp))
@@ -242,7 +242,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                             Text(tr("✓ ${app.models.activeTitle} готов", "✓ ${app.models.activeTitle} ready"), style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
                             Spacer(Modifier.height(8.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(tr("Разбирать скрины с помощью ИИ", "Sort screenshots with AI"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(tr("ИИ перепроверяет за вороном", "AI double-checks the crow"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 Switch(
                                     checked = useAi,
                                     onCheckedChange = { useAi = it; app.prefs.useAi = it; if (it) app.prefs.aiCrashed = false },
@@ -253,7 +253,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                             var auto by remember { mutableStateOf(app.refiner.auto) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(tr("Сразу после сканирования", "Right after scanning"), style = MaterialTheme.typography.bodyMedium)
+                                    Text(tr("Включаться самому после новых скринов", "Start by itself after new screenshots"), style = MaterialTheme.typography.bodyMedium)
                                     Text(
                                         when {
                                             app.refiner.weakPhone -> tr("Карточки появляются мгновенно, а ИИ уточняет их следом в фоне. На этом телефоне лучше выключить и запускать кнопкой на главной.", "Cards appear instantly, and the AI refines them in the background. On this phone it's better to turn it off and run it from the home screen button.")

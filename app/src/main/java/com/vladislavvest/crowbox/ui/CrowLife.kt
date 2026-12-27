@@ -73,6 +73,8 @@ class CrowStage {
     var crumbsAt by mutableIntStateOf(0)
     /** Что сейчас написано в облачке: ворон открывает клюв, когда говорит. */
     var saying by mutableStateOf<String?>(null)
+    /** В облачке просьба поддержать автора: под фразой кнопка. */
+    var asking by mutableStateOf(false)
     /** Где на шапке лежат кусочки сыра. */
     var cheeses by mutableStateOf(listOf(Rect.Zero, Rect.Zero))
 

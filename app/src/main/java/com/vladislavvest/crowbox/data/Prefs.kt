@@ -176,6 +176,29 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("helpShown", false)
         set(v) = sp.edit { putBoolean("helpShown", v) }
 
+    /** Когда ворон последний раз просил поддержать автора и когда человек нажал «Поддержать». */
+    var supportAskedAt: Long
+        get() = sp.getLong("supportAskedAt", 0L)
+        set(v) = sp.edit { putLong("supportAskedAt", v) }
+    var supportOpenedAt: Long
+        get() = sp.getLong("supportOpenedAt", 0L)
+        set(v) = sp.edit { putLong("supportOpenedAt", v) }
+
+    /** На ворона уже нажимали: подсказывать про это больше не надо. */
+    var crowTapped: Boolean
+        get() = sp.getBoolean("crowTapped", false)
+        set(v) = sp.edit { putBoolean("crowTapped", v) }
+
+    /** Подсказку «ткни в меня» показали хотя бы раз. */
+    var pokeTold: Boolean
+        get() = sp.getBoolean("pokeTold", false)
+        set(v) = sp.edit { putBoolean("pokeTold", v) }
+
+    /** Человек согласился, что карточки без скринов ворон убирает сам. */
+    var goneAllowed: Boolean
+        get() = sp.getBoolean("goneAllowed", false)
+        set(v) = sp.edit { putBoolean("goneAllowed", v) }
+
     /** Для какой версии уже показали «Что нового и где». */
     var newsSeen: String
         get() = sp.getString("newsSeen", "").orEmpty()

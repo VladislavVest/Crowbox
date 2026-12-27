@@ -35,6 +35,15 @@ object CrowDeeds {
         say
     }.getOrNull()
 
+    /**
+     * Пора ли попросить поддержать автора: не в первые дни после установки, не чаще раза в неделю,
+     * а тех, кто уже открывал страницу поддержки, ворон не трогает три месяца.
+     */
+    fun mayAskSupport(now: Long, installed: Long, asked: Long, opened: Long): Boolean =
+        now - installed >= 5 * DAY && now - asked >= 7 * DAY && now - opened >= 90 * DAY
+
+    private const val DAY = 86_400_000L
+
     /** Дело сделано: сказать про него. */
     fun say(deed: String) {
         if (CrowApp.instance.prefs.crowTalk) next(deed)?.let { last.value = Say(it, deed) }

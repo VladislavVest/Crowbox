@@ -278,10 +278,16 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             }
                             if (pendingAi > 0 && model is ModelManager.State.Ready && app.prefs.useAi) {
                                 GhostButton(tr("🧠  Уточнить с ИИ: $pendingAi ${com.vladislavvest.crowbox.scan.ruForm(pendingAi.toLong(), "карточку", "карточки", "карточек")}", "🧠  Refine with AI: $pendingAi cards"), Modifier.fillMaxWidth()) { app.refiner.start() }
-                                if (app.refiner.weakPhone) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(tr("На этом телефоне ИИ медленный (минута-две на карточку). Можно оставить его работать и пользоваться приложением.", "AI is slow on this phone (a minute or two per card). You can leave it running and keep using the app."), style = MaterialTheme.typography.bodySmall)
-                                }
+                                Spacer(Modifier.height(4.dp))
+                                // карточки уже разложены: кнопка не обязательна, и это должно быть видно
+                                Text(
+                                    when {
+                                        app.refiner.weakPhone -> tr("Я уже всё разложил. ИИ может перепроверить за мной, но здесь он медленный: минута-две на карточку. Нажимай, если много легло не туда.", "I've already sorted everything. The AI can double-check me, but it's slow here: a minute or two per card. Tap if many cards are in the wrong place.")
+                                        app.refiner.auto -> tr("Я уже всё разложил. ИИ перепроверит за мной папки. Нажимать не обязательно: после новых скринов он включается сам.", "I've already sorted everything. The AI will double-check the folders. You don't have to tap: it starts by itself after new screenshots.")
+                                        else -> tr("Я уже всё разложил. ИИ перепроверит за мной папки. Нажимай, если много легло не туда.", "I've already sorted everything. The AI will double-check the folders. Tap if many cards are in the wrong place.")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
                         }
                     }
@@ -295,10 +301,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             CrowPicture(Modifier.size(60.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(tr("Разложил по-простому. Хочешь точнее?", "Sorted the simple way. Want it more precise?"), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
+                                Text(tr("Я всё разложил. Хочешь точнее?", "All sorted. Want it more precise?"), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
                                 Text(
-                                    tr("Скачай бесплатный ИИ: он работает без интернета и сам перепроверит скрины. Около ${rec.approxMb} МБ, лучше по Wi‑Fi.",
-                                        "Download the free AI: it works offline and will re-check your screenshots by itself. About ${rec.approxMb} MB, better over Wi‑Fi."),
+                                    tr("Бесплатный ИИ сам перепроверит за мной папки, без интернета. Не обязательно, но ошибок будет меньше. Около ${rec.approxMb} МБ, лучше по Wi‑Fi.",
+                                        "The free AI double-checks my folders by itself, offline. Optional, but there will be fewer mistakes. About ${rec.approxMb} MB, better over Wi‑Fi."),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -323,8 +329,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         Spacer(Modifier.height(10.dp))
                         Text(
                             if (model is ModelManager.State.Downloading) tr("ИИ скачивается… Пока разбираю по простым правилам.", "AI is downloading… Sorting by simple rules for now.")
-                            else if (app.refiner.fastMode) tr("ИИ ещё не скачан, поэтому папки выбираю по простым правилам. Скачай лёгкий ИИ (350 МБ) в Меню ☰ → ИИ: он сам будет выбирать папки, быстро и без интернета.", "AI isn't downloaded yet, so I pick folders by simple rules. Download the light AI in menu ☰ (350 MB): it will pick folders by itself, fast and offline.")
-                            else tr("ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в Меню ☰ → ИИ.", "AI isn't downloaded yet, so I sort by simple rules. You can download it in menu ☰."),
+                            else tr("Скрины разбираю сам. Хочешь точнее, скачай бесплатный ИИ в Меню ☰ → ИИ: он будет перепроверять за мной. Можно и без него.", "I sort screenshots by myself. For better results download the free AI in Menu ☰ → AI: it will double-check me. It works without it too."),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -724,7 +729,7 @@ private fun GoneCards() {
     Spacer(Modifier.height(10.dp))
     Panel(Modifier.fillMaxWidth()) {
         Text(
-            if (f.asked) tr("Не вижу скринов сразу у многих карточек: $n. Ты их удалил?", "Screenshots are missing for many cards at once: $n. Did you delete them?")
+            if (f.asked) tr("Нашёл $n $word без скринов: их на телефоне уже нет. Убрать?", "Found $n cards without screenshots: those are no longer on the phone. Remove them?")
             else tr("Убрал $n $word: их скринов на телефоне уже нет", "Removed $n cards: their screenshots are no longer on the phone"),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -758,9 +763,25 @@ private fun CrowSaysBubble(stage: CrowStage, modifier: Modifier) {
     }
     suspend fun tell(say: String?) {
         if (say == null) return
+        stage.asking = false
         text = say
         kotlinx.coroutines.delay((com.vladislavvest.crowbox.data.CrowSays.seconds(say) * 1000).toLong())
         text = null
+    }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val installed = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).firstInstallTime }.getOrDefault(Long.MAX_VALUE) }
+    /** Редкая просьба поддержать автора. Висит дольше обычного, чтобы успели прочитать и нажать. */
+    suspend fun askSupport(): Boolean {
+        val p = app.prefs
+        val now = System.currentTimeMillis()
+        if (!p.crowTalk || !p.crowTapped || CrowApp.SUPPORT_URL.isBlank() || !com.vladislavvest.crowbox.data.CrowDeeds.mayAskSupport(now, installed, p.supportAskedAt, p.supportOpenedAt)) return false
+        val say = com.vladislavvest.crowbox.data.CrowDeeds.next("support") ?: return false
+        p.supportAskedAt = now
+        stage.asking = true
+        text = say
+        kotlinx.coroutines.delay(25_000)
+        text = null
+        return true
     }
     val deeds = com.vladislavvest.crowbox.data.CrowDeeds
     // закончил дело — фраза о нём; про одно и то же дважды не говорит, даже если экран открыли заново
@@ -779,14 +800,23 @@ private fun CrowSaysBubble(stage: CrowStage, modifier: Modifier) {
     val said by deeds.last.collectAsState()
     LaunchedEffect(work, said) {
         text = null
+        var spoken = 0
         val s = said
         if (s != null && !s.shown && s.deed != "done") {
             s.shown = true
             tell(s.text)
             kotlinx.coroutines.delay((25_000L..45_000L).random())
         } else kotlinx.coroutines.delay(if (work == null) (10_000L..20_000L).random() else 1200) // короткую проверку не комментируем, сразу будет итог
+        var poke = true
         while (true) {
-            if (app.prefs.crowTalk) tell(if (work != null) deeds.next(work) else runCatching { com.vladislavvest.crowbox.data.CrowSays.next() }.getOrNull())
+            // пока на ворона не нажали, через раз подсказывает, что на него можно нажать; молчаливый ворон скажет это один раз
+            val hint = work == null && !app.prefs.crowTapped && if (app.prefs.crowTalk) poke else !app.prefs.pokeTold
+            // с порога не просит: сначала просто поболтает
+            if (work == null && spoken >= 1 && askSupport()) Unit
+            else if (hint) deeds.next("poke")?.let { app.prefs.pokeTold = true; tell(it) }
+            else if (app.prefs.crowTalk) tell(if (work != null) deeds.next(work) else runCatching { com.vladislavvest.crowbox.data.CrowSays.next() }.getOrNull())
+            poke = !poke
+            spoken++
             kotlinx.coroutines.delay((if (work != null) 5_000L..9_000L else 30_000L..60_000L).random())
         }
     }
@@ -801,11 +831,23 @@ private fun CrowSaysBubble(stage: CrowStage, modifier: Modifier) {
             text?.let { last = it }
             // короткая фраза прижата к клюву, хвостик всегда под облачком; кант отделяет его от луны
             Column(Modifier.width(262.dp).clickable(remember { MutableInteractionSource() }, indication = null) { text = null }, horizontalAlignment = Alignment.End) {
-                Box(Modifier.widthIn(min = 150.dp).clip(Corner).background(Pal.Paper).border(1.5.dp, Pal.Night, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Box(Modifier.widthIn(min = 150.dp).clip(Corner).background(Pal.Paper).border(1.5.dp, Pal.Night, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) { Column {
                     // облачку некуда расти над вороном, поэтому крупный шрифт телефона здесь растёт только чуть-чуть
                     val st = MaterialTheme.typography.bodyMedium
                     val k = fs.coerceAtMost(1.1f) / fs
                     Text(last, style = st.copy(fontSize = st.fontSize * k * 0.95f, lineHeight = st.lineHeight * k * 0.9f), color = Pal.Night)
+                    if (stage.asking) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            tr("🧡 Поддержать", "🧡 Support"), style = st.copy(fontSize = st.fontSize * k), color = Pal.Text,
+                            modifier = Modifier.clip(Corner).background(Pal.Ember).clickable {
+                                Sfx.pop()
+                                app.prefs.supportOpenedAt = System.currentTimeMillis()
+                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(CrowApp.SUPPORT_URL))) }
+                                text = null
+                            }.padding(horizontal = 16.dp, vertical = 9.dp),
+                        )
+                    } }
                 }
                 // хвостик показывает на клюв
                 val paper = Pal.Paper

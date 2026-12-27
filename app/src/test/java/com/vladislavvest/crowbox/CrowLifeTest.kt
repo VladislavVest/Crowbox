@@ -1,6 +1,7 @@
 package com.vladislavvest.crowbox
 
 import com.vladislavvest.crowbox.data.Card
+import com.vladislavvest.crowbox.data.CrowDeeds
 import com.vladislavvest.crowbox.scan.Gone
 import com.vladislavvest.crowbox.ui.Cheese
 import com.vladislavvest.crowbox.watch.WatchSays
@@ -18,13 +19,24 @@ class CrowLifeTest {
         val en = deeds("en")
         assertEquals(ru.keys.toList(), en.keys.toList())
         // всё, про что ворон умеет говорить, есть в обоих файлах
-        for (k in listOf("scan", "read", "think", "dups", "dups0", "new", "none", "docs", "ai", "done", "order", "folder", "gone", "cheese1", "cheese2", "cheese3")) assertTrue(k, k in ru)
+        for (k in listOf("scan", "read", "think", "dups", "dups0", "new", "none", "docs", "ai", "done", "order", "folder", "gone", "cheese1", "cheese2", "cheese3", "poke", "support")) assertTrue(k, k in ru)
         ru.forEach { (k, v) -> assertEquals(k, v.size, en.getValue(k).size) }
         for (all in listOf(ru, en)) {
             val lines = all.values.flatten()
             assertEquals(lines.size, lines.toSet().size)
             lines.forEach { assertTrue(it, it.length in 5..110 && '—' !in it) }
         }
+    }
+
+    @Test fun supportAskedRarely() {
+        val day = 86_400_000L
+        val t = 1000 * day
+        fun may(installedAgo: Int, askedAgo: Int, openedAgo: Int) = CrowDeeds.mayAskSupport(t, t - installedAgo * day, t - askedAgo * day, t - openedAgo * day)
+        assertTrue(may(5, 1000, 1000))
+        assertFalse(may(4, 1000, 1000))
+        assertFalse(may(100, 6, 1000))
+        assertTrue(may(100, 7, 1000))
+        assertFalse(may(100, 30, 89))
     }
 
     @Test fun goneOnlyDeletedShots() {

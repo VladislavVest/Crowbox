@@ -211,7 +211,8 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLand
             while (true) {
                 kotlinx.coroutines.delay(4000L + Random.nextLong(6000L))
                 Cheese.refill(System.currentTimeMillis())
-                if (flight.isRunning || stage.busy) continue
+                // просит поддержать автора: стоит на месте, чтобы облачко с кнопкой не прыгало за ним
+                if (flight.isRunning || stage.busy || (stage.asking && stage.saying != null)) continue
                 // много снега — ворон стряхивает его
                 if (snowAmount > 0.6f && Random.nextInt(3) > 0) {
                     launch { dropSnow() }
@@ -312,6 +313,7 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLand
                 }
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                CrowApp.instance.prefs.crowTapped = true
                 Sfx.cawTap()
                 // меню закрыло бы полёт, поэтому сначала ворон летит, потом задания
                 if (still || flight.isRunning || !art.ready) onLanded()
