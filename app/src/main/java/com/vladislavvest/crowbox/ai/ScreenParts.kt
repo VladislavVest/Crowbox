@@ -13,7 +13,7 @@ object ScreenParts {
     /** Кнопки под уведомлением. Одна «Ответить» бывает и в комментариях, поэтому нужны две. */
     private val noticeButtons = listOf("ответить", "прочитан", "пометить", "отметить", "без звука", "выключить звук", "отключить звук", "архивировать", "reply", "mark as read", "mute", "archive")
 
-    private fun isButtons(line: String): Boolean = line.lowercase().let { l -> l.split(Regex("\\s+")).size <= 7 && noticeButtons.count { it in l } >= 2 }
+    private fun isButtons(line: String): Boolean = com.vladislavvest.crowbox.scan.Ocr.unmix(line).lowercase().let { l -> l.split(Regex("\\s+")).size <= 7 && noticeButtons.count { it in l } >= 2 }
 
     /** Убрать уведомление, всплывшее поверх скрина. Если кроме уведомлений ничего нет, это и есть суть: оставляем. */
     fun dropNotice(text: String): String {

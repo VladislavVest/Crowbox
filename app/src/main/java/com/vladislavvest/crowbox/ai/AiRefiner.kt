@@ -25,13 +25,20 @@ class AiRefiner(private val app: CrowApp) {
      * и описание-надпись из кадра («WORLD LIBRARY / HALLOWEEN 04»). Берём то, что сейчас дают правила.
      */
     internal fun repair(title: String, summary: String, a: Analysis): Pair<String?, String?> {
+        val shop = a.category == Category.SHOPPING.name
+        // название из чужого: кнопки уведомления, вывеска магазина, хвост «для умывания»
+        val alien = ScreenParts.isNotice(title) || shop && (ScreenParts.isTail(title) || ScreenParts.isShopLine(title))
         val t = a.title.trim().takeIf {
-            !RuleAnalyzer.titleLike(title) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
+            (alien || !RuleAnalyzer.titleLike(title)) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
         }
         // у фильма описание со скрина: «Chaos Walking · 2021, фантастика», а не «Кино бесплатно»
         val movie = a.category == Category.MOVIES.name && a.summary != summary.trim() &&
             (" · " in a.summary || RuleAnalyzer.isGenreLine(a.summary)) &&
             (" · " !in summary || !RuleAnalyzer.origOk(summary.substringBefore(" · ")))
+        // описание из чужого убираем, даже если взамен ничего нет
+        if (ScreenParts.isNotice(summary) || shop && ScreenParts.isShopLine(summary)) {
+            return t to a.summary.trim().takeUnless { summaryBroken(it, t ?: title) }.orEmpty()
+        }
         val s = a.summary.trim().takeIf { (summaryBroken(summary, title) || movie) && it.isNotBlank() && !summaryBroken(it, t ?: title) }
         return t to s
     }
@@ -185,21 +192,43 @@ class AiRefiner(private val app: CrowApp) {
                 _state.value = State(running = true, step = tr("Ворон перепроверяет по правилам…", "The crow is rechecking by rules…"), total = cards.size)
                 val cats = app.categories.value
                 val moved = ArrayList<Triple<Long, String, String>>()
-                cards.forEach { c ->
+                val renamed = ArrayList<Triple<Long, String, String>>()
+                val described = ArrayList<Triple<Long, String, String>>()
+                cards.forEachIndexed { i, card ->
+                    coroutineContext.ensureActive()
+                    // человек мог успеть поправить или удалить карточку
+                    val c = dao.byIdOnce(card.id) ?: return@forEachIndexed
                     val r = if (c.file.isNotBlank()) DocAnalyzer.ofCard(c, cats) else RuleAnalyzer.analyze(c.ocrText, cats)
-                    if (!c.folderByHand && r.category != c.category && r.category != Category.OTHER.name) {
-                        dao.update(c.copy(category = r.category, action = r.action.ifBlank { c.action }))
-                        moved += Triple(c.id, c.category, r.category)
+                    val move = !c.folderByHand && r.category != c.category && r.category != Category.OTHER.name
+                    // испорченные надписи меняем, хорошие не трогаем; свои названия хозяина тоже
+                    val (t, s) = if (c.file.isNotBlank() || c.titleByHand(own)) null to null else repair(c.title, c.summary, r)
+                    if (move || t != null || s != null) {
+                        dao.update(c.copy(
+                            category = if (move) r.category else c.category,
+                            action = if (move) r.action.ifBlank { c.action } else c.action,
+                            title = t ?: c.title, summary = s ?: c.summary,
+                        ))
                     }
+                    if (move) moved += Triple(c.id, c.category, r.category)
+                    noteTexts(c, t ?: c.title, s ?: c.summary, renamed, described)
+                    _state.value = _state.value.copy(done = i + 1)
                 }
                 _state.value = State(
                     lastResult = tr("Ворон перепроверил карточек: ${cards.size}", "Cards rechecked: ${cards.size}") +
                         if (moved.isEmpty()) tr(". Все лежат на своих местах", ". Everything is in its place") else tr(". Переложил: ${moved.size}", ". Moved: ${moved.size}"),
-                    moved = moved, checked = cards.size,
+                    moved = moved, checked = cards.size, renamed = renamed, described = described,
                 )
                 com.vladislavvest.crowbox.ui.Sfx.caw()
             }
         }
+    }
+
+    /** Запомнить прежние надписи (для «вернуть») и записать перемену в отчёт. */
+    private fun noteTexts(old: Card, title: String, summary: String, renamed: MutableList<Triple<Long, String, String>>, described: MutableList<Triple<Long, String, String>>) {
+        val t = title.trim() != old.title.trim()
+        if (!t && summary.trim() == old.summary.trim()) return
+        previous.putIfAbsent(old.id, old.title to old.summary)
+        if (t) renamed += Triple(old.id, old.title, title) else described += Triple(old.id, old.title, old.title)
     }
 
     /** Остановить (например, на время сканирования). */
@@ -566,6 +595,7 @@ class AiRefiner(private val app: CrowApp) {
         var llm: LlmAnalyzer? = null
         var improved = 0
         val renamed = ArrayList<Triple<Long, String, String>>()
+        val described = ArrayList<Triple<Long, String, String>>()
         val moved = ArrayList<Triple<Long, String, String>>()
         val own0 = app.prefs.titleExamples.map { it.second }
         val scans = prescan(queue.filter { (force || it.source == "rules") && !it.titleByHand(own0) })
@@ -653,14 +683,14 @@ class AiRefiner(private val app: CrowApp) {
                 )
                 improved++
                 if (res.category != fresh.category) moved += Triple(fresh.id, fresh.category, res.category)
-                if (res.title.trim() != fresh.title.trim()) renamed += Triple(fresh.id, fresh.title, res.title)
+                noteTexts(fresh, res.title, res.summary, renamed, described)
                 // Первая карточка прошла — значит памяти хватает, флаг «упало» больше не нужен
                 app.prefs.aiLoading = false
             }
             _state.value = State(
                 lastResult = (if (quickMode) tr("Ворон проверил карточек: $improved", "Cards checked by the crow: $improved") else tr("ИИ уточнил карточек: $improved", "Cards refined by AI: $improved")) +
                     if (moved.isNotEmpty()) tr(". Переложил в другие папки: ${moved.size}", ". Moved to other folders: ${moved.size}") else tr(". Все лежали на своих местах", ". Everything was in its place"),
-                moved = moved, checked = improved, renamed = renamed,
+                moved = moved, checked = improved, renamed = renamed, described = described,
             )
             if (improved > 0) com.vladislavvest.crowbox.ui.Sfx.caw()
         } catch (e: kotlinx.coroutines.CancellationException) {
