@@ -104,7 +104,7 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         }
         // заголовки ищем в порядке проходов (иначе одна надпись из двух проходов склеится сама с собой),
         // а текст отдаём сверху вниз
-        headlines = pickHeadlines(items.map { fixD(it.second) }, items.map { it.third })
+        headlines = pickHeadlines(items.map { fixD(unmix(it.second)) }, items.map { it.third })
         items.sortBy { it.first }
         val lines = items.map { it.second }
         return clean(lines.joinToString("\n"))
@@ -251,7 +251,19 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         fun clean(raw: String): String = raw.lines()
             .map { it.trim() }
             .filter { line -> line.count { it.isLetterOrDigit() } >= 2 && !isGarbage(line) }
-            .joinToString("\n") { fixD(it) }
+            .joinToString("\n") { fixD(unmix(it)) }
+
+        private const val mixLat = "ABCEHKMOPTXYUaceopxyub"
+        private const val mixCyr = "АВСЕНКМОРТХУИасеорхуиь"
+
+        /** «ОТВЕТUTb» → «ОТВЕТИТЬ»: в русское слово попали похожие латинские буквы. */
+        fun unmix(line: String): String = word.replace(line) { m ->
+            val w = m.value
+            val lat = w.count { it in 'a'..'z' || it in 'A'..'Z' }
+            if (lat == 0 || lat * 2 > w.length || w.length < 4 || w.any { (it in 'a'..'z' || it in 'A'..'Z') && it !in mixLat }) w
+            else w.map { c -> mixLat.indexOf(c).let { i -> if (i >= 0) mixCyr[i] else c } }.joinToString("")
+                .let { r -> if (r.count(Char::isUpperCase) * 2 > r.length) r.uppercase() else r }
+        }
 
         /**
          * В округлых шрифтах «д» читается как «о»: «Когоа», «С онём рождения». Правим только частые слова,
