@@ -670,8 +670,11 @@ class AiRefiner(private val app: CrowApp) {
                     .let { r -> chatSummary?.let { s -> r.copy(summary = s) } ?: r }
                     .let { r -> if (lockTitle) r else RewriteCheck.fullTitle(r.title, r.summary, fresh.ocrText, r.category)?.let { r.copy(title = it, summary = "") } ?: r }
                 if (res.category == fresh.category && res.title == fresh.title && res.summary == fresh.summary && fresh.source != "rules") { improved++; return@forEachIndexed }
+                // ИИ думает минутами: за это время человек мог удалить карточку, подписать её или отметить «Готово»
+                val now = dao.byIdOnce(fresh.id) ?: return@forEachIndexed
                 dao.update(
                     fresh.copy(
+                        done = now.done, why = now.why, sorted = now.sorted, fresh = now.fresh,
                         category = res.category,
                         title = res.title,
                         summary = res.summary,

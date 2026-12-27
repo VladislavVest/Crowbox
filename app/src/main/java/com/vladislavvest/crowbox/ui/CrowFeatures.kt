@@ -82,7 +82,7 @@ internal fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composab
 
 /** Задания ворону. */
 @Composable
-fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -> Unit) {
+fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -> Unit, openReview: () -> Unit = {}) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val scope = rememberCoroutineScope()
@@ -109,6 +109,7 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
         else -> CrowDialog(tr("Что сделать?", "What should I do?"), onDismiss, crow = true) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Разобрать", "Sorting"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+                GhostButton(tr("👍  Оставить или выкинуть?", "👍  Keep or toss?"), Modifier.fillMaxWidth()) { close(openReview) }
                 GhostButton(tr("🔄  Перепроверь все папки", "🔄  Recheck all folders"), Modifier.fillMaxWidth()) {
                     close { app.refiner.recheck(null); toast(ctx, tr("Ворон перепроверяет все папки…", "The crow is rechecking all folders…")) }
                 }
@@ -175,7 +176,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
     val month = 30L * 86_400_000
     val now = System.currentTimeMillis()
     val groups = remember(cards) {
-        val free = cards.filter { !app.isLocked(it.category) && !it.folderByHand }
+        val free = cards.filter { !app.isLocked(it.category) && !it.folderByHand && it.why.isBlank() }
         listOf(
             Triple(tr("🔁 Повторы", "🔁 Duplicates"), Dedup.duplicates(cards.filter { !app.isLocked(it.category) }), true),
             Triple(tr("😂 Приколы старше месяца", "😂 Funny ones older than a month"), free.filter { it.category == Category.FUN.name && it.takenAt < now - month }, true),
@@ -252,7 +253,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
                 Text(tr("И сами скрины из галереи (в корзину)", "Also the screenshots from the gallery (to trash)"), style = MaterialTheme.typography.bodySmall, color = if (withScreens) Pal.Gold else Pal.Muted)
             }
         }
-        Text(tr("Карточки, которые ты поправил сам, и секретные папки уборка не трогает.", "Clean up doesn't touch cards you edited yourself or secret folders."), style = MaterialTheme.typography.bodySmall)
+        Text(tr("Карточки, которые ты поправил или подписал сам, и секретные папки уборка не трогает.", "Clean up doesn't touch cards you edited or added a note to, or secret folders."), style = MaterialTheme.typography.bodySmall)
     }
 }
 

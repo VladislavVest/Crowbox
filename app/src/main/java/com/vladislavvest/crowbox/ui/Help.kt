@@ -52,8 +52,8 @@ private val pages get() = listOfNotNull(
     ),
     HelpPage(
         "✏️", tr("Карточки", "Cards"),
-        tr("❓ Как исправить название или описание?\nОткрой карточку → нажми ✏️ вверху → поправь → «Сохранить». Я запомню, как ты называешь такие скрины.\n\n❓ Как переложить в другую папку?\nОткрой карточку → строчка «📁 Папка» → выбери другую. Похожие скрины потом положу так же.\n\n❓ Как переложить или удалить несколько сразу?\nВ папке зажми карточку, отметь нужные → «🗂 Перенести», «📤 Поделиться» или «🗑 Удалить».\n\n❓ Как отметить, что уже посмотрел?\nВ карточке нажми «Посмотрел», «Прочитал» и т.п. Она уйдёт во вкладку «Готово».\n\n❓ Удалил скрин из галереи, что с карточкой?\nВ первый раз спрошу, потом буду убирать сам и говорить об этом. Рядом кнопка «↩ Вернуть». Документы, карточки с напоминанием и те, что ты сам переложил, не трогаю.",
-            "❓ How to fix a title or description?\nOpen the card → tap ✏️ at the top → edit → «Save». I remember how you name such screenshots.\n\n❓ How to move a card to another folder?\nOpen the card → the «📁 Folder» line → pick another one. Similar screenshots will go there too.\n\n❓ How to move or delete several at once?\nIn a folder long-press a card, tick the ones you need → «🗂 Move», «📤 Share» or «🗑 Delete».\n\n❓ How to mark something as done?\nIn the card tap «Watched», «Read» and so on. It moves to the «Done» tab.\n\n❓ I deleted a screenshot from the gallery, what about its card?\nThe first time I ask, later I remove it by myself and tell you. There is an «↩ Undo» button. I don't touch documents, cards with a reminder and cards you moved by hand."),
+        tr("❓ Как исправить название или описание?\nОткрой карточку → нажми ✏️ вверху → поправь → «Сохранить». Я запомню, как ты называешь такие скрины.\n\n❓ Как переложить в другую папку?\nОткрой карточку → строчка «📁 Папка» → выбери другую. Похожие скрины потом положу так же.\n\n❓ Как не забыть, зачем сохранил?\nОткрой карточку → «📝 Зачем сохранил» → напиши пару слов, например «Саня советовал». По ним работает поиск, и в напоминании они тоже будут.\n\n❓ Как переложить или удалить несколько сразу?\nВ папке зажми карточку, отметь нужные → «🗂 Перенести», «📤 Поделиться» или «🗑 Удалить».\n\n❓ Как отметить, что уже посмотрел?\nВ карточке нажми «Посмотрел», «Прочитал» и т.п. Она уйдёт во вкладку «Готово».\n\n❓ Удалил скрин из галереи, что с карточкой?\nВ первый раз спрошу, потом буду убирать сам и говорить об этом. Рядом кнопка «↩ Вернуть». Документы, карточки с напоминанием и те, что ты сам переложил, не трогаю.",
+            "❓ How to fix a title or description?\nOpen the card → tap ✏️ at the top → edit → «Save». I remember how you name such screenshots.\n\n❓ How to move a card to another folder?\nOpen the card → the «📁 Folder» line → pick another one. Similar screenshots will go there too.\n\n❓ How to remember why I saved it?\nOpen the card → «📝 Why I saved it» → write a couple of words, like «Sam recommended it». Search finds them, and the reminder shows them too.\n\n❓ How to move or delete several at once?\nIn a folder long-press a card, tick the ones you need → «🗂 Move», «📤 Share» or «🗑 Delete».\n\n❓ How to mark something as done?\nIn the card tap «Watched», «Read» and so on. It moves to the «Done» tab.\n\n❓ I deleted a screenshot from the gallery, what about its card?\nThe first time I ask, later I remove it by myself and tell you. There is an «↩ Undo» button. I don't touch documents, cards with a reminder and cards you moved by hand."),
     ),
     HelpPage(
         "🗂", tr("Папки", "Folders"),
@@ -62,8 +62,8 @@ private val pages get() = listOfNotNull(
     ),
     HelpPage(
         "🪶", tr("Задания ворону", "Crow tasks"),
-        tr("❓ Как дать задание?\nНа главном нажми «Задания ворону» или на меня самого: сделаю круг и открою список. Там «🔄 Перепроверь все папки», «🔁 Найди повторы», «✨ Поправить надписи в папке…», «🧹 Уборка».\n\n❓ А для души?\nТам же: «🎲 Что посмотреть сегодня?», «📊 Итоги месяца» и «🪺 Гнездо ворона» с сокровищами.\n\n❓ Кнопки «Сразу в дело»\nВ карточке: позвонить по номеру, открыть адрес на карте, добавить дату в календарь, «🔳 Открыть QR-код». Перед QR я покажу, куда он ведёт.",
-            "❓ How to give a task?\nOn the home screen tap «Crow tasks» or me: I fly a circle and open the list. There: «🔄 Recheck all folders», «🔁 Find duplicates», «✨ Fix texts in a folder…», «🧹 Clean up».\n\n❓ And for fun?\nSame place: «🎲 What to watch tonight?», «📊 Month in review» and «🪺 Crow's nest» with treasures.\n\n❓ «Act on it» buttons\nIn a card: call a number, open an address on the map, add a date to the calendar, «🔳 Open QR code». Before a QR I show where it leads."),
+        tr("❓ Как дать задание?\nНа главном нажми «Задания ворону» или на меня самого: сделаю круг и открою список. Там «🔄 Перепроверь все папки», «🔁 Найди повторы», «✨ Поправить надписи в папке…», «🧹 Уборка».\n\n❓ Карточек накопилось слишком много\n«Задания ворону» → «👍 Оставить или выкинуть?». Покажу по одной: вправо оставить, влево выкинуть, вверх напомнить потом. Ошибся, жми «↩ Вернуть». Скрины в галерее не трогаю.\n\n❓ А для души?\nТам же: «🎲 Что посмотреть сегодня?», «📊 Итоги месяца» и «🪺 Гнездо ворона» с сокровищами.\n\n❓ Кнопки «Сразу в дело»\nВ карточке: позвонить по номеру, открыть адрес на карте, добавить дату в календарь, «🔳 Открыть QR-код». Перед QR я покажу, куда он ведёт.",
+            "❓ How to give a task?\nOn the home screen tap «Crow tasks» or me: I fly a circle and open the list. There: «🔄 Recheck all folders», «🔁 Find duplicates», «✨ Fix texts in a folder…», «🧹 Clean up».\n\n❓ Too many cards?\n«Crow tasks» → «👍 Keep or toss?». I show them one by one: right to keep, left to toss, up to remind later. A slip? Tap «↩ Undo». Screenshots in the gallery stay.\n\n❓ And for fun?\nSame place: «🎲 What to watch tonight?», «📊 Month in review» and «🪺 Crow's nest» with treasures.\n\n❓ «Act on it» buttons\nIn a card: call a number, open an address on the map, add a date to the calendar, «🔳 Open QR code». Before a QR I show where it leads."),
     ),
     if (!WATCH) null else HelpPage(
         "⏰", tr("Соцсети под присмотром", "Social apps on watch"),
@@ -83,11 +83,17 @@ private val pages get() = listOfNotNull(
 )
 
 /** Что нового в этой версии. Меняешь список — меняй и номер, тогда его покажут один раз. */
-private const val NEWS = "0.2.4"
+private const val NEWS = "0.2.5"
 
 private class News(val icon: String, val what: String, val where: String)
 
-private val news get() = listOfNotNull(
+private val news get() = listOf(
+    News("👍", tr("Разбираем карточки смахиванием, я комментирую", "Swipe through your cards, I comment"), tr("«Задания ворону» → «Оставить или выкинуть?»", "«Crow tasks» → «Keep or toss?»")),
+    News("📝", tr("Заметка «Зачем сохранил»", "A note: why I saved it"), tr("открой карточку, строчка под напоминанием", "open a card, the line under the reminder")),
+) + if (CrowApp.instance.prefs.newsSeen == "0.2.4") emptyList() else news024
+
+/** Прошлое большое обновление: для тех, кто перескочил через него. */
+private val news024 get() = listOfNotNull(
     News("📄", tr("Нахожу и читаю PDF, Word и Excel", "I find and read PDF, Word and Excel"), if (DOCS) tr("главный экран → «Найти PDF, Word и Excel»", "home screen → «Find PDF, Word and Excel»") else tr("в другом приложении «Поделиться» → Crowbox", "in another app «Share» → Crowbox")),
     if (!WATCH) null else News("⏰", tr("Каркаю, если засидишься в ТикТоке, Ютубе или Инсте", "I caw if you scroll TikTok, YouTube or Instagram too long"), tr("«Задания ворону» → «⏱ Посторожи меня в соцсетях»", "«Crow tasks» → «⏱ Keep an eye on my social media»")),
     News("🎨", tr("Новый вид и четыре темы", "New look and four themes"), tr("Меню ☰ → «Вид и звук»", "Menu ☰ → «Look and sound»")),

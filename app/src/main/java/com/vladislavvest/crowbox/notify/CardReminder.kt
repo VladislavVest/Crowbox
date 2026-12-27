@@ -34,6 +34,9 @@ object CardReminder {
     /** Когда напомнить про карточку (0 — не напоминать). */
     fun at(id: Long): Long = prefs(CrowApp.instance).getLong("r$id", 0L)
 
+    /** Все будущие напоминания. */
+    fun times(): List<Long> = prefs(CrowApp.instance).all.values.filterIsInstance<Long>().filter { it > System.currentTimeMillis() }
+
     fun schedule(ctx: Context, card: Card, time: Long) {
         val delay = (time - System.currentTimeMillis()).coerceAtLeast(0)
         val req = OneTimeWorkRequestBuilder<Worker>()
@@ -83,7 +86,7 @@ object CardReminder {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(when {
                     secret -> hiddenText
                     sub != null -> card.title + tr("\nЕсли подписка не нужна, отмени её заранее", "\nIf you don't need it, cancel in advance")
-                    else -> card.title + if (card.summary.isNotBlank()) "\n" + card.summary else ""
+                    else -> listOf(card.title, card.summary, card.why).filter { it.isNotBlank() }.joinToString("\n")
                 }))
                 .setContentIntent(open)
                 .setAutoCancel(true)

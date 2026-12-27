@@ -36,8 +36,10 @@ object SmartSearch {
         val q = query.trim().lowercase()
         if (q in service) return filter(cards, query, cats)
         val keys = catKeys(q, cats)
-        return cards.filter { it.id in ftsIds || it.category in keys }
+        return cards.filter { it.id in ftsIds || it.category in keys || (it.why.isNotBlank() && words(q).all(it.why.lowercase()::contains)) }
     }
+
+    private fun words(q: String) = q.split(Regex("\\s+")).filter { it.isNotBlank() }
 
     private val service = setOf("в планах", "планы", "в план", "to do", "todo", "готово", "сделано", "готовые", "done")
 
@@ -60,10 +62,10 @@ object SmartSearch {
         if (q == "готово" || q == "сделано" || q == "готовые" || q == "done") return cards.filter { it.done }
 
         val catKeys = catKeys(q, cats)
-        val words = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val words = words(q)
         return cards.filter { card ->
             if (card.category in catKeys) return@filter true
-            val text = (card.title + "\n" + card.summary + "\n" + card.details + "\n" + card.link + "\n" + card.ocrText).lowercase()
+            val text = (card.title + "\n" + card.summary + "\n" + card.details + "\n" + card.why + "\n" + card.link + "\n" + card.ocrText).lowercase()
             text.contains(q) || words.all { text.contains(it) }
         }
     }

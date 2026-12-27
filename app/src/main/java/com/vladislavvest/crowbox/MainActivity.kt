@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
                             openSettings = { nav.navigate("settings") },
                             openHelp = { nav.navigate("help") },
                             openShots = { nav.navigate("folders") },
+                            openReview = { nav.navigate("review") },
                         )
                     }
                     composable("cat/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) {
@@ -85,6 +86,9 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("card/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                         CardScreen(id = it.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
+                    }
+                    composable("review") {
+                        com.vladislavvest.crowbox.ui.ReviewScreen(onBack = { nav.popBackStack() }, openCard = { id -> nav.navigate("card/$id") })
                     }
                     composable("folders") {
                         SettingsScreen(onBack = { nav.popBackStack() }, start = "shots")

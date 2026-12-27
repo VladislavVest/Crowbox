@@ -75,13 +75,13 @@ object Dedup {
 
     fun pairKey(a: Long, b: Long) = if (a < b) "$a-$b" else "$b-$a"
 
-    /** Повторы: все карточки, кроме самой ранней, и кроме поправленных руками. */
+    /** Повторы: все карточки, кроме самой ранней, и кроме поправленных руками или с заметкой. */
     fun duplicates(cards: List<com.vladislavvest.crowbox.data.Card>): List<com.vladislavvest.crowbox.data.Card> {
         val keep = ArrayList<com.vladislavvest.crowbox.data.Card>()
         val dups = ArrayList<com.vladislavvest.crowbox.data.Card>()
         for (c in cards.sortedBy { it.createdAt }) {
             val dup = keep.any { k -> same(k, c) }
-            if (dup && !c.folderByHand) dups += c else keep += c
+            if (dup && !c.folderByHand && c.why.isBlank()) dups += c else keep += c
         }
         return dups
     }

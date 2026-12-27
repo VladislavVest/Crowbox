@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Карточки, у которых скрин удалён с телефона, ворон убирает сам. Остаются карточки с напоминанием, те, что человек
- * правил, и всё, что пришло через «Поделиться», ссылкой или документом: у них своя копия или картинки не было.
+ * правил или подписал, и всё, что пришло через «Поделиться», ссылкой или документом: у них своя копия или картинки не было.
  */
 object Gone {
     /** [asked] — сначала спрашиваем: это первый раз или картинок пропало подозрительно много (сняли карту памяти, телефон пересобрал галерею). */
@@ -18,7 +18,7 @@ object Gone {
     val state = MutableStateFlow<Found?>(null)
 
     fun pick(cards: List<Card>, alive: Set<Long>, keep: Set<String>, reminded: (Long) -> Boolean): List<Card> = cards.filter {
-        it.mediaId != 0L && it.mediaId !in alive && it.file.isBlank() && !it.folderByHand && it.id.toString() !in keep && !reminded(it.id)
+        it.mediaId != 0L && it.mediaId !in alive && it.file.isBlank() && !it.folderByHand && it.why.isBlank() && it.id.toString() !in keep && !reminded(it.id)
     }
 
     /** Когда пропало больше половины скринов сразу, это скорее не человек удалял. */

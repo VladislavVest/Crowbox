@@ -39,6 +39,10 @@ data class Card(
     @ColumnInfo(defaultValue = "0") val fresh: Int = 0,
     /** Присланный документ: имя файла внутри filesDir/docs/<папка>/. Пусто — это скрин, текст или ссылка. */
     @ColumnInfo(defaultValue = "") val file: String = "",
+    /** «Зачем сохранил»: заметка человека своими словами. Ворон и ИИ её не меняют. */
+    @ColumnInfo(defaultValue = "") val why: String = "",
+    /** Когда в разборе смахиванием решили оставить (0 — ещё не решали). */
+    @ColumnInfo(defaultValue = "0") val sorted: Long = 0,
 ) {
     companion object {
         /** Источник «ворон уверен»: подписка или документ понятного вида, ИИ их сам не перекладывает. */
@@ -150,6 +154,17 @@ interface CardDao {
     @Query("UPDATE cards SET fresh = 0 WHERE id = :id")
     suspend fun cardOpened(id: Long)
 
+    @Query("UPDATE cards SET why = :why WHERE id = :id")
+    suspend fun setWhy(id: Long, why: String)
+
+    /** Разбор смахиванием: карточку оставили (или передумали, тогда [at] = 0). */
+    @Query("UPDATE cards SET sorted = :at, fresh = :fresh WHERE id = :id")
+    suspend fun setSorted(id: Long, at: Long, fresh: Int)
+
+    /** Пройтись по оставленным карточкам ещё раз. */
+    @Query("UPDATE cards SET sorted = 0")
+    suspend fun forgetSorted()
+
     @Query("UPDATE cards SET fresh = 1 WHERE fresh = 2 AND category NOT IN (SELECT `key` FROM categories)")
     suspend fun orphanOpened()
 
@@ -205,7 +220,7 @@ interface CardDao {
     suspend fun isProcessed(id: Long): Boolean
 }
 
-@Database(entities = [Card::class, Processed::class, Cat::class, CardFts::class], version = 6, exportSchema = false)
+@Database(entities = [Card::class, Processed::class, Cat::class, CardFts::class], version = 7, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun cards(): CardDao
 
@@ -259,9 +274,17 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** 0.2.5: заметка «Зачем сохранил» и разбор смахиванием. */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cards ADD COLUMN why TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE cards ADD COLUMN sorted INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(ctx: Context): AppDb =
             Room.databaseBuilder(ctx, AppDb::class.java, "crowbox.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
                 })

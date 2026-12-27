@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -71,6 +72,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     var fullImage by remember { mutableStateOf(false) }
 
     var changeCat by remember { mutableStateOf(false) }
+    var askWhy by remember { mutableStateOf(false) }
     // карточку открыли: метка «новое» пропадает
     androidx.compose.runtime.LaunchedEffect(id) { dao.cardOpened(id) }
 
@@ -109,6 +111,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                     onImage = { fullImage = true },
                     onChangeCategory = { changeCat = true },
                     onRemind = { remindAsk = true },
+                    onWhy = { askWhy = true },
                     onFind = { url -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
                     onToggleDone = { if (!c.done) CrowApp.instance.cheer(); CrowApp.instance.addShinies(if (c.done) -com.vladislavvest.crowbox.data.Nest.PER_DONE else com.vladislavvest.crowbox.data.Nest.PER_DONE); scope.launch { dao.update(c.copy(done = !c.done)) } },
                     onShare = { withImage -> Share.send(ctx, c, withImage) },
@@ -191,6 +194,12 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     if (remindAsk && c != null) {
         ReminderDialog(c, onDismiss = { remindAsk = false })
     }
+    if (askWhy && c != null) {
+        WhyDialog(c.why, onDismiss = { askWhy = false }) { text ->
+            askWhy = false
+            scope.launch { dao.setWhy(c.id, text) }
+        }
+    }
     if (changeCat && c != null) {
         ChangeCategoryDialog(c.category, onDismiss = { changeCat = false }) { key ->
             changeCat = false
@@ -235,6 +244,7 @@ private fun ViewCard(
     onImage: () -> Unit,
     onChangeCategory: () -> Unit,
     onRemind: () -> Unit,
+    onWhy: () -> Unit,
     onFind: (String) -> Unit,
     onToggleDone: () -> Unit,
     onShare: (Boolean) -> Unit,
@@ -348,6 +358,15 @@ private fun ViewCard(
             if (remindAt > System.currentTimeMillis()) SimpleDateFormat(tr("d MMMM в HH:mm", "MMM d, HH:mm"), com.vladislavvest.crowbox.L.locale).format(Date(remindAt)) else tr("выбрать день", "pick a day"),
             onClick = onRemind,
         )
+        if (c.why.isBlank()) FactRow("📝", tr("Зачем сохранил", "Why I saved it"), tr("записать", "add a note"), onClick = onWhy)
+        // заметке нужна вся ширина: в столбике справа она превращается в лесенку
+        else Column(Modifier.fillMaxWidth().clickable(onClickLabel = tr("Изменить заметку", "Edit note")) { Sfx.pop(); onWhy() }) {
+            Rule()
+            Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ico("📝", 22.dp)
+                Text(c.why, style = MaterialTheme.typography.labelMedium, color = Pal.Amber, modifier = Modifier.weight(1f).padding(start = 14.dp))
+            }
+        }
         FactRow("🗂", tr("Папка", "Folder"), cat.title, onClick = onChangeCategory)
         Rule()
         val app = CrowApp.instance
@@ -451,6 +470,42 @@ private fun Field(label: String, value: String, lines: Int = 1, onChange: (Strin
         ),
     )
 }
+
+/** Короткая заметка своими словами: через месяц по самому скрину уже не вспомнить, зачем он. */
+@Composable
+internal fun WhyDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.Deep,
+        title = { Text(tr("Зачем сохранил?", "Why did you save it?"), style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(WHY_MAX) },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    placeholder = { Text(tr("Саня советовал", "Sam recommended it"), style = MaterialTheme.typography.bodyLarge, color = Pal.Muted) },
+                    maxLines = 4,
+                    textStyle = MaterialTheme.typography.bodyLarge,
+                    shape = Corner,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.PanelBorder,
+                        focusedContainerColor = Pal.Panel, unfocusedContainerColor = Pal.Panel, cursorColor = Pal.Orange,
+                    ),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(tr("Видишь только ты: когда делишься карточкой, заметка не уходит.", "Only you see it: the note is not sent when you share the card."), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { Sfx.pop(); onSave(text.trim()) }) { Text(tr("Сохранить", "Save"), color = Pal.Orange) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена", "Cancel"), color = Pal.Soft) } },
+    )
+}
+
+private const val WHY_MAX = 200
 
 /** Перед поиском можно поправить, что искать: скрин не всегда распознаётся идеально. */
 @Composable
@@ -638,6 +693,7 @@ private fun TwinOffer(c: com.vladislavvest.crowbox.data.Card) {
                     link = keep.link.ifBlank { drop.link },
                     ocrText = (keep.ocrText + "\n" + drop.ocrText).trim().take(20000),
                     done = keep.done || drop.done,
+                    why = listOf(keep.why, drop.why).filter { it.isNotBlank() }.distinct().joinToString("\n"),
                 )
                 app.scope.launch { app.db.cards().restore(merged) }
                 app.deleteCards(listOf(drop))

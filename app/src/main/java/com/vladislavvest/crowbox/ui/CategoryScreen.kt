@@ -252,6 +252,7 @@ fun CardRow(
                 Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(card.summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (card.why.isNotBlank()) Text("📝 " + card.why, style = MaterialTheme.typography.bodySmall, color = Pal.Amber, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (selected) {
                 Icon(Icons.Filled.CheckCircle, contentDescription = tr("Выбрано", "Selected"), tint = Pal.Orange, modifier = Modifier.padding(8.dp))

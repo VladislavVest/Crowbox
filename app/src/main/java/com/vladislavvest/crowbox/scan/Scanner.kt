@@ -514,7 +514,11 @@ class Scanner(private val app: CrowApp) {
             dao.allOnce().filter { it.link.isNotBlank() && (it.source == "link" || (!it.folderByHand && (it.title.startsWith("http") || ((it.title.endsWith("Скриншот") || it.title.endsWith("Screenshot")) && it.mediaId == 0L && it.imageUri.isBlank())))) }.forEach { c ->
                 val p = LinkPreview.fetch(c.link) ?: return@forEach
                 val upd = linkCard(c.link, p, c)
-                if (upd.source != "link") saveLock.withLock { dao.update(upd.copy(fresh = 2, imageUri = upd.imageUri.ifBlank { c.imageUri })) }
+                if (upd.source != "link") saveLock.withLock {
+                    // пока ходили в интернет, человек мог удалить карточку или подписать её
+                    val now = dao.byIdOnce(c.id) ?: return@withLock
+                    dao.update(upd.copy(fresh = 2, imageUri = upd.imageUri.ifBlank { c.imageUri }, done = now.done, why = now.why, sorted = now.sorted))
+                }
             }
         }
     }

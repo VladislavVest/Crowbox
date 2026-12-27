@@ -201,3 +201,106 @@ support|The author works nights. Coffee?
 support|Like me? Thank the author
 support|Feathers are free, the author eats
 support|Ads? No. A small favor? Yes
+sort_old|You saved this {when}. Why?
+sort_old|Saved {when}. It hasn't sneezed once since
+sort_old|Saved {when}. Not a glance, not a call ever since
+sort_old|A screenshot from the past: taken {when}. Time to decide its fate
+sort_old|Remember saving this {when}? No? It thought so too
+sort_old|You took it {when} and promised to come back. It waited
+sort_old|Saved {when}. Nicely aged, like cheese
+sort_old|I've been sleeping on this one since I brought it {when}
+sort_old|It felt important {when}. And now?
+sort_old|An ancient scroll! Found {when}. Read it or burn it?
+sort_old|You really needed this {when}. Urgently, even
+sort_old|Taken {when}. I blew off the dust, the rest is on you
+sort_any|Useful or just pretty?
+sort_any|Honestly: will you ever come back to this?
+sort_any|I'd keep it. But I keep candy wrappers too
+sort_any|Decide with your heart. Or your beak, whatever you have
+sort_any|If you think too long, you don't need it. The owl says so
+sort_any|I look at it and don't get it. Do you?
+sort_any|So, into the nest or overboard?
+sort_any|Look it in the eye and say you don't need it
+sort_any|This one has kind eyes. No pressure
+sort_any|Finger right, finger left. Almost a workout
+sort_any|I'm not judging. I'm just watching
+sort_any|Keep it? There's room, the nest stretches
+sort_any|Think what your mom would say
+sort_any|Next defendant, please
+sort_any|I turned it this way and that. Still your call
+sort_any|I promise not to cry if you toss it
+sort_movies|Will you watch it or replay the one you've already seen?
+sort_movies|Evening, blanket, this movie. Or just the blanket?
+sort_movies|The watch-later list is longer than the movie itself
+sort_movies|If there's a crow in it, I'm in
+sort_movies|Asleep by minute ten or minute twenty?
+sort_movies|The popcorn is on me. Literally on me
+sort_movies|The movie waits. It's patient. But not forever
+sort_movies|Spoiler: it won't watch itself
+sort_books|Will you read it, or is it here to look smart?
+sort_books|Good book. I've already reviewed the cover
+sort_books|The first two pages or the whole thing?
+sort_books|I'd read it, but I have claws
+sort_books|Reading is good for you. The owl said so, she wears glasses
+sort_books|I have a bookmark. Will a feather do?
+sort_music|Have you listened yet, or just planning to?
+sort_music|Hum it, I'll join in. Caw, caw, caw
+sort_music|The neighbors will love it. Probably
+sort_music|No crow solo, sadly, but still listenable
+sort_music|To the playlist or to silence?
+sort_games|Will you play it, or buy it on sale and forget?
+sort_games|Five more minutes and it's morning. I know these games
+sort_games|Can you pet the crow in this one?
+sort_games|To the very end or to the first boss?
+sort_games|The game awaits a hero. The hero is looking for a charger
+sort_food|Will you cook it, or shall we order as usual?
+sort_food|Looks tasty. My beak can tell
+sort_food|If there's cheese in it, we keep it. No discussion
+sort_food|Looking at food at night is dangerous. You've been warned
+sort_food|Am I invited? I eat little, but often
+sort_food|The recipe is simple: you just make it. Will you?
+sort_shopping|Still want it, or has it passed?
+sort_shopping|Your wallet asked me to say: please don't
+sort_shopping|Is it shiny? If it's shiny, we take it
+sort_shopping|Do you need it, or was it just on sale?
+sort_shopping|It has cooled down. Check if you still want it
+sort_shopping|Don't you already have one? Just asking
+sort_shopping|Buy, forget, find it when moving out. Is that the plan?
+sort_work|Will you apply, or is the current job still bearable?
+sort_work|Would they hire a crow? I have paperwork experience
+sort_work|A friendly team, they say. I was in a flock once too
+sort_work|Updated your resume? Me neither
+sort_finance|Numbers here. Careful with numbers, they may come in handy
+sort_finance|Money likes to be counted. I like shiny things
+sort_finance|Check if it's paid. Then toss it
+sort_finance|A serious card. I even smoothed my feathers
+sort_useful|Useful! Now you only have to use it once
+sort_useful|Knowledge is power. If you open it
+sort_useful|It'll come in handy. Someday. Maybe
+sort_useful|You saved it and felt smarter right away, didn't you?
+sort_ideas|The idea is great. Now just start
+sort_ideas|Will you do it, or shall we stay inspired?
+sort_ideas|Genius. Who came up with this? Oh, not you
+sort_ideas|Starting Monday? Which Monday exactly?
+sort_fun|Still funny, or has the joke gone gray?
+sort_fun|I laughed. Inside. Deep inside
+sort_fun|An elderly meme, but still going strong
+sort_fun|Showed it to a friend? Then its job is done
+sort_fun|Simple test: if you smiled, we keep it
+sort_doc|A document. Looks important, but they all do
+sort_doc|Paper with an attitude. Still need it?
+sort_doc|If there's a stamp on it, I wouldn't rush
+sort_doc|The file stays on the phone, we only decide about the card
+sort_why|There's a note from you here. Now that's order!
+sort_why|You wrote down why. Now just agree with yourself
+sort_why|The reason is on record. Is it still alive?
+sort_why|A note from past you to present you. Touching
+sort_end|All sorted! The nest is so roomy it echoes
+sort_end|All decided. You're the judge, I'm the clerk
+sort_end|Clean. Now I can stretch my wings
+sort_end|What speed! A woodpecker would be jealous
+sort_end|Order! I didn't expect it from me. Or from you
+sort_end|Job done. You owe me cheese, I owe you a caw
+sort_empty|Nothing to sort. I just sit here looking good
+sort_empty|Everything is decided. Perfect human, perfect crow
+sort_empty|Empty. Bring new screenshots and we'll argue
