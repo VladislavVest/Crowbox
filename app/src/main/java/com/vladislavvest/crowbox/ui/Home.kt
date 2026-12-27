@@ -763,9 +763,25 @@ private fun CrowSaysBubble(stage: CrowStage, modifier: Modifier) {
     }
     suspend fun tell(say: String?) {
         if (say == null) return
+        stage.asking = false
         text = say
         kotlinx.coroutines.delay((com.vladislavvest.crowbox.data.CrowSays.seconds(say) * 1000).toLong())
         text = null
+    }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val installed = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).firstInstallTime }.getOrDefault(Long.MAX_VALUE) }
+    /** Редкая просьба поддержать автора. Висит дольше обычного, чтобы успели прочитать и нажать. */
+    suspend fun askSupport(): Boolean {
+        val p = app.prefs
+        val now = System.currentTimeMillis()
+        if (!p.crowTalk || !p.crowTapped || CrowApp.SUPPORT_URL.isBlank() || !com.vladislavvest.crowbox.data.CrowDeeds.mayAskSupport(now, installed, p.supportAskedAt, p.supportOpenedAt)) return false
+        val say = com.vladislavvest.crowbox.data.CrowDeeds.next("support") ?: return false
+        p.supportAskedAt = now
+        stage.asking = true
+        text = say
+        kotlinx.coroutines.delay(25_000)
+        text = null
+        return true
     }
     val deeds = com.vladislavvest.crowbox.data.CrowDeeds
     // закончил дело — фраза о нём; про одно и то же дважды не говорит, даже если экран открыли заново
@@ -784,14 +800,23 @@ private fun CrowSaysBubble(stage: CrowStage, modifier: Modifier) {
     val said by deeds.last.collectAsState()
     LaunchedEffect(work, said) {
         text = null
+        var spoken = 0
         val s = said
         if (s != null && !s.shown && s.deed != "done") {
             s.shown = true
             tell(s.text)
             kotlinx.coroutines.delay((25_000L..45_000L).random())
         } else kotlinx.coroutines.delay(if (work == null) (10_000L..20_000L).random() else 1200) // короткую проверку не комментируем, сразу будет итог
+        var poke = true
         while (true) {
-            if (app.prefs.crowTalk) tell(if (work != null) deeds.next(work) else runCatching { com.vladislavvest.crowbox.data.CrowSays.next() }.getOrNull())
+            // пока на ворона не нажали, через раз подсказывает, что на него можно нажать; молчаливый ворон скажет это один раз
+            val hint = work == null && !app.prefs.crowTapped && if (app.prefs.crowTalk) poke else !app.prefs.pokeTold
+            // с порога не просит: сначала просто поболтает
+            if (work == null && spoken >= 1 && askSupport()) Unit
+            else if (hint) deeds.next("poke")?.let { app.prefs.pokeTold = true; tell(it) }
+            else if (app.prefs.crowTalk) tell(if (work != null) deeds.next(work) else runCatching { com.vladislavvest.crowbox.data.CrowSays.next() }.getOrNull())
+            poke = !poke
+            spoken++
             kotlinx.coroutines.delay((if (work != null) 5_000L..9_000L else 30_000L..60_000L).random())
         }
     }
@@ -806,11 +831,23 @@ private fun CrowSaysBubble(stage: CrowStage, modifier: Modifier) {
             text?.let { last = it }
             // короткая фраза прижата к клюву, хвостик всегда под облачком; кант отделяет его от луны
             Column(Modifier.width(262.dp).clickable(remember { MutableInteractionSource() }, indication = null) { text = null }, horizontalAlignment = Alignment.End) {
-                Box(Modifier.widthIn(min = 150.dp).clip(Corner).background(Pal.Paper).border(1.5.dp, Pal.Night, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Box(Modifier.widthIn(min = 150.dp).clip(Corner).background(Pal.Paper).border(1.5.dp, Pal.Night, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) { Column {
                     // облачку некуда расти над вороном, поэтому крупный шрифт телефона здесь растёт только чуть-чуть
                     val st = MaterialTheme.typography.bodyMedium
                     val k = fs.coerceAtMost(1.1f) / fs
                     Text(last, style = st.copy(fontSize = st.fontSize * k * 0.95f, lineHeight = st.lineHeight * k * 0.9f), color = Pal.Night)
+                    if (stage.asking) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            tr("🧡 Поддержать", "🧡 Support"), style = st.copy(fontSize = st.fontSize * k), color = Pal.Text,
+                            modifier = Modifier.clip(Corner).background(Pal.Ember).clickable {
+                                Sfx.pop()
+                                app.prefs.supportOpenedAt = System.currentTimeMillis()
+                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(CrowApp.SUPPORT_URL))) }
+                                text = null
+                            }.padding(horizontal = 16.dp, vertical = 9.dp),
+                        )
+                    } }
                 }
                 // хвостик показывает на клюв
                 val paper = Pal.Paper

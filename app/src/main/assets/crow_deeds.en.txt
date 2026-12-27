@@ -188,3 +188,16 @@ cheese3|I'm calling the eagle. I know an eagle!
 cheese3|My beak is sharp and my patience ran out two days ago!
 cheese3|I'm joining a monastery! With the cheese! Without you!
 cheese3|Poke, poke, poke... Are you a woodpecker or a person?!
+# poke - nobody has tapped the crow yet
+poke|Poke me. I don't peck. Mostly
+poke|Tap me and I'll show you what I can do
+poke|I have a menu. It's under the feathers, tap
+poke|I'm bored here. Tap me, I'll fly and ask how to help
+poke|I'm not a picture. Tap and see
+# support - rarely asks to support the author
+support|Chip in for the author's cheese?
+support|Cheese for me, thanks for the author
+support|The author works nights. Coffee?
+support|Like me? Thank the author
+support|Feathers are free, the author eats
+support|Ads? No. A small favor? Yes

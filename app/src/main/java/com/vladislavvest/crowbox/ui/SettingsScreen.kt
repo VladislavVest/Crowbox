@@ -125,7 +125,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                         Box(
                             Modifier.clip(Corner)
                                 .background(Pal.Ember)
-                                .clickable { Sfx.pop(); if (CrowApp.SUPPORT_URL.isNotBlank()) open(CrowApp.SUPPORT_URL) else supportSoon = true }
+                                .clickable { Sfx.pop(); if (CrowApp.SUPPORT_URL.isNotBlank()) { app.prefs.supportOpenedAt = System.currentTimeMillis(); open(CrowApp.SUPPORT_URL) } else supportSoon = true }
                                 .padding(horizontal = 24.dp, vertical = 11.dp),
                         ) {
                             Text(tr("🧡 Поддержать автора", "🧡 Support the author"), style = MaterialTheme.typography.labelLarge, color = Pal.Text)
