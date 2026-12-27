@@ -19,7 +19,7 @@ class CrowLifeTest {
         val en = deeds("en")
         assertEquals(ru.keys.toList(), en.keys.toList())
         // всё, про что ворон умеет говорить, есть в обоих файлах
-        for (k in listOf("scan", "read", "think", "dups", "dups0", "new", "none", "docs", "ai", "done", "order", "folder", "gone", "cheese1", "cheese2", "cheese3", "poke", "support")) assertTrue(k, k in ru)
+        for (k in listOf("scan", "read", "think", "dups", "dups0", "new", "none", "docs", "ai", "done", "order", "folder", "gone", "cheese1", "cheese2", "cheese3", "poke", "support", "snow")) assertTrue(k, k in ru)
         ru.forEach { (k, v) -> assertEquals(k, v.size, en.getValue(k).size) }
         for (all in listOf(ru, en)) {
             val lines = all.values.flatten()
