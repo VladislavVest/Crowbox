@@ -27,7 +27,7 @@ class AiRefiner(private val app: CrowApp) {
     internal fun repair(title: String, summary: String, a: Analysis): Pair<String?, String?> {
         val shop = a.category == Category.SHOPPING.name
         // название из чужого: кнопки уведомления, вывеска магазина, хвост «для умывания»
-        val alien = ScreenParts.isNotice(title) || shop && (ScreenParts.isTail(title) || ScreenParts.isShopLine(title))
+        val alien = ScreenParts.isAlien(title, shop)
         val t = a.title.trim().takeIf {
             (alien || !RuleAnalyzer.titleLike(title)) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
         }
@@ -361,11 +361,12 @@ class AiRefiner(private val app: CrowApp) {
                         failure = tr("ИИ ответил непонятно", "AI gave an unclear answer") + llm.lastAnswer.trim().take(60).let { if (it.isNotEmpty()) ": «$it»" else "" }
                         return@forEachIndexed
                     }
+                    val shop = fresh.category == Category.SHOPPING.name || ruleNow.category == Category.SHOPPING.name
                     val title0 = when {
                         page != null -> page.first
                         head != null -> head.title
                         // в папке ИИ переписывает только слабые названия; в одной карточке — по просьбе хозяина
-                        resAi.source == "ai" && (onlyId != null || titleWeak(fresh.title)) && RewriteCheck.titleOk(resAi.title, fresh.title, text) && RuleAnalyzer.titleLike(resAi.title) && RuleAnalyzer.isGoodTitle(resAi.title) -> resAi.title
+                        resAi.source == "ai" && (onlyId != null || titleWeak(fresh.title) || ScreenParts.isAlien(fresh.title, shop)) && RewriteCheck.titleOk(resAi.title, fresh.title, text) && !ScreenParts.isAlien(resAi.title, shop) && RuleAnalyzer.titleLike(resAi.title) && RuleAnalyzer.isGoodTitle(resAi.title) -> resAi.title
                         fixTitle != null -> fixTitle
                         else -> fresh.title
                     }.take(90)
@@ -375,7 +376,7 @@ class AiRefiner(private val app: CrowApp) {
                         ruleNow.summary.startsWith("💬") -> ruleNow.summary
                         head != null && head.category == Category.MOVIES.name && " · " in head.summary -> head.summary
                         fixSummary != null && (" · " in fixSummary || RuleAnalyzer.isGenreLine(fixSummary)) -> fixSummary
-                        resAi.source == "ai" && RewriteCheck.summaryOk(resAi.summary) && !summaryBroken(resAi.summary, resAi.title) -> resAi.summary
+                        resAi.source == "ai" && RewriteCheck.summaryOk(resAi.summary) && !ScreenParts.isAlien(resAi.summary, shop) && !summaryBroken(resAi.summary, resAi.title) -> resAi.summary
                         head != null && head.summary.isNotBlank() && !summaryBroken(head.summary, head.title) -> head.summary
                         fixSummary != null -> fixSummary
                         else -> fresh.summary
@@ -654,9 +655,13 @@ class AiRefiner(private val app: CrowApp) {
                     ?: return@forEachIndexed
                 // хорошее название от правил оставляем; слабое ИИ переписывает, если новое взято из слов со скрина
                 val res1 = if (quickMode || res0.source != "ai") res0 else {
-                    val rename = !lockTitle && titleWeak(base.title) && RewriteCheck.titleOk(res0.title, base.title, fresh.ocrText)
-                    if (rename) res0.copy(summary = if (RewriteCheck.summaryOk(res0.summary)) res0.summary else base.summary)
-                    else res0.copy(title = base.title, summary = base.summary.ifBlank { res0.summary })
+                    // баннер магазина или кнопки уведомления названием не ставим, даже если их выбрал ИИ
+                    val shop = Category.SHOPPING.name.let { it == rules0.category || it == res0.category || it == fresh.category }
+                    val rename = !lockTitle && (titleWeak(base.title) || ScreenParts.isAlien(base.title, shop)) &&
+                        RewriteCheck.titleOk(res0.title, base.title, fresh.ocrText) && !ScreenParts.isAlien(res0.title, shop)
+                    val sum = res0.summary.takeUnless { ScreenParts.isAlien(it, shop) }.orEmpty()
+                    if (rename) res0.copy(summary = if (RewriteCheck.summaryOk(sum)) sum else base.summary)
+                    else res0.copy(title = base.title, summary = base.summary.ifBlank { sum })
                 }
                 if (res1.source != "ai" && !fixed) return@forEachIndexed
                 // ИИ не ответил, но заголовок со скрина нашёлся — его и ставим

@@ -169,7 +169,7 @@ object RuleAnalyzer {
         // Shorts / Reels / TikTok: название — подпись под видео (строка после «@автор»), а не надписи в кадре
         // Крупный заголовок в кадре («Апостол») важнее подписи под видео
         // «Авито», «Благотворительность на Ozon» — вывеска магазина, а не товар
-        fun shopSign(l: String) = categoryKey == Category.SHOPPING.name && !doc && ScreenParts.isShopLine(l)
+        fun shopSign(l: String) = categoryKey == Category.SHOPPING.name && !doc && ScreenParts.isAlien(l, true)
         val pageTitle = if (categoryKey == Category.MOVIES.name && !chat) moviePageTitle(text) else null
         val headTitle = pageTitle ?: headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) && titleLike(it) && !shopSign(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
         val caption = if (headTitle != null) null else shortCaption(text)?.takeIf(::good)
@@ -181,12 +181,13 @@ object RuleAnalyzer {
             caption != null -> caption
             trackTitle != null && trackTitle.isNotBlank() -> trackTitle
             else -> headTitle
-                ?: quotedRe.find(text)?.groupValues?.get(1)?.let(::tidy)?.takeIf(::good)
+                ?: quotedRe.find(text)?.groupValues?.get(1)?.let(::tidy)?.takeIf { good(it) && !shopSign(it) }
                 ?: text.lines().filterNot { isBackHeader(it) || isLabelLine(it) || ratingRe.containsMatchIn(it) || shopSign(it) }.map(::tidy).firstOrNull { l ->
                     val words = l.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
                     (words >= 2 || l.count { it.isLetter() } >= 8 || l.matches(Regex("[А-ЯЁ][а-яё]{4,}"))) && good(l)
                 }
-                ?: text.lines().map(::tidy).firstOrNull { l -> l.count { it.isLetter() } >= 4 && good(l) }
+                ?: text.lines().map(::tidy).firstOrNull { l -> l.count { it.isLetter() } >= 4 && good(l) && !shopSign(l) }
+                ?: (if (categoryKey == Category.SHOPPING.name && !doc) ScreenParts.someProduct(text) else null)
                 ?: if (wordCount < 3) tr("🖼 Картинка", "🖼 Picture") else "$emoji " + tr("Скриншот", "Screenshot")
         }.take(60)
 
