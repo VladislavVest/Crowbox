@@ -257,7 +257,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                                     Text(
                                         when {
                                             app.refiner.weakPhone -> tr("Карточки появляются мгновенно, а ИИ уточняет их следом в фоне. На этом телефоне лучше выключить и запускать кнопкой на главной.", "Cards appear instantly, and the AI refines them in the background. On this phone it's better to turn it off and run it from the home screen button.")
-                                            app.refiner.fastMode -> tr("Быстрый режим: карточки появляются мгновенно, а ИИ следом сам проверяет, в той ли они папке. Он отвечает одним словом, поэтому работает быстро.", "Fast mode: cards appear instantly, and the AI then checks whether they're in the right folder. It answers with one word, so it's fast.")
+                                            app.refiner.fastMode -> tr("Карточки появляются мгновенно, а ИИ следом проверяет папку, название и описание. На этом телефоне это может быть до минуты на карточку, ход работы виден на главном.", "Cards appear instantly, and the AI then checks the folder, title and summary. On this phone it can take up to a minute per card, you can follow the progress on the home screen.")
                                             else -> tr("Карточки появляются мгновенно, а ИИ уточняет их следом в фоне.", "Cards appear instantly, and the AI refines them in the background.")
                                         },
                                         style = MaterialTheme.typography.bodySmall,

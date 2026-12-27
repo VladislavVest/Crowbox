@@ -96,6 +96,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("aiPending", null)
         set(v) = sp.edit(commit = true) { if (v == null) remove("aiPending") else putString("aiPending", v) }
 
+    /** Когда было установлено приложение, которое начало эту работу. */
+    var aiPendingBuild: Long
+        get() = sp.getLong("aiPendingBuild", 0L)
+        set(v) = sp.edit { putLong("aiPendingBuild", v) }
+
     /** Карточки, которые незаконченная работа уже сделала. */
     var aiPendingDone: Set<Long>
         get() = sp.getString("aiPendingDone", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.toSet()
@@ -309,6 +314,10 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit { putBoolean("snow", v) }
 
     /** Обрезанные названия («Фарси» вместо «Уроки Фарси») уже дополнены. */
+    var dotsCleaned: Boolean
+        get() = sp.getBoolean("dotsCleaned", false)
+        set(v) = sp.edit { putBoolean("dotsCleaned", v) }
+
     var titlesFilled: Boolean
         get() = sp.getBoolean("titlesFilled", false)
         set(v) = sp.edit { putBoolean("titlesFilled", v) }

@@ -249,19 +249,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     if (!progress.running && (ai.running || ai.lastResult != null || (model is ModelManager.State.Ready && app.prefs.useAi))) {
                         Spacer(Modifier.height(12.dp))
                         if (ai.running) {
-                            Text("🧠 " + ai.step, style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(8.dp))
-                            if (ai.total > 0) {
-                                LinearProgressIndicator(
-                                    progress = { ai.done.toFloat() / ai.total },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = Pal.Gold, trackColor = Pal.Dusk,
-                                )
-                            }
+                            CrowWork(ai)
                             Spacer(Modifier.height(6.dp))
                             Text(tr("Карточками уже можно пользоваться, ворон делает их точнее.", "Cards are already usable, the crow is making them more precise."), style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(8.dp))
-                            GhostButton(tr("Остановить", "Stop"), color = Pal.Muted) { app.refiner.stop() }
                         } else {
                             if (ai.checked > 0 && ai.forCard == null) {
                                 CrowReport(ai, openCard)
@@ -283,12 +273,26 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                 Text(
                                     when {
                                         app.refiner.weakPhone -> tr("Я уже всё разложил. ИИ может перепроверить за мной, но здесь он медленный: минута-две на карточку. Нажимай, если много легло не туда.", "I've already sorted everything. The AI can double-check me, but it's slow here: a minute or two per card. Tap if many cards are in the wrong place.")
-                                        app.refiner.auto -> tr("Я уже всё разложил. ИИ перепроверит за мной папки. Нажимать не обязательно: после новых скринов он включается сам.", "I've already sorted everything. The AI will double-check the folders. You don't have to tap: it starts by itself after new screenshots.")
-                                        else -> tr("Я уже всё разложил. ИИ перепроверит за мной папки. Нажимай, если много легло не туда.", "I've already sorted everything. The AI will double-check the folders. Tap if many cards are in the wrong place.")
+                                        app.refiner.auto -> tr("Я уже всё разложил. ИИ проверит за мной папку, название и описание. Нажимать не обязательно: после новых скринов он включается сам.", "I've already sorted everything. The AI will check the folder, title and summary. You don't have to tap: it starts by itself after new screenshots.")
+                                        else -> tr("Я уже всё разложил. ИИ проверит за мной папку, название и описание. Нажимай, если много легло не туда.", "I've already sorted everything. The AI will check the folder, title and summary. Tap if many cards are in the wrong place.")
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
+                        }
+                    }
+                    // ИИ скачан, но не работает: говорим прямо и даём включить
+                    if (model is ModelManager.State.Ready && !app.prefs.useAi && !progress.running && !ai.running) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            tr("Сейчас разбираю только по правилам: ", "Sorting by rules only: ") + (app.refiner.whyNoAi() ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        GhostButton(tr("🧠  Включить ИИ и проверить карточки", "🧠  Turn the AI on and check the cards"), Modifier.fillMaxWidth()) {
+                            app.prefs.useAi = true
+                            app.prefs.aiCrashed = false
+                            app.refiner.recheck(null)
                         }
                     }
                     val offerAi = (model is ModelManager.State.Missing || model is ModelManager.State.Failed) &&
@@ -612,22 +616,18 @@ private fun CategoryTile(cat: Cat, ink: Pair<Color, Color>, todo: Int, total: In
 
 /** Облачко ворона после проверки ИИ: «Проверил 12, переложил 3, переименовал 2». Нажал — видно, что изменилось, и можно вернуть. */
 @Composable
-private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCard: (Long) -> Unit = {}) {
+internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCard: (Long) -> Unit = {}) {
     val app = CrowApp.instance
-    val firstMoved = remember(ai.checked, ai.lastResult) { ai.moved.size }
-    val firstRenamed = remember(ai.checked, ai.lastResult) { ai.renamed.size }
-    val firstDescribed = remember(ai.checked, ai.lastResult) { ai.described.size }
+    val firstMoved = remember(ai.checked, ai.at) { ai.moved.size }
+    val firstRenamed = remember(ai.checked, ai.at) { ai.renamed.size }
+    val firstDescribed = remember(ai.checked, ai.at) { ai.described.size }
     val changed = firstMoved + firstRenamed + firstDescribed + ai.skippedOwn
-    var open by remember(ai.checked, ai.lastResult) { mutableStateOf(false) }
+    var open by remember(ai.checked, ai.at) { mutableStateOf(false) }
     val titles by remember(ai.moved) {
         kotlinx.coroutines.flow.flow { emit(ai.moved.associate { (id, _, _) -> id to (app.db.cards().byIdOnce(id)?.title ?: "") }) }
     }.collectAsState(initial = emptyMap())
-    if (changed == 0) {
-        // всё на месте — коротко сказать и спрятаться
-        LaunchedEffect(ai.checked, ai.lastResult) { kotlinx.coroutines.delay(5000); app.refiner.clearResult() }
-    }
     val head = buildList {
-        add(tr("Проверил ${ai.checked}", "Checked ${ai.checked}"))
+        add(tr("Готово. Проверил ${ai.checked}", "Done. Checked ${ai.checked}"))
         if (firstMoved > 0) add(tr("переложил $firstMoved", "moved $firstMoved"))
         if (firstRenamed > 0) add(tr("переименовал $firstRenamed", "renamed $firstRenamed"))
         if (firstDescribed > 0) add(tr("уточнил описание у $firstDescribed", "refined the summary of $firstDescribed"))
@@ -650,10 +650,15 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
             CrowPicture(Modifier.size(36.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                if (changed == 0) tr("Проверил ${ai.checked}, всё на месте ✓", "Checked ${ai.checked}, everything is in place ✓") else head,
+                if (changed == 0) tr("Готово. Проверил ${ai.checked}, менять нечего ✓", "Done. Checked ${ai.checked}, nothing to change ✓") else head,
                 style = MaterialTheme.typography.bodyMedium, color = Pal.Gold, modifier = Modifier.weight(1f),
             )
             if (changed > 0) Text(if (open) "▲" else tr("что? ▼", "what? ▼"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+        }
+        val trouble = aiTrouble(ai)
+        if (trouble.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(trouble, style = MaterialTheme.typography.bodySmall, color = Pal.Amber)
         }
         if (open) {
             Spacer(Modifier.height(6.dp))
@@ -714,6 +719,9 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
             Spacer(Modifier.height(4.dp))
             Text(tr("Что вернёшь, ворон запомнит и похожие скрины будет раскладывать и называть так же, как ты.", "Whatever you undo, the crow remembers and will sort and name similar screenshots your way."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
         }
+        // итог сам не прячется: человек мог отойти, пока ворон работал
+        Spacer(Modifier.height(6.dp))
+        Chip(tr("Понятно", "Got it"), Pal.Muted) { app.refiner.clearResult() }
     }
 }
 
@@ -793,8 +801,8 @@ private fun CrowSaysBubble(stage: CrowStage, modifier: Modifier) {
         deeds.say(if (deed == "none" && tidied) "gone" else deed)
     }
     LaunchedEffect(ai.running, ai.checked) {
-        if (ai.running || ai.checked == 0 || ai.forCard != null || deeds.toldAi == ai.lastResult) return@LaunchedEffect
-        deeds.toldAi = ai.lastResult
+        if (ai.running || ai.checked == 0 || ai.forCard != null || deeds.toldAi == ai.lastResult + ai.at) return@LaunchedEffect
+        deeds.toldAi = ai.lastResult + ai.at
         deeds.say("ai")
     }
     val said by deeds.last.collectAsState()

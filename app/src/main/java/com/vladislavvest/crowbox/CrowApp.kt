@@ -146,6 +146,7 @@ class CrowApp : Application() {
         fixUndoneTitles()
         remindOldSubs()
         fillOldTitles()
+        cleanDots()
         scope.launch { runCatching { scanner.cleanDocs() } }
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
         runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(this) }
@@ -305,6 +306,21 @@ class CrowApp : Application() {
                     dao.update(c.copy(title = full, summary = ""))
                 }
                 prefs.titlesFilled = true
+            }
+        }
+    }
+
+    /** Один раз: убрать лишнюю точку в начале описания («· 2014 - 2017, ужасы»), её оставляли старые версии. */
+    private fun cleanDots() {
+        if (prefs.dotsCleaned) return
+        scope.launch {
+            runCatching {
+                val dao = db.cards()
+                dao.allOnce().forEach { c ->
+                    val s = c.summary.trimStart('·', '•', ' ')
+                    if (s != c.summary && c.summary.trimStart().firstOrNull() in listOf('·', '•')) dao.update(c.copy(summary = s))
+                }
+                prefs.dotsCleaned = true
             }
         }
     }

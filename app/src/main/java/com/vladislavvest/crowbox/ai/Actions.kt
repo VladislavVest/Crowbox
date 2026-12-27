@@ -17,7 +17,7 @@ object Actions {
     }
 
     private val phoneRe = Regex("""(?:\+7|(?<!\d)8)[\s(-]*\d{3,5}[\s)-]*\d{1,3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)""")
-    private val urlRe = Regex("""(?i)\b(?:https?://[^\s<>"«»]+|(?:www\.)?[a-z0-9-]{2,}\.(?:ru|com|рф|net|org|io|me|su|info|tv|by|kz|ua|app|dev)(?:/[^\s<>"«»]*)?)""")
+    private val urlRe = Regex("""(?i)\b(?:https?://[^\s<>"«»]+|(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.(?:ru|com|рф|net|org|io|me|su|info|tv|by|kz|ua|app|dev)(?![\p{L}\d-])(?:/[^\s<>"«»]*)?)""")
     private val addrRe = Regex(
         """(?iu)(?:(?:г\.|город)\s*[А-ЯЁ][а-яё-]+,?\s*)?(?:ул\.|улица|пр-т|пр\.|проспект|пер\.|переулок|бульвар|б-р|наб\.|набережная|шоссе|ш\.|площадь|пл\.|проезд|мкр\.?|микрорайон)\s*[А-ЯЁA-Z0-9][^\n,;]{1,40}?,?\s*(?:д\.|дом)?\s*\d{1,4}[а-яА-Я]?(?:\s*(?:к|корп\.?|стр\.?)\s*\d{1,3})?"""
     )
@@ -41,6 +41,8 @@ object Actions {
         return raw.filter { it.length >= 5 && !it.contains('@') }
             .map { if (it.startsWith("http", true)) it else "https://$it" }
             .distinctBy { normLink(it) }
+            // «site.ru» — это обрезанный «jobs.site.ru», если на скрине есть полный адрес
+            .let { all -> all.filter { u -> all.none { o -> o !== u && normLink(o).substringBefore('/').endsWith("." + normLink(u)) } } }
             .take(2)
     }
 

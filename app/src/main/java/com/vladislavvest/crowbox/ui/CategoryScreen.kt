@@ -135,6 +135,10 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                 Tab(tr("Готово (${cards.count { it.done }})", "Done (${cards.count { it.done }})"), showDone) { showDone = true }
             }
             Spacer(Modifier.height(8.dp))
+            // перепроверку запускают и отсюда, поэтому ход работы виден и здесь
+            val work by CrowApp.instance.refiner.state.collectAsState()
+            if (work.forCard == null && work.running) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { CrowWork(work) }
+            else if (work.forCard == null && work.checked > 0) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { CrowReport(work, openCard) }
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
