@@ -77,6 +77,40 @@ class ScreenPartsTest {
         assertTrue("${r.confidence}", r.confidence >= 12)
     }
 
+    /** Разные выдуманные экраны (screens.txt): папка по сути, а не по случайным словам. */
+    @Test fun manyScreens() {
+        val bad = javaClass.getResource("/screens.txt")!!.readText().split(Regex("(?m)^### ")).filter { it.isNotBlank() }.mapNotNull { d ->
+            val r = a(d.substringAfter('\n').trim())
+            if (d.startsWith(r.category)) null else d.lines()[0] + " → " + r.category
+        }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    @Test fun ownScreensAreNotSorted() {
+        val home = "Crowbox\nПроверить скрины и файлы\nЗадания ворону\nФильмы и сериалы\nв планах 8 из 8\nМузык"
+        assertEquals("Экран Crowbox", a(home).title)
+        val (t, s) = com.vladislavvest.crowbox.ai.AiRefiner.repair("Музык", "За период + Картинка Поиск", a(home), "MOVIES", home)
+        assertEquals("Экран Crowbox", t); assertEquals("Скриншот самого приложения", s)
+        // настройки, лежавшие в «Покупках» по ошибке, товаром не становятся
+        val set = "Для продвинутых\nВлияет на разбор\nСбросить по умолчанию"
+        assertEquals(null to null, com.vladislavvest.crowbox.ai.AiRefiner.repair("Для продвинутых", "Влияет на разбор", a(set), "SHOPPING", set))
+    }
+
+    @Test fun chatTitleIsWholePhrase() {
+        val r = a("смогу взять. 14:25\nКак вы обычно работаете? 14:26\n25 декабря\nСтатус вашего рассмотрения на\nвакансию был изменен. Увидеть\nстатус можно на jobs.lesnoy.ru\nСпасибо 14:30")
+        assertEquals("Статус вашего рассмотрения на вакансию был изменен", r.title)
+        assertEquals("💬 Из переписки", r.summary)
+        assertEquals("jobs.lesnoy.ru", r.link)
+        assertEquals("", a("Пишите на karl@lesnoy.ru завтра утром").link)
+        assertEquals(listOf("https://jobs.lesnoy.ru"), com.vladislavvest.crowbox.ai.Actions.links("статус на jobs.lesnoy.ru", "lesnoy.ru"))
+    }
+
+    @Test fun progressLine() {
+        val s = com.vladislavvest.crowbox.ai.AiRefiner.State(since = 1000, leftSec = 240, moved = listOf(Triple(1L, "A", "B")))
+        assertEquals("Думает 25 с. Осталось примерно 4 мин. Уже переложил 1", com.vladislavvest.crowbox.ui.workLine(s, 26_000))
+        assertTrue("памяти" in com.vladislavvest.crowbox.ui.aiTrouble(s.copy(checked = 3, noAi = "не хватило памяти")))
+    }
+
     @Test fun latinLettersInsideRussianWords() {
         assertEquals("ОТВЕТИТЬ", Ocr.unmix("ОТВЕТUTb"))
         assertEquals("Hi, iPhone и ВКонтакте, USB-кабель", Ocr.unmix("Hi, iPhone и ВКонтакте, USB-кабель"))

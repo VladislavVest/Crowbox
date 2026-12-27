@@ -66,7 +66,7 @@ class DocTest {
         assertEquals("FINANCE", cat("Реквизиты ООО.docx"))
         assertEquals("FINANCE", cat("Смета.xlsx", "Договор подряда"))
         assertEquals("FINANCE", cat("raschet.xlsx", read("raschet.xlsx").second))
-        assertEquals("WORK", cat("scan0001.pdf", "ДОГОВОР аренды № 5"))
+        assertEquals("USEFUL", cat("scan0001.pdf", "ДОГОВОР аренды № 5"))
         assertEquals("FOOD", cat("борщ.docx", "Рецепт борща\nИнгредиенты: свёкла 2 шт, вода 2 л"))
         assertEquals("OTHER", cat("заметка.docx", "просто несколько слов ни о чём"))
         assertEquals("Договор аренды № 5", DocAnalyzer.analyze("ДОГОВОР АРЕНДЫ № 5\nг. Город", "scan0001.pdf", 1, cats).title)
@@ -89,7 +89,7 @@ class DocTest {
 
     @Test fun documentWithoutHeadingOrName() {
         fun cat(t: String, n: String) = com.vladislavvest.crowbox.ai.DocAnalyzer.analyze(t, n, 1, com.vladislavvest.crowbox.data.Category.entries.map(com.vladislavvest.crowbox.data.Cat::from))
-        org.junit.Assert.assertEquals("WORK", cat("Арендодатель передаёт, а арендатор принимает гараж.\nСтороны обязуются беречь гараж", "scan0001.pdf").category)
+        org.junit.Assert.assertEquals("USEFUL", cat("Арендодатель передаёт, а арендатор принимает гараж.\nСтороны обязуются беречь гараж", "scan0001.pdf").category)
         org.junit.Assert.assertEquals("FINANCE", cat("Тыква большая 10\nПоставщик: Двор\nИтого 5 700,00", "file.pdf").category)
         org.junit.Assert.assertEquals("OTHER", cat("Просто заметка про ворона", "file.pdf").category)
         val coded = cat("", "%D0%A1%D1%87%D1%91%D1%82_%D0%BD%D0%B0_%D0%BE%D0%BF%D0%BB%D0%B0%D1%82%D1%83_45.pdf")
