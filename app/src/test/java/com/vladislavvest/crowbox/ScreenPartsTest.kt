@@ -1,0 +1,59 @@
+package com.vladislavvest.crowbox
+
+import com.vladislavvest.crowbox.ai.RuleAnalyzer
+import com.vladislavvest.crowbox.data.Cat
+import com.vladislavvest.crowbox.data.Category
+import com.vladislavvest.crowbox.scan.Ocr
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Уведомление поверх скрина, экраны настроек, товары. Все тексты выдуманы. */
+class ScreenPartsTest {
+    private fun a(t: String, heads: List<String> = emptyList()) = RuleAnalyzer.analyze(t, Category.entries.map(Cat::from), heads)
+
+    @Test fun notificationOnTopIsNotTheTitle() {
+        val phones = "Полезные номера города\nПоликлиника\n+79000000001\nАптека на Еловой\n+79000000002\nВетеринар\n+79000000003"
+        for (n in listOf("Карл - сейчас\nТы скоро?\nОТВЕТИТЬ ПОМЕТИТЬ ПРОЧИТАННЫМ\n", "Почта • 5 мин\nПисьмо от Клары\nОтветить Архивировать\n", "Клара · now\nHi!\nReply Mark as read Mute\n")) {
+            val r = a(n + phones, listOf(n.lines()[2]))
+            assertEquals("USEFUL", r.category)
+            assertEquals("Полезные номера города", r.title)
+            assertFalse(r.summary, r.summary.contains("Карл") || r.summary.contains("сейчас"))
+        }
+        // уведомление без кнопок; а «Автор • 5 мин» над публикацией её текст не съедает
+        assertEquals("Борщ за 40 минут", a("Доставка • сейчас\nКурьер рядом\nБорщ за 40 минут\nИнгредиенты: свёкла 300 г, капуста 200 г").title)
+        assertEquals("Борщ за 40 минут", a("Кухня Клары • 5 мин\nБорщ за 40 минут\nИнгредиенты: свёкла 300 г, капуста 200 г").title)
+        // уведомление посреди рецепта
+        assertEquals("Тыквенные оладьи", a("Тыквенные оладьи\nКарл • сейчас\nПривет\nОтветить Без звука\nМука 200 г\nЯйцо 2 шт\nСахар 30 г").title)
+    }
+
+    @Test fun onlyNotificationsStay() = assertEquals("OTHER", a("Карл - сейчас\nТы скоро?\nОТВЕТИТЬ ПОМЕТИТЬ ПРОЧИТАННЫМ").category)
+
+    @Test fun settingsAreNotShopping() {
+        assertEquals("USEFUL", a("Экран\nРазмер шрифта\nСредний\nТёмная тема выключена\nСбросить по умолчанию").category)
+        assertEquals("USEFUL", a("Параметры модели\nТемпература 0,5\nРазмер ответа\nСбросить по умолчанию\nСвоя модель").category)
+        assertEquals("USEFUL", a("Настройки камеры\nМодель вспышки\nВключить сетку\nЦвет: тёплый").category)
+        // а товар с теми же словами остаётся покупкой
+        assertEquals("SHOPPING", a("Чайник «Пар»\nМодель П-13\nЦвет: белый\n2 490 ₽\nВ корзину").category)
+        assertEquals("SHOPPING", a("Кроссовки беговые\nРазмер 42\nМатериал сетка\nКупить").category)
+    }
+
+    @Test fun productNameIsBrandAndKind() {
+        val pic = a("Lumira\nLumira\nКРЕМ\nДЛЯ РУК\nПРОТИВ СУХОСТИ\n75 мл\nБлаготворительность на Ozon\nДобавить в корзину", listOf("ДЛЯ РУК"))
+        assertEquals("SHOPPING", pic.category)
+        assertEquals("Lumira, крем для рук против сухости", pic.title)
+        assertFalse(pic.summary, "Ozon" in pic.summary)
+        assertEquals("Tikvo Фонарик налобный аккумуляторный", a("Wildberries\nРаспродажа\nTikvo Фонарик налобный аккумуляторный, 300 лм\n890 ₽  1 200 ₽\nВ корзину").title)
+        assertEquals("Шампунь для кошек", a("Яндекс Маркет\nШАМПУНЬ\nДЛЯ КОШЕК\n350 ₽\nВ корзину\nДоставка завтра").title)
+        assertEquals("Диван угловой б/у", a("Авито\nДиван угловой б/у\n12 000 ₽\nПродавец Карл").title)
+        assertEquals("Кофемашина Brewmax X200", a("Мегамаркет\nКофемашина Brewmax X200, чёрная\n24 990 ₽\nРассрочка 0-0-12").title)
+        assertEquals("Плед вязаный", a("Ozon\nПлед вязаный\n1 990 ₽\nВ корзину").title)
+    }
+
+    @Test fun latinLettersInsideRussianWords() {
+        assertEquals("ОТВЕТИТЬ", Ocr.unmix("ОТВЕТUTb"))
+        assertEquals("Hi, iPhone и ВКонтакте, USB-кабель", Ocr.unmix("Hi, iPhone и ВКонтакте, USB-кабель"))
+        assertTrue(Ocr.unmix("Кoрзина") == "Корзина")
+    }
+}

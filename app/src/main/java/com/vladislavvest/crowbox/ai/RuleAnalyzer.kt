@@ -55,7 +55,14 @@ object RuleAnalyzer {
     /** [custom] — категории, созданные человеком: ищем слова из их названия. */
     /** [doc] — это файл, а не скрин: перепиской он не бывает («участник», «сообщение» в договоре). */
     /** [headlines] — самые крупные строки скрина (из распознавания), лучшие кандидаты в название. */
-    fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList(), doc: Boolean = false): Analysis {
+    fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList(), doc: Boolean = false): Analysis =
+        if (doc) analyzeClean(text, custom, headlines, true) else {
+            // уведомление, всплывшее поверх скрина, к его сути не относится
+            val clean = ScreenParts.dropNotice(text)
+            analyzeClean(clean, custom, if (clean == text) headlines else headlines.filterNot(ScreenParts::isNotice), false)
+        }
+
+    private fun analyzeClean(text: String, custom: List<Cat>, headlines: List<String>, doc: Boolean): Analysis {
         // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
         // крупные строки (заголовок) считаем дважды: суть скрина обычно там
         // строки «@автор» (имя канала) тоже не суть: «@МузейГарриПоттера» не делает скрин «местом»
@@ -82,6 +89,13 @@ object RuleAnalyzer {
         if (cardRe.containsMatchIn(text) || accountRe.containsMatchIn(text)) add(Category.FINANCE, 6)
         // Цена со старой ценой или «₽» рядом с «купить»: магазин
         if (priceRe.findAll(text).count() >= 2) add(Category.SHOPPING, 2)
+        // «Модель», «размер», «материал» без цены и магазина — ещё не покупка
+        val shopSet = Markers.byCategory.getValue(Category.SHOPPING)
+        if (Markers.strongHits(lower, shopSet) == 0 && !priceRe.containsMatchIn(text) &&
+            listOf("купить", "=цена", "товар", "=заказ", "доставк", "распродаж").none { Markers.count(lower, it) > 0 }
+        ) scores[Category.SHOPPING.name] = 0
+        // Экран настроек любого приложения
+        if (ScreenParts.isSettings(lower)) add(Category.USEFUL, 3)
         // Зарплата «от 80 000 ₽»
         if (salaryRe.containsMatchIn(lower)) add(Category.WORK, 4)
         // Переписка и уведомления — не «Приколы»
@@ -153,17 +167,21 @@ object RuleAnalyzer {
         } else null
         // Shorts / Reels / TikTok: название — подпись под видео (строка после «@автор»), а не надписи в кадре
         // Крупный заголовок в кадре («Апостол») важнее подписи под видео
+        // «Авито», «Благотворительность на Ozon» — вывеска магазина, а не товар
+        fun shopSign(l: String) = categoryKey == Category.SHOPPING.name && !doc && ScreenParts.isShopLine(l)
         val pageTitle = if (categoryKey == Category.MOVIES.name && !chat) moviePageTitle(text) else null
-        val headTitle = pageTitle ?: headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) && titleLike(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
+        val headTitle = pageTitle ?: headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) && titleLike(it) && !shopSign(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
         val caption = if (headTitle != null) null else shortCaption(text)?.takeIf(::good)
+        val product = if (categoryKey == Category.SHOPPING.name && !chat && !doc) ScreenParts.productTitle(text, ::good) else null
         val title = when {
+            product != null -> product
             chat && categoryKey == Category.OTHER.name -> tr("💬 Переписка", "💬 Chat")
             chatPoint != null -> chatPoint
             caption != null -> caption
             trackTitle != null && trackTitle.isNotBlank() -> trackTitle
             else -> headTitle
                 ?: quotedRe.find(text)?.groupValues?.get(1)?.let(::tidy)?.takeIf(::good)
-                ?: text.lines().filterNot { isBackHeader(it) || isLabelLine(it) || ratingRe.containsMatchIn(it) }.map(::tidy).firstOrNull { l ->
+                ?: text.lines().filterNot { isBackHeader(it) || isLabelLine(it) || ratingRe.containsMatchIn(it) || shopSign(it) }.map(::tidy).firstOrNull { l ->
                     val words = l.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
                     (words >= 2 || l.count { it.isLetter() } >= 8 || l.matches(Regex("[А-ЯЁ][а-яё]{4,}"))) && good(l)
                 }
@@ -183,6 +201,7 @@ object RuleAnalyzer {
         val chatSummary = if (chatPoint != null && !chatPoint.startsWith("📞")) tr("💬 Советуют в переписке", "💬 Recommended in a chat") else null
         val summary = movieCard ?: chatSummary ?: text.lines()
             .filterNot(::isLabelLine)
+            .filterNot { categoryKey == Category.SHOPPING.name && !doc && (ScreenParts.isShopLine(it) || ScreenParts.isTail(it.trim()) || product != null && tidy(it).startsWith(product, true)) }
             .map { tidy(it.replace(ratingRe, "")) }
             .filter { it.count(Char::isLetter) >= 8 && !it.equals(title, true) && !title.startsWith(it, true) && good(it) }
             // на русском постере строка-оригинальное название («Chaos Walking») — не суть, жанр и год полезнее
@@ -207,7 +226,7 @@ object RuleAnalyzer {
     }
 
     /** Текст для ИИ: без рекламы, кнопок и мусора — модели меньше читать и меньше путаться. */
-    fun cleanForAi(text: String): String = text.lines()
+    fun cleanForAi(text: String): String = ScreenParts.dropNotice(text).lines()
         .map(::tidy)
         .filter { l -> l.count(Char::isLetterOrDigit) >= 2 && !isAdLine(l) && !isUiLine(l) && uiPhrases.none { l.lowercase() == it } }
         .joinToString("\n")
@@ -274,7 +293,8 @@ object RuleAnalyzer {
 
     private const val lookalike = "ABCEHKMOPTXYaceopxy"
     fun homoglyphMix(l: String): Boolean {
-        val tokens = l.split(Regex("\\s+")).map { t -> t.filter(Char::isLetter) }.filter { it.isNotEmpty() }
+        // «X200», «A5» — модель, а не русская буква латиницей
+        val tokens = l.split(Regex("\\s+")).filterNot { t -> t.any(Char::isDigit) }.map { t -> t.filter(Char::isLetter) }.filter { it.isNotEmpty() }
         val cyr = tokens.count { t -> t.all { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' } }
         val fake = tokens.count { t -> t.length <= 4 && t.all { it in lookalike } }
         return cyr >= 1 && fake >= 1
@@ -358,7 +378,7 @@ object RuleAnalyzer {
         "смотреть все", "показать все", "ещё", "еще", "назад", "далее", "отмена", "готово", "поиск",
         "добавить", "медиа, ссылки", "ссылки и файлы", "файлы", "избранное", "изменить", "редактировать",
         "онлайн-кино", "онлайн кино", "кинотеат", "смотреть кино", "кино бесплатно", "яндекс плюс", "подписка", "кинотеатр с", "смотреть по подписке", "подключить и смотреть",
-        "был(а)", "была в сети", "был в сети", "был недавно", "была недавно", "в корзину", "купить сейчас", "оформить заказ",
+        "был(а)", "была в сети", "был в сети", "был недавно", "была недавно", "написать продавцу", "позвонить", "в корзину", "купить сейчас", "оформить заказ",
     )
 
     /** Подходит ли строка в название карточки. */
@@ -367,7 +387,7 @@ object RuleAnalyzer {
         val low = l.lowercase()
         if (l.count(Char::isLetter) < 3 || l.length > 70 || l.endsWith(":")) return false
         // «ТЕНИ HAA РЕКОЙ»: русские буквы прочитаны латинскими двойниками — строка прочитана неверно
-        if (homoglyphMix(l)) return false
+        if (homoglyphMix(l) || ScreenParts.isNotice(l)) return false
         if (genreLineRe.containsMatchIn(l.lowercase())) return false
         if (urlRe.containsMatchIn(l) || isUiLine(l) || isAdLine(l)) return false
         // однословные кнопки («назад», «далее», «поиск») ищем только в коротких строках: «десять лет назад» — не кнопка
@@ -388,6 +408,7 @@ object RuleAnalyzer {
     fun cutOff(t: String): Boolean {
         val ws = t.trim().split(Regex("\\s+"))
         val letters = ws.last().filter(Char::isLetterOrDigit)
+        if ('/' in ws.last()) return false // «б/у», «ч/б»
         // «25 л», «500 г» — единицы после числа, не обрыв
         if (ws.size >= 2 && ws[ws.size - 2].any(Char::isDigit)) return false
         return ws.size >= 3 && letters.length in 1..2 && letters.lowercase() !in tailOk && letters.first().isLowerCase()

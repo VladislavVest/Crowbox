@@ -51,7 +51,7 @@ object RewriteCheck {
     fun weakTitle(t: String): Boolean {
         val words = t.split(Regex("\\s+")).count { w -> w.count(Char::isLetter) >= 2 }
         val letters = t.filter(Char::isLetter)
-        return words < 2 || '@' in t || t.count(Char::isDigit) >= 3 ||
+        return words < 2 || ScreenParts.isTail(t) || '@' in t || t.count(Char::isDigit) >= 3 ||
             (letters.length >= 4 && letters.count(Char::isUpperCase) * 10 >= letters.length * 7)
     }
 
