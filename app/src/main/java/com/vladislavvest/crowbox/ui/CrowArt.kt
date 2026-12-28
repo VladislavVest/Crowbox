@@ -192,8 +192,12 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, errand
         androidx.compose.runtime.snapshotFlow { stage.pose != null || flying }.collect { if (it && snowAmount > 0f && !snowFall.isRunning) dropSnow() }
     }
     // дело выбрано: окно закрылось, и ворон полетел
+    // шапку прокрутили и вернули — это не новое дело, второй раз не летит
+    val flown = remember { intArrayOf(errands) }
     LaunchedEffect(errands) {
-        if (errands == 0 || still || !art.ready) return@LaunchedEffect
+        if (errands == flown[0]) return@LaunchedEffect
+        flown[0] = errands
+        if (still || !art.ready) return@LaunchedEffect
         try {
             stage.act(byHand = true) {
                 path = FlightPath.random()
