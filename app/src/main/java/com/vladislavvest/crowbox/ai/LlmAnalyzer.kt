@@ -80,15 +80,22 @@ class LlmAnalyzer private constructor(
         // крупные строки — почти всегда название; модели так проще не промахнуться
         val text = if (heads.isEmpty()) body
             else "Крупный шрифт (обычно это название, бери title отсюда): " + heads.joinToString(" / ") + "\n\n" + body
-        val config = ConversationConfig(
+        fun ask(short: Boolean): String = send(if (short) shortConfig(cats) else fullConfig(cats), userPrompt(if (short) text.take(500) else text)).also { lastAnswer = it }
+        return twoTries(::ask, fallback, cats)
+    }
+
+    /** Короткий вопрос: без примеров и без списков телефонов и сумм, на нём ответ не обрывается. */
+    private fun shortConfig(cats: List<Cat>) = ConversationConfig(
+        systemInstruction = Contents.of(shortSystem(cats)),
+        samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 1),
+        maxOutputToken = 120,
+    )
+
+    private fun fullConfig(cats: List<Cat>) = ConversationConfig(
             systemInstruction = Contents.of(system(cats) + examplesBlock(cats) + similarBlock(cats) + titlesBlock() + if (com.vladislavvest.crowbox.L.en) "\nWrite \"summary\" in English. Keep \"title\" as written on the screen." else ""),
             samplerConfig = SamplerConfig(topK = tuning.topK, topP = 1.0, temperature = tuning.temp.toDouble(), seed = 1),
             maxOutputToken = tuning.maxTokens,
         )
-        val answer = send(config, userPrompt(text))
-        lastAnswer = answer
-        return combine(answer, fallback, cats)
-    }
 
     /** Короткий тестовый вопрос: жив ли ИИ и что он отвечает. */
     fun ping(question: String): String {
@@ -228,6 +235,22 @@ class LlmAnalyzer private constructor(
 """.trimIndent()
         }
 
+        private fun shortSystem(cats: List<Cat>) = """
+Разложи скриншот по папкам: пойми, о чём он. Переписка без темы и всё непонятное — OTHER.
+Папки: ${cats.joinToString(", ") { c -> c.key + " (" + (Category.entries.firstOrNull { it.name == c.key }?.let { HINTS[it] } ?: c.title) + ")" }}.
+Ответь ТОЛЬКО одним коротким JSON: {"category": ключ папки, "title": главное со скрина до 50 символов, "summary": 5–10 слов, о чём это}
+""".trimIndent()
+
+        /** Обычный вопрос, а если ответа не вышло (сбой или каша) — ещё раз, коротко. Второй сбой отдаём наверх. */
+        fun twoTries(ask: (short: Boolean) -> String, fallback: Analysis, cats: List<Cat>): Analysis {
+            val first = try {
+                combine(ask(false), fallback, cats)
+            } catch (e: Exception) {
+                fallback
+            }
+            return if (first.source == "ai") first else combine(ask(true), fallback, cats)
+        }
+
         private fun userPrompt(text: String) = "Текст со скриншота:\n<<<\n$text\n>>>\nJSON:"
 
         fun looksBroken(t: String) = RuleAnalyzer.looksBroken(t)
@@ -254,16 +277,28 @@ class LlmAnalyzer private constructor(
             else -> ai
         }
 
+        /**
+         * Ответ оборвался (длинный список телефонов не влез) или в нём лишние кавычки: берём поля, которые дописаны целиком.
+         * Без папки ответа нет.
+         */
+        private fun salvage(broken: String): JsonObject? {
+            val got = listOf("category", "title", "summary", "details", "link").mapNotNull { k ->
+                Regex("(?s)\"$k\"\\s*:\\s*\"(.*?)\"\\s*(?=,\\s*\"[a-z]+\"\\s*:|,?\\s*\\}|,?\\s*$)").find(broken)
+                    ?.let { k to kotlinx.serialization.json.JsonPrimitive(it.groupValues[1].replace("\\n", "\n").replace("\\\"", "\"").trim()) }
+            }.toMap()
+            return if ("category" in got) JsonObject(got) else null
+        }
+
         fun parse(rawAnswer: String, fallback: Analysis, cats: List<Cat>): Analysis? {
             // у Qwen3.5 в начале ответа бывает пустой блок <think></think>
             val answer = rawAnswer.replace(Regex("(?s)<think>.*?</think>"), "")
             val start = answer.indexOf('{')
             val end = answer.lastIndexOf('}')
-            if (start < 0 || end <= start) return null
+            if (start < 0) return null
             val obj: JsonObject = try {
                 json.parseToJsonElement(answer.substring(start, end + 1)).jsonObject
             } catch (_: Exception) {
-                return null
+                salvage(answer.substring(start)) ?: return null
             }
             fun s(key: String): String {
                 val el = obj[key] ?: return ""

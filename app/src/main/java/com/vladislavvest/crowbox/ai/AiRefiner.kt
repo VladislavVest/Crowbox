@@ -110,6 +110,8 @@ class AiRefiner(private val app: CrowApp) {
         val noAi: String? = null,
         /** На сколько карточек ИИ не ответил. */
         val failed: Int = 0,
+        /** Про какую карточку ИИ не ответил последней и почему. */
+        val failedWhat: String = "",
         /** Когда закончили: у двух одинаковых итогов оно разное. */
         val at: Long = 0,
     )
@@ -287,11 +289,11 @@ class AiRefiner(private val app: CrowApp) {
     }
 
     /** Итог работы: сколько проверено и что поменялось. */
-    private fun finish(checked: Int, noAi: String? = null, failed: Int = 0) {
+    private fun finish(checked: Int, noAi: String? = null, failed: Int = 0, failedWhat: String = "") {
         _state.value = State(
             lastResult = tr("Готово, проверил карточек: $checked", "Done, cards checked: $checked"),
             at = System.currentTimeMillis(), checked = checked, moved = moved.toList(), renamed = renamed.toList(), described = described.toList(),
-            noAi = noAi, failed = failed, unread = unread, gone = gone,
+            noAi = noAi, failed = failed, failedWhat = failedWhat, unread = unread, gone = gone,
         )
         com.vladislavvest.crowbox.ui.Sfx.caw()
     }
@@ -718,6 +720,7 @@ class AiRefiner(private val app: CrowApp) {
         var failed = 0
         var failedInRow = 0
         var lastError = ""
+        var failedWhat = ""
         var spentMs = 0L
         val own0 = app.prefs.titleExamples.map { it.second }
         val scans = prescan(queue.filter { (force || it.source == "rules") && !it.titleByHand(own0) })
@@ -772,13 +775,20 @@ class AiRefiner(private val app: CrowApp) {
                     llm.similar = similarOf(fresh)
                     // у документа имя файла часто говорит больше, чем первая страница
                     val seen = if (fresh.file.isBlank()) fresh.ocrText else "Файл: ${DocAnalyzer.niceName(fresh.file.substringAfterLast('/'))}\n${fresh.ocrText}"
-                    llm.analyze(seen, rules, cats).also { failedInRow = 0; if (it.source != "ai") failed++ }
+                    llm.analyze(seen, rules, cats).also {
+                        failedInRow = 0
+                        if (it.source != "ai") {
+                            failed++
+                            failedWhat = "«${fresh.title.take(30)}»: " + if (llm.lastAnswer.isBlank()) tr("пустой ответ", "empty answer") else tr("ответил непонятно", "unclear answer")
+                        }
+                    }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Throwable) {
                     // ИИ споткнулся: то, что уже исправили правила, всё равно сохраняем
                     failed++; failedInRow++
                     lastError = e.message ?: e.javaClass.simpleName
+                    failedWhat = "«${fresh.title.take(30)}»: " + lastError.take(80)
                     if (failedInRow >= 3) throw IllegalStateException(lastError)
                     rules
                 }
@@ -795,7 +805,14 @@ class AiRefiner(private val app: CrowApp) {
                     if (rename) res0.copy(summary = if (RewriteCheck.summaryOk(sum)) sum else base.summary)
                     else res0.copy(title = base.title, summary = base.summary.ifBlank { sum })
                 }
-                if (res1.source != "ai" && !fixed) return@forEachIndexed
+                if (res1.source != "ai") {
+                    // дважды не ответил про одну карточку — больше сам к ней не возвращается, решение правил остаётся
+                    val given = app.prefs.aiMissed(fresh.id) && fresh.source == "rules"
+                    if (!fixed) {
+                        if (given) dao.update(fresh.copy(source = "ai"))
+                        return@forEachIndexed
+                    }
+                }
                 // ИИ не ответил, но заголовок со скрина нашёлся — его и ставим
                 val res = when {
                     res1.source == "ai" -> res1
@@ -822,7 +839,7 @@ class AiRefiner(private val app: CrowApp) {
                 if (res.category != fresh.category) noteMove(fresh.id, fresh.category, res.category)
                 noteTexts(fresh, res.title, res.summary)
             }
-            finish(total + extra, failed = failed)
+            finish(total + extra, failed = failed, failedWhat = failedWhat)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {

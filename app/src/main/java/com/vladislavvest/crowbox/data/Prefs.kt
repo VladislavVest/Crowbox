@@ -96,6 +96,13 @@ class Prefs(ctx: Context) {
         get() = sp.getString("aiPending", null)
         set(v) = sp.edit(commit = true) { if (v == null) remove("aiPending") else putString("aiPending", v) }
 
+    /** ИИ не ответил про карточку [id]. true — это уже второй раз. */
+    fun aiMissed(id: Long): Boolean {
+        val cur = sp.getStringSet("aiMissed", emptySet()).orEmpty()
+        sp.edit { putStringSet("aiMissed", if ("$id" in cur) cur - "$id" else cur + "$id") }
+        return "$id" in cur
+    }
+
     /** Когда было установлено приложение, которое начало эту работу. */
     var aiPendingBuild: Long
         get() = sp.getLong("aiPendingBuild", 0L)
