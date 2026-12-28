@@ -32,7 +32,7 @@ class AiRefiner(private val app: CrowApp) {
         // название из чужого: кнопки уведомления, вывеска магазина, хвост «для умывания»
         val alien = ScreenParts.isAlien(title, shop)
         // «Control, для умывания»: собирал сам ворон, теперь он собирает лучше
-        val stale = shop && ScreenParts.isAssembled(title)
+        val stale = shop && (ScreenParts.isAssembled(title) || title.startsWith(ScreenParts.productWord) && !a.title.startsWith(ScreenParts.productWord))
         val t = a.title.trim().takeIf {
             (alien || stale || !RuleAnalyzer.titleLike(title)) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
         }

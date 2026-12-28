@@ -226,7 +226,7 @@ object RuleAnalyzer {
             else if (ScreenParts.advises(chatPoint)) tr("💬 Советуют в переписке", "💬 Recommended in a chat") else tr("💬 Из переписки", "💬 From a chat")
         val summary = movieCard ?: chatSummary ?: text.lines()
             .filterNot(::isLabelLine)
-            .filterNot { categoryKey == Category.SHOPPING.name && !doc && (ScreenParts.isShopLine(it) || ScreenParts.isTail(it.trim()) || product != null && tidy(it).startsWith(product, true)) }
+            .filterNot { categoryKey == Category.SHOPPING.name && !doc && (ScreenParts.isShopLine(it) || ScreenParts.isTail(ScreenParts.dropEdge(it)) || product != null && ScreenParts.isSection(it) || product != null && tidy(it).startsWith(product, true)) }
             .map { tidy(it.replace(ratingRe, "")) }
             .filter { it.count(Char::isLetter) >= 8 && !it.equals(title, true) && !title.startsWith(it, true) && good(it) }
             // на русском постере строка-оригинальное название («Chaos Walking») — не суть, жанр и год полезнее
