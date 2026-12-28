@@ -32,6 +32,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -57,19 +63,16 @@ import kotlin.random.Random
 
 object CrowSkins {
     val all get() = listOf("black" to tr("Чёрный", "Black"), "grey" to tr("Серый", "Grey"), "white" to tr("Белый", "White"), "newyear" to tr("Новогодний", "New Year"))
-    /** Рисунки ворона (tools/art/bake_crows.py): стоит и моргает. Полёт отдельно, листом кадров. */
-    enum class Frame { STAND, BLINK }
-
-    fun res(skin: String, frame: Frame = Frame.STAND): Int = when (skin) {
-        "newyear" -> if (frame == Frame.STAND) R.drawable.crow_newyear_stand else R.drawable.crow_newyear_blink
-        "grey" -> if (frame == Frame.STAND) R.drawable.crow_grey_stand else R.drawable.crow_grey_blink
-        "white" -> if (frame == Frame.STAND) R.drawable.crow_white_stand else R.drawable.crow_white_blink
-        else -> if (frame == Frame.STAND) R.drawable.crow_black_stand else R.drawable.crow_black_blink
+    /** Стоящий ворон целиком (tools/art/bake_crows.py). Полёт и позы отдельно, листами кадров. */
+    fun res(skin: String): Int = when (skin) {
+        "newyear" -> R.drawable.crow_newyear_stand
+        "grey" -> R.drawable.crow_grey_stand
+        "white" -> R.drawable.crow_white_stand
+        else -> R.drawable.crow_black_stand
     }
 
-    /** Лист полёта: 12 кадров взмаха, 4 в ряд. */
+    /** Лист полёта: 12 кадров взмаха, 4 в ряд. Новогодний — это чёрный в наряде, см. [Wear]. */
     fun flight(skin: String): Int = when (skin) {
-        "newyear" -> R.drawable.crow_newyear_fly
         "grey" -> R.drawable.crow_grey_fly
         "white" -> R.drawable.crow_white_fly
         else -> R.drawable.crow_black_fly
@@ -77,7 +80,6 @@ object CrowSkins {
 
     /** Лист поз (см. [Pose]): 9 клеток, 3 в ряд. */
     fun poses(skin: String): Int = when (skin) {
-        "newyear" -> R.drawable.crow_newyear_pose
         "grey" -> R.drawable.crow_grey_pose
         "white" -> R.drawable.crow_white_pose
         else -> R.drawable.crow_black_pose
@@ -90,28 +92,30 @@ object CrowSkins {
 
 /** Картинка выбранного ворона. */
 @Composable
-fun CrowPicture(modifier: Modifier = Modifier, skin: String? = null, frame: CrowSkins.Frame = CrowSkins.Frame.STAND) {
+fun CrowPicture(modifier: Modifier = Modifier, skin: String? = null) {
     val current by CrowApp.instance.crowSkin.collectAsState()
-    Image(painterResource(CrowSkins.res(skin ?: current, frame)), contentDescription = tr("Ворон", "Crow"), modifier = modifier)
+    Image(painterResource(CrowSkins.res(skin ?: current)), contentDescription = tr("Ворон", "Crow"), modifier = modifier)
 }
 
 /** Летящий ворон: взмах из 17 шагов по готовым кадрам. Пока лист не прочитан, [ready] = false и рисовать нечего. */
 class FlyingArt {
     internal var sheet by mutableStateOf<ImageBitmap?>(null)
     internal var poses by mutableStateOf<ImageBitmap?>(null)
+    internal var wear by mutableStateOf<Wear?>(null)
     val ready get() = sheet != null
 
     /** Ворон в позе. Лист ещё не прочитан — false. */
-    fun DrawScope.draw(pose: Pose): Boolean {
+    fun DrawScope.draw(pose: Pose, sway: Sway? = null): Boolean {
         val img = poses ?: return false
         val cell = img.width / 3
         val side = size.minDimension.toInt()
         drawImage(img, srcOffset = IntOffset(pose.ordinal % 3 * cell, pose.ordinal / 3 * cell), srcSize = IntSize(cell, cell), dstSize = IntSize(side, side), filterQuality = FilterQuality.Medium)
+        wear?.apply { pose(pose, sway) }
         return true
     }
 
     /** [flap] — фаза взмаха в радианах, полный взмах за 2π. Начало и конец: крылья подняты. Рисует в квадрат размером с холст. */
-    fun DrawScope.draw(flap: Float) {
+    fun DrawScope.draw(flap: Float, sway: Sway? = null) {
         val img = sheet ?: return
         val pos = (flap / (2 * PI)).mod(1.0) * STEPS.size
         val i = pos.toInt().coerceIn(0, STEPS.lastIndex)
@@ -129,6 +133,7 @@ class FlyingArt {
             step(STEPS[i], (2 - 2 * t).coerceAtMost(1f))
             step(STEPS[(i + 1) % STEPS.size], (2 * t).coerceAtMost(1f))
         }
+        translate(top = side * 0.012f * cos(flap)) { wear?.apply { fly(sway) } }
     }
 
     private companion object {
@@ -144,6 +149,7 @@ fun rememberFlyingArt(skin: String): FlyingArt {
     // лист большой, читаем его не в потоке экрана
     LaunchedEffect(skin) {
         suspend fun read(id: Int) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ImageBitmap.imageResource(res, id).also { it.prepareToDraw() } }
+        art.wear = if (skin == "newyear") Wear(read(R.drawable.crow_newyear_wear).asAndroidBitmap()) else null
         art.poses = read(CrowSkins.poses(skin))
         art.sheet = read(CrowSkins.flight(skin))
     }
@@ -174,12 +180,41 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, errand
     val snowFall = remember { Animatable(0f) }
     val snowOn by CrowApp.instance.snow.collectAsState()
     val skin by CrowApp.instance.crowSkin.collectAsState()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    val still = remember {
-        runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) == 0f
-    }
+    val still = rememberStill()
     val art = rememberFlyingArt(skin)
+    val sway = remember { Sway() }
+    val dressed = art.wear != null
+    // помпон и шарф колышутся от ветра и отстают, когда ворон двигается
+    LaunchedEffect(dressed, still) {
+        if (!dressed || still) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            var last = androidx.compose.runtime.withFrameNanos { it }
+            var t = 0f
+            var x = stage.x; var turn = 0f; var push = 0f
+            while (true) androidx.compose.runtime.withFrameNanos { now ->
+                val dt = ((now - last) / 1e9f).coerceIn(0.001f, 0.05f); last = now; t += dt
+                val turned = tilt.value + stage.lean * stage.face
+                val speed = (stage.x - x) / density.density / dt * stage.face / 90f + (turned - turn) / dt / 160f
+                x = stage.x; turn = turned
+                push += (speed.coerceIn(-1f, 1f) - push) * 0.3f
+                sway.step(t, dt, push, flight.value > 0f)
+            }
+        }
+    }
+    // моргает сам по себе, что бы ни делал
+    LaunchedEffect(still) {
+        if (still) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            blink.snapTo(0f)
+            while (true) {
+                kotlinx.coroutines.delay(1800L + Random.nextLong(2700L))
+                repeat(if (Random.nextInt(4) == 0) 2 else 1) {
+                    blink.animateTo(1f, tween(90)); kotlinx.coroutines.delay(90); blink.animateTo(0f, tween(150)); kotlinx.coroutines.delay(110)
+                }
+            }
+        }
+    }
     suspend fun shake() {
         puff.animateTo(1f, tween(160))
         for (d in listOf(7f, -7f, 6f, -5f, 3f)) tilt.animateTo(d, tween(75))
@@ -248,13 +283,13 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, errand
                     continue
                 }
                 // пока снег копится, ворон только стоит и поглядывает: иначе он стряхивал бы его, не накопив
-                val all = if (snowAmount > 0.1f) 5 else 5 + CrowStage.KINDS
+                val all = if (snowAmount > 0.1f) 4 else 4 + CrowStage.KINDS
                 var move = Random.nextInt(all)
                 if (move == last) move = (move + 1) % all
                 last = move
-                if (move >= 5) {
+                if (move >= 4) {
                     // человек может прервать ворона, это не должно остановить остальную жизнь
-                    if (art.poses != null) launch { stage.idle(move - 5) }.join()
+                    if (art.poses != null) launch { stage.idle(move - 4) }.join()
                     continue
                 }
                 when (move) {
@@ -268,24 +303,20 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, errand
                         hop.animateTo(-3f, tween(110)); hop.animateTo(0f, tween(130))
                     }
                     2 -> if (snowAmount < 0.1f) shake() // со снегом встряхнётся, когда накопится
-                    3 -> { // оглянулся в другую сторону
+                    else -> { // оглянулся в другую сторону
                         look.animateTo(-1f, tween(180))
                         kotlinx.coroutines.delay(900)
                         look.animateTo(1f, tween(180))
-                    }
-                    else -> repeat(if (Random.nextInt(3) == 0) 2 else 1) { // моргнул
-                        blink.animateTo(1f, tween(70)); blink.animateTo(0f, tween(110)); kotlinx.coroutines.delay(120)
                     }
                 }
             }
         }
     }
-    // на месте иногда моргает (второй рисунок), в полёте листаются кадры взмаха
-    val frame = if (blink.value > 0.4f) CrowSkins.Frame.BLINK else CrowSkins.Frame.STAND
-    val thin = painterResource(CrowSkins.snow(skin).first)
-    val thick = painterResource(CrowSkins.snow(skin).second)
+    val thin = ImageBitmap.imageResource(CrowSkins.snow(skin).first).asAndroidBitmap()
+    val thick = ImageBitmap.imageResource(CrowSkins.snow(skin).second).asAndroidBitmap()
     CrowPicture(
-        frame = frame,
+        // наряд новогоднего рисуется отдельно, чтобы колыхался
+        skin = if (dressed) "black" else null,
         modifier = modifier
             .zIndex(10f)
             .size(size)
@@ -335,18 +366,25 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, errand
             .drawWithContent {
                 if (flying && art.ready) {
                     // целое число взмахов за полёт: взлетает и садится с поднятыми крыльями
-                    with(art) { draw(flight.value * 2 * PI.toFloat() * path.flaps) }
+                    with(art) { draw(flight.value * 2 * PI.toFloat() * path.flaps, sway) }
                     return@drawWithContent
                 }
-                stage.pose?.let { p -> if (with(art) { draw(p) }) return@drawWithContent }
+                stage.pose?.let { p -> if (with(art) { draw(p, sway) }) return@drawWithContent }
                 drawContent()
+                if (blink.value > 0f) eyelid(blink.value, skin)
+                val wear = art.wear
+                wear?.apply { stand(sway) }
                 // снег сначала ложится тонко, потом нарастает; когда ворон встряхнётся, осыпается
                 val lying = snowAmount
                 if (lying > 0.01f) {
                     val fall = snowFall.value
                     translate(top = fall * this.size.height * 0.3f) {
-                        with(thin) { draw(this@drawWithContent.size, alpha = (lying * 2).coerceAtMost(1f) * (1f - fall)) }
-                        with(thick) { draw(this@drawWithContent.size, alpha = (lying * 2 - 1).coerceIn(0f, 1f) * (1f - fall)) }
+                        val a = (lying * 2).coerceAtMost(1f) * (1f - fall)
+                        val b = (lying * 2 - 1).coerceIn(0f, 1f) * (1f - fall)
+                        if (wear != null) with(wear) { snow(thin, a, sway); snow(thick, b, sway) }
+                        else for ((img, alpha) in listOf(thin to a, thick to b)) {
+                            drawImage(img.asImageBitmap(), dstSize = IntSize(this@drawWithContent.size.width.toInt(), this@drawWithContent.size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.Medium)
+                        }
                     }
                 }
             }
@@ -356,6 +394,23 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, errand
                 onTap()
             },
     )
+}
+
+/** Веки смыкаются на глазу стоящего ворона: верхнее почти до конца, нижнее чуть навстречу. [shut] — 0..1. */
+private fun DrawScope.eyelid(shut: Float, skin: String) {
+    val k = size.minDimension / 512f
+    val c = Offset(407.4f * k, 218.6f * k)
+    val r = 9.8f * k
+    val (lid, line) = if (skin == "white") Color(0xFFCDBB9E) to Color(0xFF6E6258) else Color(0xFF565A62) to Color(0xFF141518)
+    clipPath(Path().apply { addOval(Rect(c, r)) }) {
+        val seam = c.y + r * 0.35f
+        val top = c.y - r + (seam - c.y + r) * shut
+        val low = c.y + r - (c.y + r - seam) * shut
+        drawRect(lid, Offset(c.x - r, c.y - r), Size(r * 2, top - c.y + r))
+        drawRect(lid, Offset(c.x - r, low), Size(r * 2, c.y + r - low))
+        // ресничный край чуть выгнут вниз
+        drawArc(line, 20f, 140f, false, Offset(c.x - r, top - r * 1.75f), Size(r * 2, r * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(2.4f * k))
+    }
 }
 
 /** Плавный разгон и плавная посадка. */
