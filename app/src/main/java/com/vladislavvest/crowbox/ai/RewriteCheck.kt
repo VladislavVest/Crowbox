@@ -55,6 +55,24 @@ object RewriteCheck {
             (letters.length >= 4 && letters.count(Char::isUpperCase) * 10 >= letters.length * 7)
     }
 
+    private fun flat(t: String) = words(t).joinToString(" ")
+
+    /** Название и есть крупная надпись на скрине («Апостол»): вернее уже не будет, даже если это одно слово. */
+    fun isHeadline(title: String, heads: List<String>): Boolean = flat(title).let { t -> t.length >= 4 && heads.any { flat(it) == t } }
+
+    /** Новое название — фраза из описания вместо короткого верного: «Апостол» → «Кукольный хоррор о беглом преступнике». */
+    fun phraseInstead(new: String, old: String): Boolean {
+        val o = words(old); val n = words(new)
+        return n.size >= 4 && o.size in 1..3 && old.trim().first().isUpperCase() && RuleAnalyzer.isGoodTitle(old) && !n.containsAll(o)
+    }
+
+    /** Наоборот: стоит фраза, а на скрине есть короткий крупный заголовок, и фразы среди крупных строк нет. */
+    fun headInstead(head: String, current: String, heads: List<String>): Boolean {
+        val h = words(head); val c = words(current)
+        return h.size in 1..3 && c.size >= 4 && !c.containsAll(h) && isHeadline(head, heads) &&
+            heads.none { flat(it).startsWith(c.take(3).joinToString(" ")) }
+    }
+
     private val notTitle = setOf(
         "фильм", "фильмы", "сериал", "сериалы", "мультфильм", "аниме", "дорама", "книга", "роман", "игра", "игры", "автор", "режиссер",
         "драма", "комедия", "триллер", "ужасы", "боевик", "фантастика", "фэнтези", "детектив", "мелодрама", "криминал", "приключения", "биография",

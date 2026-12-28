@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
                     onDismiss = { com.vladislavvest.crowbox.ui.markNewsSeen(); news = false },
                 ) else UpdateDialog()
                 com.vladislavvest.crowbox.ui.BatteryHint()
+                com.vladislavvest.crowbox.ui.LessonDialog()
             }
             }
         }

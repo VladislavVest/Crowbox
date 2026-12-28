@@ -55,12 +55,12 @@ class ScreenPartsTest {
     @Test fun oldCardsAreRepaired() {
         val R = com.vladislavvest.crowbox.ai.AiRefiner
         val shop = a("Lumira\nКРЕМ\nДЛЯ РУК\nПРОТИВ СУХОСТИ\n75 мл\nБлаготворительность на Ozon\nДобавить в корзину")
-        assertEquals("Lumira, крем для рук против сухости" to "", R.repair("ДЛЯ РУК", "Благотворительность на Ozon", shop))
+        assertEquals("Lumira, крем для рук против сухости" to "75 мл", R.repair("ДЛЯ РУК", "Благотворительность на Ozon", shop))
         // баннер уже стал названием
         assertEquals("Lumira, крем для рук против сухости", R.repair("Благотворительность на Ozon", "", shop).first)
         // начало названия не прочиталось; марки тоже нет
         assertEquals("Lumira, для рук против сухости", R.repair("Благотворительность на Ozon", "", a("Lumira\nДЛЯ РУК\nПРОТИВ СУХОСТИ\nБлаготворительность на Ozon\nДобавить в корзину")).first)
-        assertEquals("Товар: Ozon", R.repair("Благотворительность на Ozon", "", a("ДЛЯ РУК\n75 мл\nБлаготворительность на Ozon\nДобавить в корзину", listOf("ДЛЯ РУК", "Благотворительность на Ozon"))).first)
+        assertEquals("Товар для рук", R.repair("Благотворительность на Ozon", "", a("ДЛЯ РУК\n75 мл\nБлаготворительность на Ozon\nДобавить в корзину", listOf("ДЛЯ РУК", "Благотворительность на Ozon"))).first)
         assertEquals("Рубашка мужская", a("Lamoda\nРубашка мужская\n1 990 ₽\nВ корзину").title)
         assertEquals(null to null, R.repair("Крем Lumira", "Для сухой кожи рук", shop))
         // текст прочитан старым чтением, латиница внутри русских слов осталась
@@ -115,5 +115,37 @@ class ScreenPartsTest {
         assertEquals("ОТВЕТИТЬ", Ocr.unmix("ОТВЕТUTb"))
         assertEquals("Hi, iPhone и ВКонтакте, USB-кабель", Ocr.unmix("Hi, iPhone и ВКонтакте, USB-кабель"))
         assertTrue(Ocr.unmix("Кoрзина") == "Корзина")
+    }
+
+    /** Марка: из пути «Раздел › Марка», а столбик английских слов на упаковке маркой не считаем. */
+    @Test fun brandIsNotTheLabelOnTheBottle() {
+        val t = "Гели и муссы › Velmora\nMade\nUSA\nГЕЛЬ\nДЛЯ УМЫВАНИЯ\nПРОТИВ АКНЕ\nКЕРАМИДЫ (1, 3, 6)\nDeep\nControl\nCleanser\n237 мл\nДобавить в корзину"
+        val r = a(t)
+        assertEquals("Velmora, гель для умывания против акне", r.title)
+        assertTrue(r.summary, r.summary.endsWith("237 мл") && !r.summary.contains("КЕРАМИДЫ"))
+        assertEquals("Гель для умывания против акне", a(t.substringAfter('\n')).title)
+        // название, которое ворон собрал раньше хуже, перепроверка меняет
+        val R = com.vladislavvest.crowbox.ai.AiRefiner
+        assertEquals(r.title, R.repair("Control, для умывания против акне", "КЕРАМИДЫ (1, 3, 6)", r).first)
+    }
+
+    /** Главный экран Crowbox с отчётом ворона: слова с плиток и чужих карточек ничего не значат. */
+    @Test fun ownHomeScreen() {
+        val r = a("Проверить скрины и файлы\nЗа период + Картинка С Поиск\nНовых картинок с прошлой проверки нет. Можно\nГотово. Проверил 12, переименовал 1\n«туманами» -> «Лесной дозор 3» вернуть\nПонятно\nФильмы и Музыка и\nсериалы подкасты\nв планах 3 из 3 в планах 1 из 1")
+        assertEquals("Экран Crowbox", r.title)
+        assertEquals("OTHER", r.category)
+    }
+
+    /** Крупный заголовок из одного слова ИИ на фразу из описания не меняет, а испорченное так название возвращается. */
+    @Test fun shortHeadlineBeatsThePhrase() {
+        val R = com.vladislavvest.crowbox.ai.RewriteCheck
+        val phrase = "Мрачная сказка о сбежавшем стороже"
+        assertTrue(R.phraseInstead(phrase, "Маяк"))
+        assertFalse(R.phraseInstead("Маяк на краю чёрной земли", "Маяк"))
+        assertFalse(R.phraseInstead(phrase, "туманами"))
+        assertTrue(R.isHeadline("Маяк", listOf("МАЯК.")))
+        assertTrue(R.headInstead("Маяк", phrase, listOf("Маяк", "Подписаться")))
+        assertFalse(R.headInstead("Маяк", phrase, listOf("Маяк", "Мрачная сказка о сбежавшем")))
+        assertFalse(R.headInstead("Маяк", "На краю", listOf("Маяк")))
     }
 }

@@ -57,19 +57,20 @@ object RuleAnalyzer {
     private val accountRe = Regex("""\b\d{20}\b""")
     private val quotedRe = Regex("""[«"]([^«»"\n]{2,60})[»"]""")
 
+    /** [lessons] — чему ворона научил хозяин, перекладывая карточки: это важнее обычных признаков. */
     /** [custom] — категории, созданные человеком: ищем слова из их названия. */
     /** [doc] — это файл, а не скрин: перепиской он не бывает («участник», «сообщение» в договоре). */
     /** [headlines] — самые крупные строки скрина (из распознавания), лучшие кандидаты в название. */
-    fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList(), doc: Boolean = false): Analysis =
-        if (doc) analyzeClean(text, custom, headlines, true)
+    fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList(), doc: Boolean = false, lessons: List<Lessons.Lesson> = Lessons.active): Analysis =
+        if (doc) analyzeClean(text, custom, headlines, true, lessons)
         else if (ScreenParts.isOwnScreen(text)) ScreenParts.ownCard()
         else {
             // уведомление, всплывшее поверх скрина, к его сути не относится
             val clean = ScreenParts.dropNotice(text)
-            analyzeClean(clean, custom, if (clean == text) headlines else headlines.filterNot(ScreenParts::isNotice), false)
+            analyzeClean(clean, custom, if (clean == text) headlines else headlines.filterNot(ScreenParts::isNotice), false, lessons)
         }
 
-    private fun analyzeClean(text: String, custom: List<Cat>, headlines: List<String>, doc: Boolean): Analysis {
+    private fun analyzeClean(text: String, custom: List<Cat>, headlines: List<String>, doc: Boolean, lessons: List<Lessons.Lesson>): Analysis {
         // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
         // крупные строки (заголовок) считаем дважды: суть скрина обычно там
         // строки «@автор» (имя канала) тоже не суть: «@МузейГарриПоттера» не делает скрин «местом»
@@ -144,7 +145,7 @@ object RuleAnalyzer {
         // меню со счётчиками «Фото (120)  Видео (45)»: слова на плитках ничего не говорят о сути
         val menu = !doc && ScreenParts.isMenu(text) && !priceRe.containsMatchIn(text) && !hasRequisites
         val wordCount = text.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
-        val categoryKey = when {
+        val ruled = when {
             best == null || best.value == 0 -> Category.OTHER.name
             wordCount < 3 -> Category.OTHER.name
             menu -> Category.OTHER.name
@@ -155,6 +156,9 @@ object RuleAnalyzer {
             best.key == Category.FUN.name && best.value < 4 -> Category.OTHER.name
             else -> best.key
         }
+        val kind = if (doc) Lessons.Kind.DOC else if (chat) Lessons.Kind.CHAT else Lessons.Kind.SCREEN
+        val lesson = Lessons.match(text, kind, custom.map { it.key }.toSet(), ruled, best?.value ?: 0, lessons)
+        val categoryKey = lesson?.to ?: ruled
         val builtin = Category.entries.firstOrNull { it.name == categoryKey }
         val action = builtin?.defaultAction ?: custom.firstOrNull { it.key == categoryKey }?.action ?: ""
         val emoji = builtin?.emoji ?: custom.firstOrNull { it.key == categoryKey }?.emoji ?: "📦"
@@ -195,6 +199,7 @@ object RuleAnalyzer {
             product != null -> product
             chat && categoryKey == Category.OTHER.name -> tr("💬 Переписка", "💬 Chat")
             chatPoint != null -> chatPoint
+            chat && lesson != null -> tr("💬 Переписка: ", "💬 Chat: ") + (custom.firstOrNull { it.key == categoryKey }?.title ?: "").lowercase()
             caption != null -> caption
             trackTitle != null && trackTitle.isNotBlank() -> trackTitle
             else -> headTitle
@@ -226,7 +231,9 @@ object RuleAnalyzer {
             .filter { it.count(Char::isLetter) >= 8 && !it.equals(title, true) && !title.startsWith(it, true) && good(it) }
             // на русском постере строка-оригинальное название («Chaos Walking») — не суть, жанр и год полезнее
             .filterNot { l -> cyrillic && l.none { it in 'а'..'я' || it in 'А'..'Я' } && l.split(' ').size <= 4 && headlines.isNotEmpty() }
-            .firstOrNull()?.let { if (it.length > 90) it.take(90).substringBeforeLast(' ') + "…" else it }
+            .firstOrNull()?.let(::calmCaps)?.let { if (it.length > 90) it.take(90).substringBeforeLast(' ') + "…" else it }
+            // у товара важен объём: «Керамиды, 237 мл»
+            .let { s -> if (product == null) s else listOfNotNull(s, ScreenParts.volumeOf(text)).joinToString(", ").ifBlank { null } }
             ?: ""
 
         return Analysis(
@@ -238,6 +245,8 @@ object RuleAnalyzer {
             link = link,
             source = "rules",
             confidence = when {
+                // так научил хозяин: ИИ не спорит
+                lesson != null -> 12
                 menu -> 12
                 chat && categoryKey == Category.OTHER.name -> 12 // переписка: ИИ её не перекладывает
                 categoryKey == Category.OTHER.name -> 0

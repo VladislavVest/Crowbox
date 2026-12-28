@@ -28,6 +28,8 @@ class CrowApp : Application() {
     val scanner by lazy { Scanner(this) }
     val updater by lazy { Updater(this, scope) }
     val refiner by lazy { AiRefiner(this) }
+    /** Учит ворона на карточках, которые человек переложил сам. */
+    val teacher by lazy { com.vladislavvest.crowbox.ai.Teacher(this) }
 
     /** Все категории (встроенные + свои), всегда свежие. */
     val categories: StateFlow<List<Cat>> by lazy {
@@ -142,6 +144,7 @@ class CrowApp : Application() {
         seedNest()
         addGamesFolder()
         cleanOldGarbage()
+        teacher.start()
         fixFunCards()
         fixUndoneTitles()
         remindOldSubs()
