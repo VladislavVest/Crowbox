@@ -45,6 +45,15 @@ class Prefs(ctx: Context) {
         corrections = corrections.filterNot { it.first == t } + (t to key)
     }
 
+    /** Уроки ворона (ai/Lessons): по каким словам хозяин раскладывает скрины. */
+    var lessons: String
+        get() = sp.getString("lessons", "").orEmpty()
+        set(v) = sp.edit { putString("lessons", v) }
+
+    var lessonsSeeded: Boolean
+        get() = sp.getBoolean("lessonsSeeded", false)
+        set(v) = sp.edit { putBoolean("lessonsSeeded", v) }
+
     /** Названия, которые хозяин поставил руками: (начало текста скрина, название). Последние 8 — образцы для ИИ. */
     var titleExamples: List<Pair<String, String>>
         get() = sp.getString("titleExamples", "").orEmpty().lines().filter { '\t' in it }

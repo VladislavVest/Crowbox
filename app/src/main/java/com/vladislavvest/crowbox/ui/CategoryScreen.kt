@@ -186,14 +186,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
             moveSelected = false
             val ids = selected
             selected = emptySet()
-            scope.launch {
-                cards.filter { it.id in ids }.forEach { c ->
-                    CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
-                    CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
-                    dao.update(c.copy(category = key, source = c.movedByHand()))
-                }
-            }
-            android.widget.Toast.makeText(ctx, tr("Перенёс: ${ids.size}. Спасибо, ворон запомнил!", "Moved: ${ids.size}. Thanks, the crow will remember!"), android.widget.Toast.LENGTH_SHORT).show()
+            CrowApp.instance.teacher.move(cards.filter { it.id in ids }, key)
         }
     }
     if (deleteSelected) {

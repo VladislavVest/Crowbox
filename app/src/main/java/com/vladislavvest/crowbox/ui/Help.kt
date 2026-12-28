@@ -56,6 +56,11 @@ private val pages get() = listOfNotNull(
             "❓ How to fix a title or description?\nOpen the card → tap ✏️ at the top → edit → «Save». I remember how you name such screenshots.\n\n❓ How to move a card to another folder?\nOpen the card → the «📁 Folder» line → pick another one. Similar screenshots will go there too.\n\n❓ How to move or delete several at once?\nIn a folder long-press a card, tick the ones you need → «🗂 Move», «📤 Share» or «🗑 Delete».\n\n❓ How to mark something as done?\nIn the card tap «Watched», «Read» and so on. It moves to the «Done» tab.\n\n❓ I deleted a screenshot from the gallery, what about its card?\nThe first time I ask, later I remove it by myself and tell you. There is an «↩ Undo» button. I don't touch documents, cards with a reminder and cards you moved by hand."),
     ),
     HelpPage(
+        "🎓", tr("Как научить ворона", "How to teach the crow"),
+        tr("❓ Скрин лёг не в ту папку\nПереложи его: открой карточку → строчка «📁 Папка» → выбери нужную. Я найду на скрине слова, которые его выдают, и скажу, что запомнил и что меня сбило. Дальше похожие скрины кладу туда сам, даже без ИИ.\n\n❓ Ты понял не то\nНажми «Не то» и отметь нужные слова пальцем.\n\n❓ А похожие карточки?\nНайду их и предложу переложить. Без спроса не трону.\n\n❓ Как отучить?\nПереложи карточку ещё раз. Я верю последнему твоему решению.\n\n❓ Сколько раз показывать?\nОбычно хватает одного. Если скрины сильно разные, покажи два или три.",
+            "❓ A screenshot went to the wrong folder\nMove it: open the card → the «📁 Folder» line → pick the right one. I'll find the words that give it away, and tell you what I learned and what misled me. After that I put similar screenshots there myself, even without AI.\n\n❓ You got it wrong\nTap «That's not it» and tick the right words.\n\n❓ What about similar cards?\nI'll find them and offer to move them. I won't touch them without asking.\n\n❓ How to make you forget?\nMove the card again. I trust your latest decision.\n\n❓ How many times do I show you?\nOnce is usually enough. If the screenshots differ a lot, show me two or three."),
+    ),
+    HelpPage(
         "🗂", tr("Папки", "Folders"),
         tr("❓ Как сделать свою папку?\nНа главном плитка «＋ Своя папка».\n\n❓ Как переставить?\nЗажми плитку и тащи на новое место.\n\n❓ Как переименовать или убрать?\nЗажми плитку и отпусти. Все папки списком: «✏️ Изменить» над плитками. Когда убираешь папку, я спрошу, куда переложить карточки.\n\n❓ Как спрятать папку под пароль?\nОткрой папку → замок 🔓 вверху → придумай пароль.\n\n❓ Как напомнить про карточку?\nОткрой карточку → строчка «🔔 Напомню» → выбери день. Сроки промокодов, билетов и пробных подписок ставлю сам.",
             "❓ How to make my own folder?\nOn the home screen tap the «＋ New folder» tile.\n\n❓ How to move a folder?\nHold a tile and drag it to a new place.\n\n❓ How to rename or remove one?\nHold a tile and release. All folders in a list: «✏️ Edit» above the tiles. When you remove a folder, I ask where to put its cards.\n\n❓ How to lock a folder with a password?\nOpen the folder → the lock 🔓 at the top → set a password.\n\n❓ How to get a reminder about a card?\nOpen the card → «🔔 Reminder» line → pick a day. Deadlines for promo codes, tickets and free trials I set by myself."),
@@ -83,13 +88,15 @@ private val pages get() = listOfNotNull(
 )
 
 /** Что нового в этой версии. Меняешь список — меняй и номер, тогда его покажут один раз. */
-private const val NEWS = "0.2.4"
+private const val NEWS = "0.2.4 b"
 
 private class News(val icon: String, val what: String, val where: String)
 
 private val news get() = listOfNotNull(
     News("📄", tr("Нахожу и читаю PDF, Word и Excel", "I find and read PDF, Word and Excel"), if (DOCS) tr("главный экран → «Найти PDF, Word и Excel»", "home screen → «Find PDF, Word and Excel»") else tr("в другом приложении «Поделиться» → Crowbox", "in another app «Share» → Crowbox")),
     if (!WATCH) null else News("⏰", tr("Каркаю, если засидишься в ТикТоке, Ютубе или Инсте", "I caw if you scroll TikTok, YouTube or Instagram too long"), tr("«Задания ворону» → «⏱ Посторожи меня в соцсетях»", "«Crow tasks» → «⏱ Keep an eye on my social media»")),
+    News("🎓", tr("Учусь, когда ты перекладываешь карточку: говорю, что меня сбило и что запомнил", "I learn when you move a card: I say what misled me and what I'll remember"), tr("карточка → строчка «📁 Папка»", "card → the «📁 Folder» line")),
+    News("🧠", tr("Видно, что ИИ проверяет и что он поменял", "You can see what the AI is checking and what it changed"), tr("главный экран, пока ИИ работает", "home screen, while the AI is working")),
     News("🎨", tr("Новый вид и четыре темы", "New look and four themes"), tr("Меню ☰ → «Вид и звук»", "Menu ☰ → «Look and sound»")),
     News("🗂", tr("Папки можно таскать пальцем", "Drag folders with your finger"), tr("главный экран: зажми плитку и веди", "home screen: hold a tile and move it")),
     News("🧹", tr("Убираю карточки, если скрин удалён", "I remove cards of deleted screenshots"), tr("само при проверке, вернуть можно там же", "by itself during a check, with an undo")),

@@ -90,17 +90,16 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                 EditCard(c, onCancel = { editing = false }, onSave = { updated ->
                     // своё название — образец для ИИ, как называть похожие скрины
                     if (updated.title.trim() != c.title.trim() && c.ocrText.isNotBlank()) CrowApp.instance.prefs.rememberTitle(c.ocrText, updated.title)
-                    if (updated.category != c.category) {
-                        CrowApp.instance.prefs.rememberCorrection(updated.title + ". " + updated.summary, updated.category)
-                        CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
-                    }
                     val textChanged = updated.title.trim() != c.title.trim() || updated.summary.trim() != c.summary.trim()
                     val src = when {
                         textChanged -> "manual"
                         updated.category != c.category -> c.movedByHand()
                         else -> c.source
                     }
-                    scope.launch { dao.update(updated.copy(source = src)) }
+                    CrowApp.instance.scope.launch {
+                        dao.update(updated.copy(source = src))
+                        if (updated.category != c.category) CrowApp.instance.teacher.learn(listOf(c), updated.category)
+                    }
                     editing = false
                 })
             } else {
@@ -195,10 +194,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
         ChangeCategoryDialog(c.category, onDismiss = { changeCat = false }) { key ->
             changeCat = false
             if (key != c.category) {
-                CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
-                CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
-                android.widget.Toast.makeText(ctx, tr("Спасибо! Ворон запомнил, куда класть такие скрины", "Thanks! The crow learned where to put screenshots like this"), android.widget.Toast.LENGTH_SHORT).show()
-                scope.launch { dao.update(c.copy(category = key, source = c.movedByHand())) }
+                CrowApp.instance.teacher.move(listOf(c), key)
             }
         }
     }

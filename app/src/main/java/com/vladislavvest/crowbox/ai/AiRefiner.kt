@@ -31,8 +31,10 @@ class AiRefiner(private val app: CrowApp) {
         val shop = a.category == Category.SHOPPING.name || category == Category.SHOPPING.name && a.category == Category.OTHER.name
         // название из чужого: кнопки уведомления, вывеска магазина, хвост «для умывания»
         val alien = ScreenParts.isAlien(title, shop)
+        // «Control, для умывания»: собирал сам ворон, теперь он собирает лучше
+        val stale = shop && ScreenParts.isAssembled(title)
         val t = a.title.trim().takeIf {
-            (alien || !RuleAnalyzer.titleLike(title)) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
+            (alien || stale || !RuleAnalyzer.titleLike(title)) && it != title.trim() && RuleAnalyzer.isGoodTitle(it) && RuleAnalyzer.titleLike(it)
         }
             // правила сами не нашли ничего лучше чужой надписи: товар хотя бы называем товаром
             ?.takeUnless { ScreenParts.isAlien(it, shop) && !it.startsWith(ScreenParts.productWord) }
@@ -47,9 +49,11 @@ class AiRefiner(private val app: CrowApp) {
         if (ScreenParts.isNotice(summary) || shop && ScreenParts.isShopLine(summary)) {
             return t to a.summary.trim().takeUnless { summaryBroken(it, t ?: title) || ScreenParts.isAlien(it, shop) }.orEmpty()
         }
-        val s = a.summary.trim().takeIf { (summaryBroken(summary, title) || movie) && it.isNotBlank() && !summaryBroken(it, t ?: title) }
+        val s = a.summary.trim().takeIf { (summaryBroken(summary, title) || movie || stale && t != null && it != summary.trim()) && it.isNotBlank() && !summaryBroken(it, t ?: title) }
         return t to s
     }
+
+    private val named = setOf(Category.MOVIES.name, Category.BOOKS.name, Category.GAMES.name, Category.MUSIC.name)
 
     private fun someTitle(old: String, need: Boolean, text: String): String? {
         if (!need || text.isBlank()) return null
@@ -271,7 +275,7 @@ class AiRefiner(private val app: CrowApp) {
             val own = app.prefs.titleExamples.map { it.second }
             val all = dao.allOnce().filter { it.ocrText.isNotBlank() && !app.isLocked(it.category) && (category == null || it.category == category || it.id in done) }
             // карточку, где человек и папку выбрал, и название написал сам, не трогаем
-            val cards = all.filter { it.source != Card.SURE && !(it.folderByHand && it.titleByHand(own)) }
+            val cards = all.filter { it.source != Card.SURE && !(it.folderByHand && it.titleByHand(own) && it.summary.isNotBlank()) }
             val sureDocs = all.filter { it.source == Card.SURE && it.file.isNotBlank() }
             if (cards.isEmpty() && sureDocs.isEmpty()) {
                 _state.value = State(lastResult = tr("Перепроверять нечего: здесь только карточки, которые ты поправил сам", "Nothing to recheck: there are only cards you edited yourself"))
@@ -313,7 +317,12 @@ class AiRefiner(private val app: CrowApp) {
             val sure = r.confidence >= 12
             val move = !c.folderByHand && r.category != c.category && (sure || (!onlySure && c.source != Card.SURE && r.category != Category.OTHER.name))
             // испорченные надписи меняем, хорошие не трогаем; свои названия хозяина тоже
-            val (t, s) = if (doc || c.titleByHand(own)) null to null else repair(c.title, c.summary, r, c.category, c.ocrText)
+            val (t, s) = when {
+                doc -> null to null
+                // название своё не трогаем, но пустое описание под ним можно заполнить
+                c.titleByHand(own) -> null to r.summary.takeIf { c.summary.isBlank() && it.isNotBlank() && r.confidence > 0 && !summaryBroken(it, c.title) }
+                else -> repair(c.title, c.summary, r, c.category, c.ocrText)
+            }
             // адрес раньше обрезался до «site.ru» от «jobs.site.ru»
             val link = r.link.takeIf { !doc && c.link.isNotBlank() && it.endsWith("." + c.link) } ?: c.link
             if (move || t != null || s != null || link != c.link) {
@@ -400,7 +409,7 @@ class AiRefiner(private val app: CrowApp) {
         if (c.category != to) return
         dao.update(c.copy(category = from, source = c.movedByHand()))
         // как «Сменить» руками: похожие скрины ИИ дальше будет класть так же
-        app.prefs.rememberCorrection(c.title + ". " + c.summary, from)
+        app.teacher.learn(listOf(c), from, show = false)
     }
 
     /** Убрать облачко с итогом. */
@@ -455,7 +464,7 @@ class AiRefiner(private val app: CrowApp) {
                     val cats = app.categories.value
                     val (text, heads) = scans[fresh.id] ?: rescan(fresh)
                     // крупный заголовок, который правила нашли надёжно, ставим даже если ИИ оставит старое
-                    val head = headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
+                    val head = headlineTitle(text, heads, cats)?.takeIf { headBetter(it, fresh.title, heads) }
                     val ruleNow = RuleAnalyzer.analyze(text, cats, heads)
                     val (fixTitle, fixSummary) = repair(fresh.title, fresh.summary, ruleNow)
                     val rules = ruleNow.copy(title = fixTitle ?: fresh.title, summary = fixSummary ?: fresh.summary, category = fresh.category)
@@ -482,7 +491,7 @@ class AiRefiner(private val app: CrowApp) {
                         page != null -> page.first
                         head != null -> head.title
                         // в папке ИИ переписывает только слабые названия; в одной карточке — по просьбе хозяина
-                        resAi.source == "ai" && (onlyId != null || titleWeak(fresh.title) || ScreenParts.isAlien(fresh.title, shop)) && RewriteCheck.titleOk(resAi.title, fresh.title, text) && !ScreenParts.isAlien(resAi.title, shop) && RuleAnalyzer.titleLike(resAi.title) && RuleAnalyzer.isGoodTitle(resAi.title) -> resAi.title
+                        resAi.source == "ai" && (onlyId != null || titleWeak(fresh.title) || ScreenParts.isAlien(fresh.title, shop)) && RewriteCheck.titleOk(resAi.title, fresh.title, text) && !(RewriteCheck.isHeadline(fresh.title, heads) && RewriteCheck.phraseInstead(resAi.title, fresh.title)) && !ScreenParts.isAlien(resAi.title, shop) && RuleAnalyzer.titleLike(resAi.title) && RuleAnalyzer.isGoodTitle(resAi.title) -> resAi.title
                         fixTitle != null -> fixTitle
                         else -> fresh.title
                     }.take(90)
@@ -611,12 +620,15 @@ class AiRefiner(private val app: CrowApp) {
      * Заголовок со скрина заменяет нынешнее название, только если оно хуже:
      * хорошее короткое название («Салем») на фразу «Город Салем XVII века…» не меняем.
      */
-    private fun headBetter(head: String, current: String, heads: List<String>): Boolean {
+    private fun headBetter(found: Analysis, current: String, heads: List<String>): Boolean {
+        val head = found.title
         val n = { x: String -> x.lowercase().replace('ё', 'е').replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim() }
         val h = n(head); val c = n(current)
         if (h == c || h.isEmpty()) return false
         // хорошее название («На крючке») не меняем ни на что: заголовок скрина бывает и шапкой сервиса
-        return titleWeak(current) || !RuleAnalyzer.titleLike(current)
+        if (titleWeak(current) || !RuleAnalyzer.titleLike(current)) return !RewriteCheck.isHeadline(current, heads)
+        // у фильма, книги, игры, песни короткий крупный заголовок вернее фразы из описания
+        return found.category in named && RewriteCheck.headInstead(head, current, heads)
     }
 
 
@@ -752,13 +764,15 @@ class AiRefiner(private val app: CrowApp) {
                 var fix: Pair<String?, String?> = null to null
                 var page: Pair<String, String>? = null
                 var chatSummary: String? = null
+                var seenHeads = emptyList<String>()
                 val fromHeads = if (!lockTitle) {
                     val (text, heads) = scans[fresh.id] ?: rescan(fresh)
+                    seenHeads = heads
                     val ruleNow = RuleAnalyzer.analyze(text, cats, heads)
                     fix = repair(fresh.title, fresh.summary, ruleNow, fresh.category, text)
                     page = if (ScreenParts.isOwnCard(ruleNow)) ruleNow.title to ruleNow.summary else moviePage(ruleNow, text)
                     chatSummary = ruleNow.summary.takeIf { it.startsWith("💬") }
-                    headlineTitle(text, heads, cats)?.takeIf { headBetter(it.title, fresh.title, heads) }
+                    headlineTitle(text, heads, cats)?.takeIf { headBetter(it, fresh.title, heads) }
                 } else null
                 val base = when {
                     page != null -> fresh.copy(title = page!!.first, summary = page!!.second)
@@ -799,7 +813,8 @@ class AiRefiner(private val app: CrowApp) {
                 val res1 = if (res0.source != "ai") res0 else {
                     // баннер магазина или кнопки уведомления названием не ставим, даже если их выбрал ИИ
                     val shop = Category.SHOPPING.name.let { it == rules0.category || it == res0.category || it == fresh.category }
-                    val rename = !lockTitle && (titleWeak(base.title) || ScreenParts.isAlien(base.title, shop)) &&
+                    // верное короткое название («Апостол») ИИ на фразу из описания не меняет
+                    val rename = !lockTitle && !RewriteCheck.isHeadline(base.title, seenHeads) && !RewriteCheck.phraseInstead(res0.title, base.title) && (titleWeak(base.title) || ScreenParts.isAlien(base.title, shop)) &&
                         RewriteCheck.titleOk(res0.title, base.title, fresh.ocrText) && !ScreenParts.isAlien(res0.title, shop)
                     val sum = res0.summary.takeUnless { ScreenParts.isAlien(it, shop) }.orEmpty()
                     if (rename) res0.copy(summary = if (RewriteCheck.summaryOk(sum)) sum else base.summary)
