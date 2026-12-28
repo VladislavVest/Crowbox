@@ -38,6 +38,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as CrowApp
+        // заставка раз в день, и не тогда, когда человек пришёл по делу: поделился или нажал на напоминание
+        val today = java.time.LocalDate.now().toString()
+        val busy = intent?.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE) || intent?.hasExtra(EXTRA_CARD) == true
+        val splash = savedInstanceState == null && !busy && app.prefs.splashDay != today
+        if (splash) app.prefs.splashDay = today
         if (savedInstanceState == null) {
             app.updater.check(silent = true)
             handleShare(intent)
@@ -49,7 +54,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens.density, dens.fontScale * scale)
             ) {
             CrowTheme {
-                var splashDone by rememberSaveable { mutableStateOf(savedInstanceState != null) }
+                var splashDone by rememberSaveable { mutableStateOf(!splash) }
                 if (!splashDone) {
                     SplashScreen(onFinish = { splashDone = true })
                     return@CrowTheme
@@ -73,6 +78,7 @@ class MainActivity : ComponentActivity() {
                             openCard = { nav.navigate("card/$it") },
                             openSettings = { nav.navigate("settings") },
                             openHelp = { nav.navigate("help") },
+                            openShots = { nav.navigate("folders") },
                         )
                     }
                     composable("cat/{key}", arguments = listOf(navArgument("key") { type = NavType.StringType })) {
@@ -85,11 +91,15 @@ class MainActivity : ComponentActivity() {
                     composable("card/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                         CardScreen(id = it.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
                     }
+                    composable("folders") {
+                        SettingsScreen(onBack = { nav.popBackStack() }, start = "shots")
+                    }
                     composable("settings") {
                         SettingsScreen(onBack = { nav.popBackStack() }, openHelp = { nav.navigate("help") })
                     }
                 }
                 com.vladislavvest.crowbox.ui.CrowCheer(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomEnd).navigationBarsPadding())
+                com.vladislavvest.crowbox.ui.LessonBar(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
                 com.vladislavvest.crowbox.ui.UndoDeleteBar(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
                 }
                 // Открыли из напоминания — сразу к карточке
@@ -98,7 +108,17 @@ class MainActivity : ComponentActivity() {
                     openCardId?.let { if (it > 0) nav.navigate("card/$it") }
                     pendingCard.value = null
                 }
-                UpdateDialog()
+                // Добавили один документ — сразу показываем его карточку
+                val docCard by app.scanner.openCard.collectAsState()
+                androidx.compose.runtime.LaunchedEffect(docCard) {
+                    docCard?.let { app.scanner.openCard.value = null; nav.navigate("card/$it") }
+                }
+                // после обновления один раз: что нового и где; окно о следующей версии подождёт
+                var news by remember { mutableStateOf(com.vladislavvest.crowbox.ui.newsWaiting()) }
+                if (news) com.vladislavvest.crowbox.ui.NewsDialog(
+                    onHelp = { com.vladislavvest.crowbox.ui.markNewsSeen(); news = false; nav.navigate("help") },
+                    onDismiss = { com.vladislavvest.crowbox.ui.markNewsSeen(); news = false },
+                ) else UpdateDialog()
                 com.vladislavvest.crowbox.ui.BatteryHint()
             }
             }
@@ -112,6 +132,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        runCatching { com.vladislavvest.crowbox.watch.CrowWatchService.sync(this) }
         // телефон выгрузил приложение посреди работы ИИ — продолжаем с того же места
         (application as CrowApp).refiner.resumePending()
         // приложение долго висело в памяти — раз в 6 часов тихо проверяем новую версию
@@ -139,8 +160,8 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == Intent.ACTION_SEND_MULTIPLE) {
             val uris: List<Uri> = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
             else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
-            uris.forEach { app.scanner.addManual(it) }
-            if (uris.isNotEmpty()) Toast.makeText(this, tr("Ворон разбирает картинки: ${uris.size}", "The crow is sorting pictures: ${uris.size}"), Toast.LENGTH_SHORT).show()
+            app.scanner.addShared(uris, intent.type)
+            if (uris.isNotEmpty()) Toast.makeText(this, tr("Ворон разбирает файлы: ${uris.size}", "The crow is sorting files: ${uris.size}"), Toast.LENGTH_SHORT).show()
             intent.action = null
             return
         }
@@ -153,6 +174,10 @@ class MainActivity : ComponentActivity() {
             uri != null && intent.type?.startsWith("image/") == true -> {
                 app.scanner.addManual(uri)
                 Toast.makeText(this, tr("Ворон разбирает картинку…", "The crow is sorting the picture…"), Toast.LENGTH_SHORT).show()
+            }
+            uri != null -> {
+                app.scanner.addShared(listOf(uri), intent.type)
+                Toast.makeText(this, tr("Ворон читает документ…", "The crow is reading the document…"), Toast.LENGTH_SHORT).show()
             }
             text.isNotBlank() -> {
                 app.scanner.addText(text)

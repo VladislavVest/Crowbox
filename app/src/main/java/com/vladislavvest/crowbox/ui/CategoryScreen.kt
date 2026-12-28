@@ -17,13 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -119,39 +117,40 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                     Chip(tr("🗑 Удалить", "🗑 Delete"), Pal.Red) { deleteSelected = true }
                 }
             } else {
-                TopBar("${cat.emoji} ${cat.title}", onBack) {
-                    Chip(if (isLocked) "🔒" else "🔓", if (isLocked) Pal.Gold else Pal.Muted) {
+                TopBar(cat.title, onBack) {
+                    IconAct(if (isLocked) "🔒" else "🔓") {
                         lockAsk = if (app.prefs.pinHash.isBlank()) "set" else "check"
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Chip("🔄", Pal.Amber) {
+                    IconAct("🔄") {
                         CrowApp.instance.refiner.recheck(cat.key)
                         android.widget.Toast.makeText(ctx, tr("Ворон перепроверяет папку…", "The crow is rechecking the folder…"), android.widget.Toast.LENGTH_SHORT).show()
                     }
-                    Spacer(Modifier.width(8.dp))
                     if (cat.key != Category.OTHER.name) {
-                        Chip("🗑", Pal.Muted) { askDeleteCategory = true }
-                        Spacer(Modifier.width(8.dp))
-                    }
+                        IconAct("🗑") { askDeleteCategory = true }
+                        }
                 }
             }
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tab(tr("📌 В планах (${cards.count { !it.done }})", "📌 To do (${cards.count { !it.done }})"), !showDone) { showDone = false }
-                Tab(tr("✓ Готово (${cards.count { it.done }})", "✓ Done (${cards.count { it.done }})"), showDone) { showDone = true }
+                Tab(tr("В планах (${cards.count { !it.done }})", "To do (${cards.count { !it.done }})"), !showDone) { showDone = false }
+                Tab(tr("Готово (${cards.count { it.done }})", "Done (${cards.count { it.done }})"), showDone) { showDone = true }
             }
             Spacer(Modifier.height(8.dp))
+            // перепроверку запускают и отсюда, поэтому ход работы виден и здесь
+            val work by CrowApp.instance.refiner.state.collectAsState()
+            if (work.forCard == null && work.running) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { CrowWork(work) }
+            else if (work.forCard == null && work.checked > 0) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { CrowReport(work, openCard) }
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        if (showDone) tr("Здесь появятся карточки, которые ты отметишь кружочком ✓ как сделанные", "Cards you mark as done with the ✓ circle will appear here")
+                        if (showDone) tr("Здесь появятся карточки, отмеченные кружочком ✓", "Cards you mark as done with the ✓ circle will appear here")
                         else tr("Здесь пока пусто. Нажми «Проверить новые скрины» на главном экране.", "Nothing here yet. Tap «Check new screenshots» on the home screen."),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(list, key = { it.id }) { card ->
                         CardRow(
@@ -172,10 +171,10 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
         ) { data ->
             Snackbar(
                 data,
-                containerColor = Pal.Dusk,
+                containerColor = Pal.Teal,
                 contentColor = Pal.Text,
                 actionColor = Pal.Orange,
-                shape = RoundedCornerShape(14.dp),
+                shape = Corner,
             )
         }
     }
@@ -187,14 +186,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
             moveSelected = false
             val ids = selected
             selected = emptySet()
-            scope.launch {
-                cards.filter { it.id in ids }.forEach { c ->
-                    CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
-                    CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
-                    dao.update(c.copy(category = key, source = c.movedByHand()))
-                }
-            }
-            android.widget.Toast.makeText(ctx, tr("Перенёс: ${ids.size}. Спасибо, ворон запомнил!", "Moved: ${ids.size}. Thanks, the crow will remember!"), android.widget.Toast.LENGTH_SHORT).show()
+            CrowApp.instance.teacher.move(cards.filter { it.id in ids }, key)
         }
     }
     if (deleteSelected) {
@@ -221,6 +213,9 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
 }
 
 @Composable
+private fun IconAct(icon: String, onClick: () -> Unit) = IconButton(onClick = { Sfx.pop(); onClick() }) { Ico(icon, 24.dp) }
+
+@Composable
 private fun Tab(text: String, selected: Boolean, onClick: () -> Unit) {
     Chip(text, color = if (selected) Pal.Orange else Pal.Muted, onClick = onClick)
 }
@@ -235,11 +230,11 @@ fun CardRow(
     selected: Boolean = false,
 ) {
     Panel(
-        Modifier.fillMaxWidth().then(if (selected) Modifier.background(Pal.Orange.copy(alpha = 0.25f), RoundedCornerShape(20.dp)) else Modifier),
+        Modifier.fillMaxWidth().then(if (selected) Modifier.background(Pal.Orange, Corner).padding(3.dp) else Modifier),
         onClick = onClick, onLongClick = onLongClick, padding = PaddingValues(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Thumb(card, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Pal.Dusk))
+            Thumb(card, Modifier.size(width = 60.dp, height = 78.dp).clip(Corner).background(Pal.Dusk))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 if (card.fresh > 0) {
@@ -247,11 +242,11 @@ fun CardRow(
                         tr("новое", "new"),
                         style = MaterialTheme.typography.labelSmall,
                         color = Pal.Night,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Pal.Green).padding(horizontal = 7.dp, vertical = 1.dp),
+                        modifier = Modifier.clip(Corner).background(Pal.Orange).padding(horizontal = 7.dp, vertical = 1.dp),
                     )
                     Spacer(Modifier.height(4.dp))
                 }
-                Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(card.summary, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -270,7 +265,7 @@ fun CardRow(
                     }
                     if (onDelete != null) {
                         IconButton(onClick = onDelete) {
-                            Icon(Icons.Outlined.Delete, contentDescription = tr("Удалить", "Delete"), tint = Pal.Red.copy(alpha = 0.8f))
+                            Icon(Icons.Outlined.Delete, contentDescription = tr("Удалить", "Delete"), tint = Pal.Muted)
                         }
                     }
                 }
@@ -283,11 +278,17 @@ fun CardRow(
 /** Картинка карточки, а если её нет (карточка из текста) — значок категории. */
 @Composable
 fun Thumb(card: Card, modifier: Modifier) {
-    if (card.imageUri.isBlank()) {
+    // скрин могли удалить из галереи: вместо пустоты тоже значок папки
+    var broken by remember(card.imageUri) { mutableStateOf(false) }
+    if (card.imageUri.isBlank() || broken) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Text(CrowApp.instance.catOf(card.category).emoji, fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp))
+            val icon = CrowApp.instance.catOf(card.category).emoji
+            if (hasIcon(icon)) Ico(icon, 32.dp, color = Pal.Orange) else Text(icon, style = MaterialTheme.typography.titleLarge)
         }
     } else {
-        AsyncImage(model = card.imageUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+        AsyncImage(
+            model = card.imageUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier, onError = { broken = true },
+            alignment = if (card.file.isNotBlank()) Alignment.TopCenter else Alignment.Center,
+        )
     }
 }

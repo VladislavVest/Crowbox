@@ -50,6 +50,12 @@ object Sfx {
         introPlayer = runCatching { android.media.MediaPlayer.create(CrowApp.instance, com.vladislavvest.crowbox.R.raw.intro) }.getOrNull()?.apply { setVolume(v, v); start() }
     }
 
+    /** Заставка кончается раньше звука: он затихает вместе с картинкой, [k] от 1 до 0. */
+    fun fadeIntro(k: Float) {
+        val v = (CrowApp.instance.prefs.soundVolume * 6f).coerceIn(0.1f, 0.7f) * k
+        introPlayer?.let { runCatching { it.setVolume(v, v) } }
+    }
+
     fun stopIntro() {
         introPlayer?.let { runCatching { it.release() } }
         introPlayer = null
@@ -86,6 +92,14 @@ object Sfx {
         pool?.play(caw, v, v, 1, 0, 0.82f + (Math.random() * 0.36).toFloat())
     }
 
+    /** Прилетел поверх чужого приложения: громче обычного, там играет видео. */
+    fun cawOver() {
+        val prefs = CrowApp.instance.prefs
+        if (!ready || !prefs.sound) return
+        val v = (prefs.soundVolume * 6f).coerceIn(0.2f, 0.6f)
+        pool?.play(caw, v, v, 1, 0, 0.9f + (Math.random() * 0.2).toFloat())
+    }
+
     /** Тихий далёкий гром (нажали на луну): три записи по очереди в случайном порядке, без повтора подряд. */
     fun thunder() {
         val prefs = CrowApp.instance.prefs
@@ -114,7 +128,12 @@ object Sfx {
     }
 
     /** «Карр» — ворон закончил разбор. */
-    fun caw() = event(caw)
+    fun caw() {
+        // идёт звонок или голосовой чат: собеседник услышал бы «кар» посреди разговора
+        val am = CrowApp.instance.getSystemService(android.media.AudioManager::class.java)
+        if (am != null && am.mode != android.media.AudioManager.MODE_NORMAL) return
+        event(caw)
+    }
 
     /** «Дзынь» — отметил «Готово». */
     fun ding() = event(ding)

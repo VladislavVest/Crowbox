@@ -98,13 +98,22 @@ class Ocr(private val ctx: Context) : AutoCloseable {
             if (ws.isNotEmpty() && fresh.size >= maxOf(1, ws.size / 2)) { items += Triple(y, l, h); remember(l) }
         }
         if (dark && found.size < 30) {
-            runCatching { brightTitles(t, bitmap, top, median) }.getOrDefault(emptyList()).forEach { (y, l, h) ->
-                if (l.lowercase().split(' ').any(::isNew)) { items += Triple(y, l, h); remember(l) }
+            val cyr = items.sumOf { i -> i.second.count { it in 'а'..'я' || it in 'А'..'Я' } } > items.sumOf { i -> i.second.count { it in 'a'..'z' || it in 'A'..'Z' } }
+            runCatching { brightTitles(t, bitmap, top, median) }.getOrDefault(emptyList()).forEach { b ->
+                val l = b.words.joinToString(" ") { if (cyr) lookRussian(it) else it }
+                // эту же надпись прошлые проходы могли прочитать с ошибкой («лее», «Волшебный ле»): такие строки заменяем
+                val old = items.filter { (y, s, h) ->
+                    h >= b.height * 0.6 && minOf(y + h, b.lineBottom) - maxOf(y, b.top) >= 0.5 * minOf(h, b.lineBottom - b.top) && s.split(' ').size <= b.words.size
+                }
+                val flat = { s: String -> s.lowercase().filter(Char::isLetterOrDigit) }
+                if (old.none { flat(l) in flat(it.second) } && (old.isNotEmpty() || l.lowercase().split(' ').any(::isNew))) {
+                    items.removeAll(old); items += Triple(b.top, l, b.height); remember(l)
+                }
             }
         }
         // заголовки ищем в порядке проходов (иначе одна надпись из двух проходов склеится сама с собой),
         // а текст отдаём сверху вниз
-        headlines = pickHeadlines(items.map { it.second }, items.map { it.third })
+        headlines = pickHeadlines(items.map { fixD(unmix(it.second)) }, items.map { it.third })
         items.sortBy { it.first }
         val lines = items.map { it.second }
         return clean(lines.joinToString("\n"))
@@ -203,18 +212,28 @@ class Ocr(private val ctx: Context) : AutoCloseable {
 
     private fun lum(c: Int) = ((c shr 16 and 255) * 3 + (c shr 8 and 255) * 6 + (c and 255)) / 10
 
-    /** Крупные уверенные светлые слова, сложенные в строки (заголовок в две строки — одна строка). */
-    private fun brightTitles(t: TessBaseAPI, bitmap: Bitmap, top: Int, median: Int): List<Triple<Int, String, Int>> {
+    /** Крупная светлая надпись: где стоит и что написано. */
+    private class Bright(val words: MutableList<String>, var height: Int, val top: Int, var lineTop: Int, var lineBottom: Int, var right: Int)
+
+    /**
+     * Крупные уверенные светлые слова, сложенные в строки (заголовок в две строки — одна строка).
+     * Картинку уменьшаем: огромные буквы («Волшебный лес») распознавание читает лучше, когда они размером с обычные.
+     */
+    private fun brightTitles(t: TessBaseAPI, bitmap: Bitmap, top: Int, median: Int): List<Bright> {
         val w = bitmap.width; val h = bitmap.height
+        val k = 0.35f
         val px = IntArray(w * h)
         bitmap.getPixels(px, 0, w, 0, 0, w, h)
-        for (i in px.indices) px[i] = if (lum(px[i]) > 170) 0xFF000000.toInt() else -1
-        val bw = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
-        val found = ArrayList<Triple<String, Int, Int>>() // слово, высота, верх
+        for (i in px.indices) px[i] = if (lum(px[i]) > 190) 0xFF000000.toInt() else -1
+        val full = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+        val bw = Bitmap.createScaledBitmap(full, (w * k).toInt(), (h * k).toInt(), true)
+        full.recycle()
+        val out = ArrayList<Bright>()
         try {
             t.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
             t.setImage(bw)
-            t.setRectangle(0, top, w, h - top)
+            val y0 = (top * k).toInt()
+            t.setRectangle(0, y0, bw.width, bw.height - y0)
             t.getUTF8Text()
             val it = t.resultIterator
             if (it != null) {
@@ -222,8 +241,20 @@ class Ocr(private val ctx: Context) : AutoCloseable {
                 do {
                     val word = it.getUTF8Text(TessBaseAPI.PageIteratorLevel.RIL_WORD)?.trim().orEmpty().trim { !it.isLetter() }
                     val conf = it.confidence(TessBaseAPI.PageIteratorLevel.RIL_WORD)
-                    val r = runCatching { it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD) }.getOrNull()
-                    if (r != null && brightWordOk(word, conf, r.height(), median)) found += Triple(word, r.height(), r.top)
+                    val r = runCatching { it.getBoundingRect(TessBaseAPI.PageIteratorLevel.RIL_WORD) }.getOrNull() ?: continue
+                    val x0 = (r.left / k).toInt(); val x1 = (r.right / k).toInt()
+                    val a = (r.top / k).toInt(); val b = (r.bottom / k).toInt()
+                    val g = out.lastOrNull()
+                    val sameLine = g != null && a < g.lineBottom && b > g.lineTop
+                    if (brightWordOk(word, conf, b - a, median)) {
+                        when {
+                            sameLine -> { g!!.words += word; g.lineTop = minOf(g.lineTop, a); g.lineBottom = maxOf(g.lineBottom, b); g.right = x1 }
+                            g != null && kotlin.math.abs(g.height - (b - a)) <= (b - a) * 0.35 && a - g.lineTop < (b - a) * 2.2 -> { g.words += word; g.lineTop = a; g.lineBottom = b; g.right = x1 }
+                            else -> out += Bright(mutableListOf(word), b - a, a, a, b, x1)
+                        }
+                    } else if (sameLine && x0 > g!!.right - 5 && brightTailOk(word, conf, b - a, median)) {
+                        g.words += word; g.right = x1
+                    }
                 } while (it.next(TessBaseAPI.PageIteratorLevel.RIL_WORD))
                 it.delete()
             }
@@ -232,14 +263,7 @@ class Ocr(private val ctx: Context) : AutoCloseable {
             t.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
             bw.recycle()
         }
-        val groups = ArrayList<Triple<MutableList<String>, Int, Int>>()
-        for ((word, wh, y) in found) {
-            val g = groups.lastOrNull()
-            if (g != null && kotlin.math.abs(g.second - wh) <= wh * 0.35 && y - g.third < wh * 2.2) {
-                g.first += word; groups[groups.size - 1] = Triple(g.first, g.second, y)
-            } else groups += Triple(mutableListOf(word), wh, y)
-        }
-        return groups.map { Triple(it.third, it.first.joinToString(" "), it.second) }
+        return out
     }
 
     override fun close() {
@@ -251,12 +275,52 @@ class Ocr(private val ctx: Context) : AutoCloseable {
         fun clean(raw: String): String = raw.lines()
             .map { it.trim() }
             .filter { line -> line.count { it.isLetterOrDigit() } >= 2 && !isGarbage(line) }
-            .joinToString("\n")
+            .joinToString("\n") { fixD(unmix(it)) }
+
+        private const val mixLat = "ABCEHKMOPTXYUaceopxyub"
+        private const val mixCyr = "АВСЕНКМОРТХУИасеорхуиь"
+
+        /** «ОТВЕТUTb» → «ОТВЕТИТЬ»: в русское слово попали похожие латинские буквы. */
+        fun unmix(line: String): String = word.replace(line) { m ->
+            val w = m.value
+            val lat = w.count { it in 'a'..'z' || it in 'A'..'Z' }
+            if (lat == 0 || lat * 2 > w.length || w.length < 4 || w.any { (it in 'a'..'z' || it in 'A'..'Z') && it !in mixLat }) w
+            else w.map { c -> mixLat.indexOf(c).let { i -> if (i >= 0) mixCyr[i] else c } }.joinToString("")
+                .let { r -> if (r.count(Char::isUpperCase) * 2 > r.length) r.uppercase() else r }
+        }
+
+        /**
+         * В округлых шрифтах «д» читается как «о»: «Когоа», «С онём рождения». Правим только частые слова,
+         * которые с «о» на месте «д» ничего не значат («для» нельзя: есть имя Оля).
+         */
+        private val dWords = ("когда тогда всегда иногда никогда день дня днём днем дней сегодня где везде года году годы один одна одно " +
+            "дело дела делать сделать дома дом друг друга друзья друзей другой другие другое надо буду будет будут будем деньги денег " +
+            "дата даты добавить удалить найди выбери сюда туда вода воды еда еды рождения ждать жду подарок подарки ещё идея идеи неделя неделю неделе")
+            .split(' ').filter { 'д' in it }.associateBy { it.replace('д', 'о') }
+        private val word = Regex("\\p{L}+")
+
+        fun fixD(line: String): String = word.replace(line) { m ->
+            val w = m.value
+            val right = dWords[w.lowercase()] ?: return@replace w
+            when {
+                w.length > 1 && w.all(Char::isUpperCase) -> right.uppercase()
+                w[0].isUpperCase() -> right.replaceFirstChar(Char::uppercase)
+                else -> right
+            }
+        }
 
         /** Слово со второго прохода годится в заголовок: уверенное, из букв и намного крупнее текста. */
         fun brightWordOk(word: String, conf: Float, height: Int, median: Int): Boolean =
             word.length >= 4 && word.all { it.isLetter() || it == '-' } && conf >= 70f && height >= median * 2.5 &&
                 !isGarbage(word)
+
+        /** Продолжение крупной надписи на той же строке: короткое слово («лес») тоже берём. */
+        fun brightTailOk(word: String, conf: Float, height: Int, median: Int): Boolean =
+            word.length >= 2 && word.all { it.isLetter() || it == '-' } && conf >= 70f && height >= median * 1.6
+
+        /** «XAOCA» латинскими двойниками на русском экране — это «ХАОСА». */
+        fun lookRussian(w: String): String =
+            if (w.isNotEmpty() && w.all { it in lookLat }) w.map { lookCyr[lookLat.indexOf(it)] }.joinToString("") else w
 
         private const val lookLat = "ABCEHKMOPTXYaceopxy"
         private const val lookCyr = "АВСЕНКМОРТХУасеорху"
@@ -313,6 +377,7 @@ class Ocr(private val ctx: Context) : AutoCloseable {
             if (tokens.isEmpty()) return true
             if (line.count { it.isDigit() } >= 4) return false // номера, телефоны
             if (line.any { it.isDigit() } && line.none { it.isLetter() }) return false // суммы вроде 0.92
+            if (com.vladislavvest.crowbox.ai.ScreenParts.volumeOf(line) != null) return false // «237 мл»
             val wordLike = tokens.count { tok ->
                 val letters = tok.filter { it.isLetter() }
                 letters.length >= 3 && letters.length >= tok.length * 0.7 &&

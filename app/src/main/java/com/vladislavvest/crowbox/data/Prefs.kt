@@ -45,6 +45,15 @@ class Prefs(ctx: Context) {
         corrections = corrections.filterNot { it.first == t } + (t to key)
     }
 
+    /** Уроки ворона (ai/Lessons): по каким словам хозяин раскладывает скрины. */
+    var lessons: String
+        get() = sp.getString("lessons", "").orEmpty()
+        set(v) = sp.edit { putString("lessons", v) }
+
+    var lessonsSeeded: Boolean
+        get() = sp.getBoolean("lessonsSeeded", false)
+        set(v) = sp.edit { putBoolean("lessonsSeeded", v) }
+
     /** Названия, которые хозяин поставил руками: (начало текста скрина, название). Последние 8 — образцы для ИИ. */
     var titleExamples: List<Pair<String, String>>
         get() = sp.getString("titleExamples", "").orEmpty().lines().filter { '\t' in it }
@@ -66,6 +75,16 @@ class Prefs(ctx: Context) {
     var modelDownloadId: Long
         get() = sp.getLong("modelDownloadId", -1L)
         set(v) = sp.edit { putLong("modelDownloadId", v) }
+
+    /** Какая модель качается: выбор могли поменять до того, как она скачалась. */
+    var modelDownloadKind: String
+        get() = sp.getString("modelDownloadKind", "") ?: ""
+        set(v) = sp.edit { putString("modelDownloadKind", v) }
+
+    /** В какой день показали заставку: одного раза в день хватит. */
+    var splashDay: String
+        get() = sp.getString("splashDay", "") ?: ""
+        set(v) = sp.edit { putString("splashDay", v) }
 
     var sound: Boolean
         get() = sp.getBoolean("sound", true)
@@ -95,6 +114,18 @@ class Prefs(ctx: Context) {
     var aiPending: String?
         get() = sp.getString("aiPending", null)
         set(v) = sp.edit(commit = true) { if (v == null) remove("aiPending") else putString("aiPending", v) }
+
+    /** ИИ не ответил про карточку [id]. true — это уже второй раз. */
+    fun aiMissed(id: Long): Boolean {
+        val cur = sp.getStringSet("aiMissed", emptySet()).orEmpty()
+        sp.edit { putStringSet("aiMissed", if ("$id" in cur) cur - "$id" else cur + "$id") }
+        return "$id" in cur
+    }
+
+    /** Когда было установлено приложение, которое начало эту работу. */
+    var aiPendingBuild: Long
+        get() = sp.getLong("aiPendingBuild", 0L)
+        set(v) = sp.edit { putLong("aiPendingBuild", v) }
 
     /** Карточки, которые незаконченная работа уже сделала. */
     var aiPendingDone: Set<Long>
@@ -176,6 +207,34 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("helpShown", false)
         set(v) = sp.edit { putBoolean("helpShown", v) }
 
+    /** Когда ворон последний раз просил поддержать автора и когда человек нажал «Поддержать». */
+    var supportAskedAt: Long
+        get() = sp.getLong("supportAskedAt", 0L)
+        set(v) = sp.edit { putLong("supportAskedAt", v) }
+    var supportOpenedAt: Long
+        get() = sp.getLong("supportOpenedAt", 0L)
+        set(v) = sp.edit { putLong("supportOpenedAt", v) }
+
+    /** На ворона уже нажимали: подсказывать про это больше не надо. */
+    var crowTapped: Boolean
+        get() = sp.getBoolean("crowTapped", false)
+        set(v) = sp.edit { putBoolean("crowTapped", v) }
+
+    /** Подсказку «ткни в меня» показали хотя бы раз. */
+    var pokeTold: Boolean
+        get() = sp.getBoolean("pokeTold", false)
+        set(v) = sp.edit { putBoolean("pokeTold", v) }
+
+    /** Человек согласился, что карточки без скринов ворон убирает сам. */
+    var goneAllowed: Boolean
+        get() = sp.getBoolean("goneAllowed", false)
+        set(v) = sp.edit { putBoolean("goneAllowed", v) }
+
+    /** Для какой версии уже показали «Что нового и где». */
+    var newsSeen: String
+        get() = sp.getString("newsSeen", "").orEmpty()
+        set(v) = sp.edit { putString("newsSeen", v) }
+
     var soundVolume: Float
         get() = sp.getFloat("soundVolume", 0.07f)
         set(v) = sp.edit { putFloat("soundVolume", v) }
@@ -195,6 +254,11 @@ class Prefs(ctx: Context) {
     var gamesAdded: Boolean
         get() = sp.getBoolean("gamesAdded", false)
         set(v) = sp.edit { putBoolean("gamesAdded", v) }
+
+    /** Подписки на старых скринах уже просмотрены (один раз после 0.2.4). */
+    var subsChecked: Boolean
+        get() = sp.getBoolean("subsChecked", false)
+        set(v) = sp.edit { putBoolean("subsChecked", v) }
 
     /** Подпись со ссылкой на Crowbox, когда делишься карточкой. */
     var shareSignature: Boolean
@@ -250,6 +314,16 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("updateRemindAt", 0L)
         set(v) = sp.edit { putLong("updateRemindAt", v) }
 
+    /** Карточки без скрина, которые человек велел оставить (id). */
+    var keepGone: Set<String>
+        get() = sp.getStringSet("keepGone", null) ?: emptySet()
+        set(v) = sp.edit { putStringSet("keepGone", v) }
+
+    /** Тема оформления: forest, night, winter, pumpkin (ui/Theme.kt). */
+    var look: String
+        get() = sp.getString("look", "forest") ?: "forest"
+        set(v) = sp.edit { putString("look", v) }
+
     /** Какой ворон: black, grey, white. */
     var crowSkin: String
         get() = sp.getString("crowSkin", "black") ?: "black"
@@ -265,7 +339,46 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("snow", true)
         set(v) = sp.edit { putBoolean("snow", v) }
 
+    /** Обрезанные названия («Фарси» вместо «Уроки Фарси») уже дополнены. */
+    var dotsCleaned: Boolean
+        get() = sp.getBoolean("dotsCleaned", false)
+        set(v) = sp.edit { putBoolean("dotsCleaned", v) }
+
+    var titlesFilled: Boolean
+        get() = sp.getBoolean("titlesFilled", false)
+        set(v) = sp.edit { putBoolean("titlesFilled", v) }
+
+    /** Искать документы в «Загрузках» и «Документах». */
+    var docsOn: Boolean
+        get() = sp.getBoolean("docsOn", false)
+        set(v) = sp.edit { putBoolean("docsOn", v) }
+
+    /** Человек ушёл в настройки телефона включать доступ к файлам. */
+    var docsWaiting: Boolean
+        get() = sp.getBoolean("docsWaiting", false)
+        set(v) = sp.edit { putBoolean("docsWaiting", v) }
+
+    /** Документы, которые ворон уже смотрел (пути). */
+    var docsSeen: Set<String>
+        get() = sp.getStringSet("docsSeen", emptySet()) ?: emptySet()
+        set(v) = sp.edit { putStringSet("docsSeen", v) }
+
     var skippedUpdate: String
         get() = sp.getString("skippedUpdate", "") ?: ""
         set(v) = sp.edit { putString("skippedUpdate", v) }
+
+    /** Ворон сторожит время в ТикТоке, Ютубе и Инсте (watch/). По умолчанию выключено. */
+    var watchOn: Boolean
+        get() = sp.getBoolean("watchOn", false)
+        set(v) = sp.edit { putBoolean("watchOn", v) }
+
+    /** За чем следить: ключи Watched. */
+    var watchApps: Set<String>
+        get() = sp.getStringSet("watchApps", null) ?: setOf("tt", "yt", "ig")
+        set(v) = sp.edit { putStringSet("watchApps", v) }
+
+    /** Через сколько минут каркать. */
+    var watchMinutes: Int
+        get() = sp.getInt("watchMinutes", 10)
+        set(v) = sp.edit { putInt("watchMinutes", v) }
 }

@@ -1,0 +1,73 @@
+# What the crow says on top of TikTok, YouTube and Instagram. Line: section|phrase, {min} = minutes so far.
+# Same order as crow_watch.ru.txt
+any|Caw. {min} min gone. Just saying
+any|You came in for a minute, remember?
+any|{min} min. I could have built half a nest by now
+any|Just checking you're alive. Blink once
+any|Isn't your thumb tired? My wings are, from watching this
+any|Your tea is cold by now. If you ever made it
+any|{min} min of feed. Those screenshots won't sort themselves. Oh wait, that's my job
+any|Reporting in: there is a world outside. Great graphics
+any|Carry on, I'll just sit here. Right in the way
+any|In these {min} min a snail reached the next mushroom. And you?
+any|I'm a bird with a short memory. Even I remember you had things to do
+any|The feed is endless, I checked. No bottom, no crumbs
+any|You scroll, I count. {min} min so far
+any|Your back says hi and asks you to sit up straight
+any|Water. Humans need water. Get up and pour some
+any|I'd scroll too, but I only have claws
+any|Knock knock. Not a woodpecker, it's your conscience
+any|The last video was the last one half an hour ago
+tt|TikTok: tick, and {min} min are gone. Tock
+tt|If you learned the dance, show me. If not, why are we here
+tt|Another cat video? Fine, cats are allowed
+tt|Clocks go tick-tock. TikTok goes tick and keeps the tock
+tt|The algorithm knows you better than your mom. I'm worried
+tt|Swiping up is not a workout, even for {min} min
+tt|In my forest this much head turning gets you called Owl
+tt|Life hack: close TikTok and find time for life hacks
+tt|I've heard this sound seven times. It lives in my head now
+tt|Next comes the same thing with other music. I peeked
+yt|You came for one video. One. Caw
+yt|YouTube suggests one more. The crow suggests standing up
+yt|{min} min of YouTube. No diploma for that, I asked
+yt|You came for a recipe. Why are we watching a tractor repair?
+yt|Subscribe to reality and hit the bell
+yt|2x speed doesn't count as saving time. Clever, but no
+yt|If this is a tutorial, I'll be quiet. But I can see it isn't
+yt|You know how to dig a pool with a stick now. Still no pool
+yt|Autoplay was invented by predators. Trust me, I know predators
+yt|You can skip the comments. They're fighting again
+ig|All these people are in bathrobes too. They just don't show it
+ig|{min} min of other people's vacations. Still no tan
+ig|Stories vanish in a day. Your day is vanishing now
+ig|Their food looks great. And what is for our dinner?
+ig|No looking at exes. I see everything
+ig|Reels about productivity don't make you productive. Tested for {min} min
+ig|Give me a heart and let's get out of here
+ig|Her kitchen is clean because they filmed one corner. Relax
+ig|I'd get Instagram, but all my photos are in profile
+ig|You'll like a photo from 2019 by accident. You've been warned
+again|Me again. And you again
+again|I was here before. You nodded. We both know how that went
+again|{min} min. These wings aren't free, you know
+again|Telling you a second time. Or third. Your videos made me lose count
+again|I'm starting to charge shinies per flight
+again|The neighbor crows are asking where I keep flying
+again|A bit more and I'm calling the owl. She's not this nice
+again|Deal: you close it, I tell no one about the {min} min
+again|I'll build a nest here soon. Right on this button
+promise|"OK, leaving," said someone. I won't point a wing at who
+promise|Wow, you left fast. Almost like my diet
+promise|I just sat down and you're back
+promise|A beautiful exit. An even better return. Caw
+promise|In my forest "leaving" means leaving. Strange place, this internet
+promise|You dropped a promise. I picked it up, here. It's shiny
+promise|We said goodbye! I even waved a wing
+night|It's night. Even the owls say: go to bed
+night|The moon is judging you. I'm with her
+night|Tomorrow the alarm will take revenge for these {min} min
+night|Three of us are awake: me, you and the fridge
+night|The best video at night is a dream. No ads
+night|Go to sleep. I'll guard the phone. Crow's honor
+night|Your screen is so bright the moths are coming to me

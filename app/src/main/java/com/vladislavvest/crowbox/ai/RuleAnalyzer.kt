@@ -45,16 +45,32 @@ object RuleAnalyzer {
         else -> w
     }
 
-    private val urlRe = Regex("""(https?://\S+|www\.\S+|\b[a-z0-9-]+\.(ru|com|org|net|io|me|рф|su|tv|app)(/\S*)?)""", RegexOption.IGNORE_CASE)
+    private val urlRe = Regex("""(https?://\S+|www\.\S+|(?<![@\w.-])(?:[a-z0-9-]+\.)+(?:ru|com|org|net|io|me|рф|su|tv|app)(?![\p{L}\d-])(/\S*)?)""", RegexOption.IGNORE_CASE)
+    private val howToRe = Regex("""(?m)^\s*как \p{L}+ть(?:ся)?\s""")
+    private val stepRe = Regex("""(?m)^\s*\d[.)]\s+\p{L}""")
+    private val weatherRe = Regex("""(?s)погода.*[-+−–]?\d{1,2}\s?°""")
+    private val saleRe = Regex("""\d\s?(?:₽|руб|р\.)?\s*вместо\s*\d""")
+    private val adRe = Regex("""(?:состояние|торг |торг$|самовывоз|б/у|объявлени)""")
     private val cardRe = Regex("""\b(?:\d[ -]?){15,18}\d\b""")
     private val phoneRe = Regex("""(?:\+7|(?<!\d)8)[\s(-]*\d{3,5}[\s)-]*\d{1,3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)""")
     private val moneyRe = Regex("""\b\d[\d\s]{0,9}(?:[.,]\d{1,2})?\s?(?:₽|руб\.?|р\.|rub|\$|€|usdt)""", RegexOption.IGNORE_CASE)
     private val accountRe = Regex("""\b\d{20}\b""")
     private val quotedRe = Regex("""[«"]([^«»"\n]{2,60})[»"]""")
 
+    /** [lessons] — чему ворона научил хозяин, перекладывая карточки: это важнее обычных признаков. */
     /** [custom] — категории, созданные человеком: ищем слова из их названия. */
+    /** [doc] — это файл, а не скрин: перепиской он не бывает («участник», «сообщение» в договоре). */
     /** [headlines] — самые крупные строки скрина (из распознавания), лучшие кандидаты в название. */
-    fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList()): Analysis {
+    fun analyze(text: String, custom: List<Cat> = emptyList(), headlines: List<String> = emptyList(), doc: Boolean = false, lessons: List<Lessons.Lesson> = Lessons.active): Analysis =
+        if (doc) analyzeClean(text, custom, headlines, true, lessons)
+        else if (ScreenParts.isOwnScreen(text)) ScreenParts.ownCard()
+        else {
+            // уведомление, всплывшее поверх скрина, к его сути не относится
+            val clean = ScreenParts.dropNotice(text)
+            analyzeClean(clean, custom, if (clean == text) headlines else headlines.filterNot(ScreenParts::isNotice), false, lessons)
+        }
+
+    private fun analyzeClean(text: String, custom: List<Cat>, headlines: List<String>, doc: Boolean, lessons: List<Lessons.Lesson>): Analysis {
         // Категорию считаем по сути: рекламу и кнопки приложения не учитываем
         // крупные строки (заголовок) считаем дважды: суть скрина обычно там
         // строки «@автор» (имя канала) тоже не суть: «@МузейГарриПоттера» не делает скрин «местом»
@@ -81,10 +97,24 @@ object RuleAnalyzer {
         if (cardRe.containsMatchIn(text) || accountRe.containsMatchIn(text)) add(Category.FINANCE, 6)
         // Цена со старой ценой или «₽» рядом с «купить»: магазин
         if (priceRe.findAll(text).count() >= 2) add(Category.SHOPPING, 2)
+        // «Модель», «размер», «материал» без цены и магазина — ещё не покупка
+        val shopSet = Markers.byCategory.getValue(Category.SHOPPING)
+        if (Markers.strongHits(lower, shopSet) == 0 && !priceRe.containsMatchIn(text) &&
+            listOf("купить", "=цена", "товар", "=заказ", "доставк", "распродаж").none { Markers.count(lower, it) > 0 }
+        ) scores[Category.SHOPPING.name] = 0
+        // Экран настроек любого приложения
+        val settings = ScreenParts.isSettings(lower)
+        if (settings) add(Category.USEFUL, 3)
+        // Инструкция: «Как снять накипь» и пронумерованные шаги
+        if (howToRe.containsMatchIn(lower) && stepRe.findAll(lower).count() >= 2) add(Category.USEFUL, 3)
+        if (weatherRe.containsMatchIn(lower)) add(Category.USEFUL, 3)
+        // Листовка: «Сыр 199 ₽ вместо 289 ₽». Объявление: цена, описание и «Позвонить»
+        if (saleRe.findAll(lower).count() >= 2) add(Category.SHOPPING, 5)
+        if (priceRe.containsMatchIn(text) && adRe.containsMatchIn(lower) && Markers.strongHits(lower, Markers.byCategory.getValue(Category.FINANCE)) == 0) add(Category.SHOPPING, 3)
         // Зарплата «от 80 000 ₽»
         if (salaryRe.containsMatchIn(lower)) add(Category.WORK, 4)
         // Переписка и уведомления — не «Приколы»
-        val chat = isChat(text)
+        val chat = !doc && isChat(text)
         if (chat) scores[Category.FUN.name] = ((scores[Category.FUN.name] ?: 0) - 4).coerceAtLeast(0)
         custom.filter { !it.builtin }.forEach { c ->
             val titleWords = c.title.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
@@ -112,10 +142,13 @@ object RuleAnalyzer {
                 ?: return (scores[key] ?: 0) >= 6 // своя категория: нужен явный признак
             return Markers.strongHits(lower, set) >= 1
         }
+        // меню со счётчиками «Фото (120)  Видео (45)»: слова на плитках ничего не говорят о сути
+        val menu = !doc && ScreenParts.isMenu(text) && !priceRe.containsMatchIn(text) && !hasRequisites
         val wordCount = text.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
-        val categoryKey = when {
+        val ruled = when {
             best == null || best.value == 0 -> Category.OTHER.name
             wordCount < 3 -> Category.OTHER.name
+            menu -> Category.OTHER.name
             // переписку раскладываем только по явной сути: «посмотри фильм …», реквизиты, список телефонов.
             // Случайные слова из разговора («поесть», «работа») не считаются.
             chat && !hasRequisites && !chatHasPoint(best.key) -> Category.OTHER.name
@@ -123,6 +156,9 @@ object RuleAnalyzer {
             best.key == Category.FUN.name && best.value < 4 -> Category.OTHER.name
             else -> best.key
         }
+        val kind = if (doc) Lessons.Kind.DOC else if (chat) Lessons.Kind.CHAT else Lessons.Kind.SCREEN
+        val lesson = Lessons.match(text, kind, custom.map { it.key }.toSet(), ruled, best?.value ?: 0, lessons)
+        val categoryKey = lesson?.to ?: ruled
         val builtin = Category.entries.firstOrNull { it.name == categoryKey }
         val action = builtin?.defaultAction ?: custom.firstOrNull { it.key == categoryKey }?.action ?: ""
         val emoji = builtin?.emoji ?: custom.firstOrNull { it.key == categoryKey }?.emoji ?: "📦"
@@ -147,26 +183,33 @@ object RuleAnalyzer {
         val chatPoint = if (chat && categoryKey != Category.OTHER.name) {
             if (categoryKey == Category.USEFUL.name && phones >= 3) tr("📞 Номера телефонов", "📞 Phone numbers")
             else Category.entries.firstOrNull { it.name == categoryKey }?.let { Markers.byCategory[it] }?.let { set ->
-                text.lines().map(::tidy).firstOrNull { l -> set.strong.any { m -> Markers.count(l.lowercase(), m) > 0 } && l.count(Char::isLetter) >= 3 }
+                ScreenParts.chatPhrase(text) { l -> set.strong.any { m -> Markers.count(l.lowercase(), m) > 0 } }
+                    ?: (tr("💬 Переписка: ", "💬 Chat: ") + (builtin?.title ?: "").lowercase()).takeIf { text.lines().any { l -> set.strong.any { m -> Markers.count(l.lowercase(), m) > 0 } } }
             }
         } else null
         // Shorts / Reels / TikTok: название — подпись под видео (строка после «@автор»), а не надписи в кадре
         // Крупный заголовок в кадре («Апостол») важнее подписи под видео
+        // «Авито», «Благотворительность на Ozon» — вывеска магазина, а не товар
+        fun shopSign(l: String) = categoryKey == Category.SHOPPING.name && !doc && ScreenParts.isAlien(l, true)
         val pageTitle = if (categoryKey == Category.MOVIES.name && !chat) moviePageTitle(text) else null
-        val headTitle = pageTitle ?: headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) && titleLike(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
+        val headTitle = pageTitle ?: headlines.map(::tidy).map(::dropBadge).firstOrNull { good(it) && !isLabelLine(it) && titleLike(it) && !shopSign(it) }?.let(::calmCaps)?.let { fixSequelMark(it, text) }
         val caption = if (headTitle != null) null else shortCaption(text)?.takeIf(::good)
+        val product = if (categoryKey == Category.SHOPPING.name && !chat && !doc) ScreenParts.productTitle(text, ::good) else null
         val title = when {
+            product != null -> product
             chat && categoryKey == Category.OTHER.name -> tr("💬 Переписка", "💬 Chat")
             chatPoint != null -> chatPoint
+            chat && lesson != null -> tr("💬 Переписка: ", "💬 Chat: ") + (custom.firstOrNull { it.key == categoryKey }?.title ?: "").lowercase()
             caption != null -> caption
             trackTitle != null && trackTitle.isNotBlank() -> trackTitle
             else -> headTitle
-                ?: quotedRe.find(text)?.groupValues?.get(1)?.let(::tidy)?.takeIf(::good)
-                ?: text.lines().filterNot { isBackHeader(it) || isLabelLine(it) || ratingRe.containsMatchIn(it) }.map(::tidy).firstOrNull { l ->
+                ?: quotedRe.find(text)?.groupValues?.get(1)?.let(::tidy)?.takeIf { good(it) && !shopSign(it) }
+                ?: text.lines().filterNot { isBackHeader(it) || isLabelLine(it) || ratingRe.containsMatchIn(it) || shopSign(it) }.map(::tidy).firstOrNull { l ->
                     val words = l.split(Regex("\\s+")).count { w -> w.count { it.isLetter() } >= 3 }
                     (words >= 2 || l.count { it.isLetter() } >= 8 || l.matches(Regex("[А-ЯЁ][а-яё]{4,}"))) && good(l)
                 }
-                ?: text.lines().map(::tidy).firstOrNull { l -> l.count { it.isLetter() } >= 4 && good(l) }
+                ?: text.lines().map(::tidy).firstOrNull { l -> l.count { it.isLetter() } >= 4 && good(l) && !shopSign(l) }
+                ?: (if (categoryKey == Category.SHOPPING.name && !doc) ScreenParts.someProduct(text) else null)
                 ?: if (wordCount < 3) tr("🖼 Картинка", "🖼 Picture") else "$emoji " + tr("Скриншот", "Screenshot")
         }.take(60)
 
@@ -179,14 +222,18 @@ object RuleAnalyzer {
             genre?.let { g -> listOfNotNull(orig, g).joinToString(" · ") }
         } else null
         // переписка с сутью («посмотри фильм …»): название — из реплики, описание простое и без выдумок
-        val chatSummary = if (chatPoint != null && !chatPoint.startsWith("📞")) tr("💬 Советуют в переписке", "💬 Recommended in a chat") else null
+        val chatSummary = if (chatPoint == null || chatPoint.startsWith("📞")) null
+            else if (ScreenParts.advises(chatPoint)) tr("💬 Советуют в переписке", "💬 Recommended in a chat") else tr("💬 Из переписки", "💬 From a chat")
         val summary = movieCard ?: chatSummary ?: text.lines()
             .filterNot(::isLabelLine)
+            .filterNot { categoryKey == Category.SHOPPING.name && !doc && (ScreenParts.isShopLine(it) || ScreenParts.isTail(ScreenParts.dropEdge(it)) || product != null && ScreenParts.isSection(it) || product != null && tidy(it).startsWith(product, true)) }
             .map { tidy(it.replace(ratingRe, "")) }
             .filter { it.count(Char::isLetter) >= 8 && !it.equals(title, true) && !title.startsWith(it, true) && good(it) }
             // на русском постере строка-оригинальное название («Chaos Walking») — не суть, жанр и год полезнее
             .filterNot { l -> cyrillic && l.none { it in 'а'..'я' || it in 'А'..'Я' } && l.split(' ').size <= 4 && headlines.isNotEmpty() }
-            .firstOrNull()?.let { if (it.length > 90) it.take(90).substringBeforeLast(' ') + "…" else it }
+            .firstOrNull()?.let(::calmCaps)?.let { if (it.length > 90) it.take(90).substringBeforeLast(' ') + "…" else it }
+            // у товара важен объём: «Керамиды, 237 мл»
+            .let { s -> if (product == null) s else listOfNotNull(s, ScreenParts.volumeOf(text)).joinToString(", ").ifBlank { null } }
             ?: ""
 
         return Analysis(
@@ -198,15 +245,20 @@ object RuleAnalyzer {
             link = link,
             source = "rules",
             confidence = when {
+                // так научил хозяин: ИИ не спорит
+                lesson != null -> 12
+                menu -> 12
                 chat && categoryKey == Category.OTHER.name -> 12 // переписка: ИИ её не перекладывает
                 categoryKey == Category.OTHER.name -> 0
+                // явный экран настроек: других признаков почти нет, ИИ его тоже не перекладывает
+                settings && categoryKey == Category.USEFUL.name && scores.none { (k, v) -> k != categoryKey && v >= 3 } -> 12
                 else -> best?.value ?: 0
             },
         )
     }
 
     /** Текст для ИИ: без рекламы, кнопок и мусора — модели меньше читать и меньше путаться. */
-    fun cleanForAi(text: String): String = text.lines()
+    fun cleanForAi(text: String): String = ScreenParts.dropNotice(text).lines()
         .map(::tidy)
         .filter { l -> l.count(Char::isLetterOrDigit) >= 2 && !isAdLine(l) && !isUiLine(l) && uiPhrases.none { l.lowercase() == it } }
         .joinToString("\n")
@@ -234,11 +286,15 @@ object RuleAnalyzer {
 
     fun isChat(text: String): Boolean {
         val lower = text.lowercase()
+        // окошко «Когда напомнить?» самого Crowbox: время в строках есть, а переписки нет
+        if ("когда напомнить" in lower && "не напоминать" in lower) return false
         var score = Markers.chat.sumOf { Markers.count(lower, it) }
         if (lower.contains("разблокируйте") || lower.contains("этого отправителя")) score += 3
         // время сообщения стоит после текста («Да 18:21»); одинокое «3:45» — это длительность трека
         val timeLines = text.lines().count { l -> timeEndRe.containsMatchIn(l.trim()) && l.count(Char::isLetter) >= 2 }
         if (timeLines >= 2) score += 2
+        // три сообщения со временем «19:20» (у песен «3:45»): это уже точно разговор
+        if (text.lines().count { l -> clockEndRe.containsMatchIn(l.trim()) && l.count(Char::isLetter) >= 2 } >= 3) score += 1
         // много коротких реплик подряд
         val lines = text.lines().filter { it.isNotBlank() }
         val short = lines.count { it.trim().split(Regex("\\s+")).size in 1..6 }
@@ -251,6 +307,7 @@ object RuleAnalyzer {
     /** «< Платеж», «← Назад»: заголовок экрана со стрелкой назад — не название. */
     private fun isBackHeader(line: String) = line.trim().let { it.startsWith("<") || it.startsWith("←") || it.startsWith("‹") }
 
+    private val clockEndRe = Regex("""\s(?:[01]\d|2[0-3]):[0-5]\d$""")
     private val timeEndRe = Regex("""(^|\s)\d{1,2}:\d{2}$""")
 
     /** «Исполнитель - Песня»: короткая строка, слева 1–4 слова. */
@@ -271,7 +328,8 @@ object RuleAnalyzer {
 
     private const val lookalike = "ABCEHKMOPTXYaceopxy"
     fun homoglyphMix(l: String): Boolean {
-        val tokens = l.split(Regex("\\s+")).map { t -> t.filter(Char::isLetter) }.filter { it.isNotEmpty() }
+        // «X200», «A5» — модель, а не русская буква латиницей
+        val tokens = l.split(Regex("\\s+")).filterNot { t -> t.any(Char::isDigit) }.map { t -> t.filter(Char::isLetter) }.filter { it.isNotEmpty() }
         val cyr = tokens.count { t -> t.all { it in 'а'..'я' || it in 'А'..'Я' || it == 'ё' || it == 'Ё' } }
         val fake = tokens.count { t -> t.length <= 4 && t.all { it in lookalike } }
         return cyr >= 1 && fake >= 1
@@ -348,14 +406,14 @@ object RuleAnalyzer {
 
     /** Надписи интерфейса, баннеры и кнопки, которые не бывают названием. */
     private val uiPhrases = listOf(
-        "войти", "в приложении", "открыть в приложе", "попробовать плюс", "reels", "друзья", "заблокир",
+        "войти", "google play", "rustore", "app store", "читать онлайн", "входящие", "привет", "в приложении", "открыть в приложе", "попробовать плюс", "reels", "друзья", "заблокир",
         "разблокир", "отправител", "участник", "сквозное", "шифрован", "в сети", "печатает", "режим ии",
         "все видео", "главная", "настройки", "уведомлен", "сегодня в", "вчера в", "написать сообщение",
         "сообщени", "ответить", "переслать", "подписаться", "поделиться", "скачать", "установить", "обратная связь",
         "смотреть все", "показать все", "ещё", "еще", "назад", "далее", "отмена", "готово", "поиск",
         "добавить", "медиа, ссылки", "ссылки и файлы", "файлы", "избранное", "изменить", "редактировать",
         "онлайн-кино", "онлайн кино", "кинотеат", "смотреть кино", "кино бесплатно", "яндекс плюс", "подписка", "кинотеатр с", "смотреть по подписке", "подключить и смотреть",
-        "был(а)", "была в сети", "был в сети", "был недавно", "была недавно", "в корзину", "купить сейчас", "оформить заказ",
+        "был(а)", "была в сети", "был в сети", "был недавно", "была недавно", "написать продавцу", "позвонить", "в корзину", "купить сейчас", "оформить заказ",
     )
 
     /** Подходит ли строка в название карточки. */
@@ -364,7 +422,7 @@ object RuleAnalyzer {
         val low = l.lowercase()
         if (l.count(Char::isLetter) < 3 || l.length > 70 || l.endsWith(":")) return false
         // «ТЕНИ HAA РЕКОЙ»: русские буквы прочитаны латинскими двойниками — строка прочитана неверно
-        if (homoglyphMix(l)) return false
+        if (homoglyphMix(l) || ScreenParts.isNotice(l)) return false
         if (genreLineRe.containsMatchIn(l.lowercase())) return false
         if (urlRe.containsMatchIn(l) || isUiLine(l) || isAdLine(l)) return false
         // однословные кнопки («назад», «далее», «поиск») ищем только в коротких строках: «десять лет назад» — не кнопка
@@ -385,6 +443,7 @@ object RuleAnalyzer {
     fun cutOff(t: String): Boolean {
         val ws = t.trim().split(Regex("\\s+"))
         val letters = ws.last().filter(Char::isLetterOrDigit)
+        if ('/' in ws.last()) return false // «б/у», «ч/б»
         // «25 л», «500 г» — единицы после числа, не обрыв
         if (ws.size >= 2 && ws[ws.size - 2].any(Char::isDigit)) return false
         return ws.size >= 3 && letters.length in 1..2 && letters.lowercase() !in tailOk && letters.first().isLowerCase()

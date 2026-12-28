@@ -37,7 +37,14 @@ data class Card(
     val createdAt: Long = System.currentTimeMillis(),
     /** 2 — новая, категорию ещё не открывали; 1 — категорию открыли, карточку ещё нет; 0 — просмотрена. */
     @ColumnInfo(defaultValue = "0") val fresh: Int = 0,
+    /** Присланный документ: имя файла внутри filesDir/docs/<папка>/. Пусто — это скрин, текст или ссылка. */
+    @ColumnInfo(defaultValue = "") val file: String = "",
 ) {
+    companion object {
+        /** Источник «ворон уверен»: подписка или документ понятного вида, ИИ их сам не перекладывает. */
+        const val SURE = "sure"
+    }
+
     /** Папку выбрал человек: ворон её не меняет. */
     val folderByHand: Boolean get() = source == "manual" || source == "folder"
 
@@ -54,7 +61,10 @@ data class Card(
         val t = title.trim()
         if (ownTitles.any { it.trim().equals(t, true) }) return true
         val norm = { x: String -> x.lowercase().replace('ё', 'е').replace(Regex("\\s+"), " ").trim() }
-        return t.isBlank() || !norm(ocrText).contains(norm(t))
+        if (t.isBlank()) return true
+        // длинную фразу из слов со скрина составил ИИ: «престуинике» он прочитал как «преступнике», и дословно её на скрине нет
+        val phrase = t.split(Regex("\\s+")).size >= 4 && com.vladislavvest.crowbox.ai.RewriteCheck.groundedShare(t, ocrText) >= 0.7
+        return !phrase && !norm(ocrText).contains(norm(t))
     }
 }
 
@@ -164,6 +174,17 @@ interface CardDao {
     @Query("UPDATE cards SET category = :to WHERE category = :from")
     suspend fun moveCards(from: String, to: String)
 
+    /** Переложить всё из папки в другую по выбору человека: ИИ эти карточки потом не двигает. */
+    @Query("UPDATE cards SET category = :to, source = CASE WHEN source = 'manual' THEN 'manual' ELSE 'folder' END WHERE category = :from")
+    suspend fun moveCardsByHand(from: String, to: String)
+
+    @Query("UPDATE categories SET sort = :sort WHERE `key` = :key")
+    suspend fun setSort(key: String, sort: Int)
+
+    /** Новый порядок папок одним разом, чтобы экран не мигал промежуточными. */
+    @androidx.room.Transaction
+    suspend fun saveOrder(keys: List<String>) = keys.forEachIndexed { i, k -> setSort(k, i) }
+
     @Query("SELECT COALESCE(MAX(sort), 0) FROM categories")
     suspend fun maxSort(): Int
 
@@ -187,7 +208,7 @@ interface CardDao {
     suspend fun isProcessed(id: Long): Boolean
 }
 
-@Database(entities = [Card::class, Processed::class, Cat::class, CardFts::class], version = 5, exportSchema = false)
+@Database(entities = [Card::class, Processed::class, Cat::class, CardFts::class], version = 6, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun cards(): CardDao
 
@@ -234,9 +255,16 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** 0.2.4: карточки из файлов (PDF, Word, Excel). */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cards ADD COLUMN file TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun create(ctx: Context): AppDb =
             Room.databaseBuilder(ctx, AppDb::class.java, "crowbox.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
                 })

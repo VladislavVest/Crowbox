@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +29,20 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
@@ -51,14 +65,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.vladislavvest.crowbox.CrowApp
@@ -73,7 +98,7 @@ import androidx.compose.runtime.LaunchedEffect
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit, openHelp: () -> Unit = {}) {
+fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit, openHelp: () -> Unit = {}, openShots: () -> Unit = openSettings) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val dao = app.db.cards()
@@ -103,7 +128,12 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val found = remember(query, allCards, cats, locked, secretOpen, ftsIds) {
         SmartSearch.filter(allCards.filter { secretOpen || it.category !in locked }, query, cats, ftsIds)
     }
+    var pinDelete by remember { mutableStateOf<Cat?>(null) }
+    var periodAsk by remember { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var crowMenu by remember { mutableStateOf(false) }
+    // сколько дел выбрано: растёт — ворон улетает выполнять
+    var errands by remember { mutableStateOf(0) }
     var offerHideUntil by remember { mutableStateOf(app.prefs.aiOfferHideUntil) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -117,6 +147,10 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) app.scanner.addManual(uri)
     }
+
+    var askDocs by remember { mutableStateOf(false) }
+    val docsOn by app.scanner.docsOn.collectAsState()
+    DocsSetup(askDocs) { askDocs = false }
 
     fun scan(rescan: Boolean = false) {
         val granted = photoPermissions().any { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
@@ -142,43 +176,31 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
         }
     }
 
+    val grid = rememberLazyGridState()
+    val headerPx = with(LocalDensity.current) { HEADER.toPx() }
+    val focus = remember { FocusRequester() }
+    val mover = rememberFolderMover(grid, cats)
     ForestBackground {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
+            state = grid,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = SIDE, end = SIDE, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(span = { GridItemSpan(2) }) {
-                Box(Modifier.fillMaxWidth().zIndex(5f)) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
-                    FlyingCrow(64.dp) { crowMenu = true }
-                    Spacer(Modifier.width(6.dp))
-                    Column(Modifier.weight(1f).clickable { crowMenu = true }) {
-                        // с луной в шапке места меньше: название уменьшается, а не переносится
-                        androidx.compose.foundation.text.BasicText(
-                            "Crowbox", style = MaterialTheme.typography.displaySmall, maxLines = 1,
-                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = MaterialTheme.typography.displaySmall.fontSize),
-                        )
-                        if (ai.running && ai.forCard == null) {
-                            // видно сразу под вороном, что ИИ работает
-                            val n = if (ai.total > 0) tr(" ${(ai.done + 1).coerceAtMost(ai.total)} из ${ai.total}", " ${(ai.done + 1).coerceAtMost(ai.total)} of ${ai.total}") else ""
-                            Text(tr("🧠 Ворон думает…", "🧠 The crow is thinking…") + n, style = MaterialTheme.typography.bodySmall, color = Pal.Amber)
-                        } else {
-                            Text(tr("Нажми на ворона, чтобы дать задание", "Tap the crow to give it a task"), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    MoonBadge(48.dp)
-                    IconButton(onClick = openSettings) {
-                        Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Amber)
-                    }
-                }
-                CrowSaysBubble(Modifier.align(Alignment.BottomStart), busy = progress.running || ai.running)
-                }
+                HomeHeader(
+                    scroll = { if (grid.firstVisibleItemIndex == 0) grid.firstVisibleItemScrollOffset.toFloat() else headerPx },
+                    // видно сразу под названием, что ИИ работает
+                    hint = if (ai.running && ai.forCard == null) tr("Ворон думает", "Thinking") + (if (ai.total > 0) " ${(ai.done + 1).coerceAtMost(ai.total)}/${ai.total}" else "…")
+                        else null,
+                    errands = errands, onCrow = { crowMenu = true }, openSettings = openSettings,
+                    toTop = { app.scope.launch(androidx.compose.ui.platform.AndroidUiDispatcher.Main) { grid.animateScrollToItem(0) } },
+                )
             }
             item(span = { GridItemSpan(2) }) {
-                Panel {
+                Column(Modifier.fillMaxWidth()) {
                     if (progress.running) {
                         Text(progress.step, style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(10.dp))
@@ -194,21 +216,16 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         Spacer(Modifier.height(10.dp))
                         GhostButton(tr("Остановить", "Stop"), color = Pal.Muted) { app.scanner.cancel() }
                     } else {
-                        GlowButton(tr("🔍  Проверить новые скрины", "🔍  Check new screenshots")) { scan() }
-                        Spacer(Modifier.height(10.dp))
-                        Text(tr("Или пересмотреть заново все скрины за (удалённые карточки появятся снова):", "Or re-sort all screenshots from the last (deleted cards will come back):"), style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.height(6.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(tr("неделю", "week") to 7, tr("месяц", "month") to 30, tr("3 месяца", "3 months") to 90, tr("год", "year") to 365, tr("всё время", "all time") to 0).forEach { (label, days) ->
-                                Chip(label) {
-                                    app.prefs.lastScanSec = if (days == 0) 1L else System.currentTimeMillis() / 1000 - days * 86_400L
-                                    scan(rescan = true)
-                                }
-                            }
+                        GlowButton(if (docsOn) tr("Проверить скрины и файлы", "Check screenshots and files") else tr("Проверить новые скрины", "Check new screenshots")) { scan() }
+                        Spacer(Modifier.height(2.dp))
+                        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            QuickAction("📅", tr("За период", "By period")) { periodAsk = true }
+                            QuickAction("＋", tr("Картинка", "Picture")) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                            QuickAction("🔍", tr("Поиск", "Search")) { if (searchOpen) query = ""; searchOpen = !searchOpen }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        GhostButton(tr("＋  Добавить картинку вручную", "＋  Add a picture manually"), Modifier.fillMaxWidth()) {
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        if (!docsOn && com.vladislavvest.crowbox.scan.DocFolders.supported) {
+                            GhostButton(tr("📄  Найти PDF, Word и Excel", "📄  Find PDF, Word and Excel"), Modifier.fillMaxWidth()) { askDocs = true }
+                            Spacer(Modifier.height(6.dp))
                         }
                         val note = permissionNote ?: progress.lastResult
                         if (note != null) {
@@ -217,6 +234,11 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                 note, style = MaterialTheme.typography.bodyMedium,
                                 color = if (permissionNote == null && progress.added) Pal.Green else Pal.Gold,
                             )
+                        }
+                        GoneCards()
+                        if (progress.askFolder && permissionNote == null) {
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton(tr("📁  Выбрать папку со скринами", "📁  Choose the screenshot folder"), Modifier.fillMaxWidth()) { openShots() }
                         }
                         if (progress.needFullAccess || permissionNote != null) {
                             Spacer(Modifier.height(8.dp))
@@ -233,19 +255,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     if (!progress.running && (ai.running || ai.lastResult != null || (model is ModelManager.State.Ready && app.prefs.useAi))) {
                         Spacer(Modifier.height(12.dp))
                         if (ai.running) {
-                            Text("🧠 " + ai.step, style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(8.dp))
-                            if (ai.total > 0) {
-                                LinearProgressIndicator(
-                                    progress = { ai.done.toFloat() / ai.total },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = Pal.Gold, trackColor = Pal.Dusk,
-                                )
-                            }
+                            CrowWork(ai)
                             Spacer(Modifier.height(6.dp))
                             Text(tr("Карточками уже можно пользоваться, ворон делает их точнее.", "Cards are already usable, the crow is making them more precise."), style = MaterialTheme.typography.bodySmall)
-                            Spacer(Modifier.height(8.dp))
-                            GhostButton(tr("Остановить", "Stop"), color = Pal.Muted) { app.refiner.stop() }
                         } else {
                             if (ai.checked > 0 && ai.forCard == null) {
                                 CrowReport(ai, openCard)
@@ -261,80 +273,58 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                 }
                             }
                             if (pendingAi > 0 && model is ModelManager.State.Ready && app.prefs.useAi) {
-                                GhostButton(tr("🧠  Уточнить с ИИ: $pendingAi карт.", "🧠  Refine with AI: $pendingAi cards"), Modifier.fillMaxWidth()) { app.refiner.start() }
-                                if (app.refiner.weakPhone) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(tr("На этом телефоне ИИ медленный (минута-две на карточку). Можно оставить его работать и пользоваться приложением.", "AI is slow on this phone (a minute or two per card). You can leave it running and keep using the app."), style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
-                    val offerAi = (model is ModelManager.State.Missing || model is ModelManager.State.Failed) &&
-                        allCards.isNotEmpty() && !progress.running && System.currentTimeMillis() >= offerHideUntil
-                    if (offerAi) {
-                        // новичку: одна кнопка, модель ворон выбирает сам по памяти телефона
-                        val rec = app.models.recommended
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CrowPicture(Modifier.size(48.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(tr("Разложил по-простому. Хочешь точнее?", "Sorted the simple way. Want it more precise?"), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
+                                GhostButton(tr("🧠  Уточнить с ИИ: $pendingAi ${com.vladislavvest.crowbox.scan.ruForm(pendingAi.toLong(), "карточку", "карточки", "карточек")}", "🧠  Refine with AI: $pendingAi cards"), Modifier.fillMaxWidth()) { app.refiner.start() }
+                                Spacer(Modifier.height(4.dp))
+                                // карточки уже разложены: кнопка не обязательна, и это должно быть видно
                                 Text(
-                                    tr("Скачай бесплатный ИИ: он работает без интернета и сам перепроверит скрины. Около ${rec.approxMb} МБ, лучше по Wi‑Fi.",
-                                        "Download the free AI: it works offline and will re-check your screenshots by itself. About ${rec.approxMb} MB, better over Wi‑Fi."),
+                                    when {
+                                        app.refiner.weakPhone -> tr("Не обязательно: всё уже разложено. ИИ тут медленный, минута-две на карточку.", "Optional: everything is sorted already. The AI is slow here, a minute or two per card.")
+                                        app.refiner.auto -> tr("Не обязательно: после новых скринов ИИ включается сам.", "Optional: the AI starts by itself after new screenshots.")
+                                        else -> tr("Не обязательно: нажми, если много легло не туда.", "Optional: tap if many cards are in the wrong place.")
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
                         }
-                        (model as? ModelManager.State.Failed)?.let {
-                            Spacer(Modifier.height(4.dp))
-                            Text(it.message, style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        GlowButton(tr("⬇  Скачать ИИ", "⬇  Download AI"), Modifier.fillMaxWidth(), height = 48.dp) {
-                            if (!app.models.isDownloaded(app.models.kind)) app.models.kind = rec
-                            app.models.download()
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        GhostButton(tr("Не сейчас", "Not now"), Modifier.fillMaxWidth(), color = Pal.Muted) {
-                            offerHideUntil = System.currentTimeMillis() + 7 * 86_400_000L
-                            app.prefs.aiOfferHideUntil = offerHideUntil
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(tr("Выбрать модель самому: Меню ☰ → ИИ.", "Pick a model yourself: Menu ☰ → AI."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
-                    } else if (model !is ModelManager.State.Ready) {
+                    }
+                    // ИИ скачан, но не работает: говорим прямо и даём включить
+                    if (model is ModelManager.State.Ready && !app.prefs.useAi && !progress.running && !ai.running) {
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            if (model is ModelManager.State.Downloading) tr("ИИ скачивается… Пока разбираю по простым правилам.", "AI is downloading… Sorting by simple rules for now.")
-                            else if (app.refiner.fastMode) tr("ИИ ещё не скачан, поэтому папки выбираю по простым правилам. Скачай лёгкий ИИ (350 МБ) в Меню ☰ → ИИ: он сам будет выбирать папки, быстро и без интернета.", "AI isn't downloaded yet, so I pick folders by simple rules. Download the light AI in menu ☰ (350 MB): it will pick folders by itself, fast and offline.")
-                            else tr("ИИ ещё не скачан, поэтому разбираю по простым правилам. Скачать можно в Меню ☰ → ИИ.", "AI isn't downloaded yet, so I sort by simple rules. You can download it in menu ☰."),
+                            tr("Сейчас разбираю только по правилам: ", "Sorting by rules only: ") + (app.refiner.whyNoAi() ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        Spacer(Modifier.height(6.dp))
+                        GhostButton(tr("🧠  Включить ИИ и проверить карточки", "🧠  Turn the AI on and check the cards"), Modifier.fillMaxWidth()) {
+                            app.prefs.useAi = true
+                            app.prefs.aiCrashed = false
+                            app.refiner.recheck(null)
+                        }
                     }
                 }
             }
-            item(span = { GridItemSpan(2) }) {
+            if (searchOpen || query.isNotEmpty()) item(key = "search", span = { GridItemSpan(2) }) {
+                LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     placeholder = { Text(if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.1f) tr("Поиск", "Search") else tr("Найти: название или слово", "Search: title or word"), style = MaterialTheme.typography.bodyMedium, color = Pal.Muted, maxLines = 1) },
                     leadingIcon = { Icon(Icons.Filled.Search, null, tint = Pal.Muted) },
                     trailingIcon = {
                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, tr("Очистить", "Clear"), tint = Pal.Muted) }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = Corner,
                     textStyle = MaterialTheme.typography.bodyLarge,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.PanelBorder,
+                        focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.Panel,
                         focusedContainerColor = Pal.Panel, unfocusedContainerColor = Pal.Panel,
                         cursorColor = Pal.Orange,
                     ),
                 )
             }
-            if (query.isBlank() && allCards.isNotEmpty()) {
+            if (searchOpen && query.isBlank() && allCards.isNotEmpty()) {
                 item(span = { GridItemSpan(2) }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(tr("Например:", "For example:"), style = MaterialTheme.typography.bodySmall)
@@ -352,28 +342,42 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     CardRow(card, onClick = { openCard(card.id) })
                 }
             } else {
-                items(cats, key = { it.key }) { cat ->
+                item(key = "folders", span = { GridItemSpan(2) }) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Папки", "Folders"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        QuickAction("✏️", tr("Изменить", "Edit")) { reorder = true }
+                    }
+                }
+                itemsIndexed(mover.shown, key = { _, it -> it.key }) { i, cat ->
                     // карточки из удалённых/неизвестных категорий показываем в «Другом»
                     val keys = cats.map { it.key }.toSet()
                     val mine = counts.filter { it.category == cat.key || (cat.key == Category.OTHER.name && it.category !in keys) }
                     val isLocked = cat.key in locked
+                    val held = mover.held == cat.key
                     CategoryTile(
-                        cat, todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }, fresh = mine.sumOf { it.fresh },
+                        cat, tileInk(mover.inkOf(cat.key) ?: i), todo = mine.sumOf { it.todo }, total = mine.sumOf { it.total }, fresh = mine.sumOf { it.fresh },
                         locked = isLocked && !secretOpen,
-                        onLongClick = { Sfx.click(); folderMenu = cat },
+                        // зажатая плитка идёт за пальцем, остальные уступают место
+                        modifier = (if (held) Modifier.zIndex(3f) else Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)).graphicsLayer {
+                            if (held) { val o = mover.shift(); translationX = o.x; translationY = o.y; scaleX = FolderMover.GRIP; scaleY = FolderMover.GRIP }
+                        },
+                        drag = Modifier.pointerInput(cat.key) { mover.detect(this, cat.key) { folderMenu = cat } },
+                        onLongClick = { folderMenu = cat },
                     ) { if (isLocked && !secretOpen) pinFor = cat.key else openCategory(cat.key) }
                 }
                 item(key = "new") {
-                    Panel(Modifier.fillMaxWidth().height(tileHeight()), onClick = { newCategory = true }) {
-                        Spacer(Modifier.weight(1f))
-                        Text("＋", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
-                        Text(tr("Своя категория", "New folder"), style = MaterialTheme.typography.titleSmall, color = Pal.Amber, modifier = Modifier.align(Alignment.CenterHorizontally))
-                        Spacer(Modifier.weight(1f))
+                    Tile(Pal.Panel to Pal.Text, "＋", tr("Своя папка", "New folder"), "", onClick = { newCategory = true })
+                }
+                // ИИ не обязателен, поэтому он под папками, а не вместо них
+                if (allCards.isNotEmpty()) item(key = "ai", span = { GridItemSpan(2) }) {
+                    AiLine(model, hidden = System.currentTimeMillis() < offerHideUntil) {
+                        offerHideUntil = System.currentTimeMillis() + 7 * 86_400_000L
+                        app.prefs.aiOfferHideUntil = offerHideUntil
                     }
                 }
                 item(span = { GridItemSpan(2) }) {
                     Text(
-                        tr("Зажми папку пальцем, чтобы переименовать её, поменять порядок или убрать.", "Long-press a folder to rename it, reorder or remove it."),
+                        tr("Зажми папку и тащи, чтобы переставить. Зажми и отпусти, чтобы переименовать или убрать.", "Hold a folder and drag to move it. Hold and release to rename or remove it."),
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -382,7 +386,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                 item(span = { GridItemSpan(2) }) {
                     Text(
                         "Vestimo Studio",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 8.dp),
                     )
@@ -390,91 +394,223 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             }
         }
     }
-    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard)
+    if (periodAsk) CrowDialog(tr("Пересмотреть заново", "Re-sort again"), onDismiss = { periodAsk = false }) {
+        Text(tr("Ворон заново разберёт все скрины за это время. Удалённые карточки появятся снова.", "The crow re-sorts all screenshots from this time. Deleted cards will come back."), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(14.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(tr("За неделю", "Last week") to 7, tr("За месяц", "Last month") to 30, tr("За 3 месяца", "Last 3 months") to 90, tr("За год", "Last year") to 365, tr("За всё время", "All time") to 0).forEach { (label, days) ->
+                GhostButton(label, Modifier.fillMaxWidth()) {
+                    periodAsk = false
+                    app.prefs.lastScanSec = if (days == 0) 1L else System.currentTimeMillis() / 1000 - days * 86_400L
+                    scan(rescan = true)
+                }
+            }
+        }
+    }
+    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard, onTask = { errands++ })
     pinFor?.let { key -> PinDialog("check", onDismiss = { pinFor = null }) { pinFor = null; openCategory(key) } }
+    // секретную папку без пароля не убрать: иначе её карточки окажутся на виду
+    pinDelete?.let { c -> PinDialog("check", onDismiss = { pinDelete = null }) { pinDelete = null; app.secretOpen.value = false; deleteCat = c } }
     if (newCategory) NewCategoryDialog(onDismiss = { newCategory = false })
     folderMenu?.let { c ->
         FolderMenuDialog(
             c, onDismiss = { folderMenu = null },
             onRename = { folderMenu = null; renameCat = c },
             onReorder = { folderMenu = null; reorder = true },
-            onDelete = { folderMenu = null; deleteCat = c },
+            onDelete = { folderMenu = null; if (app.hidden(c.key)) pinDelete = c else deleteCat = c },
         )
     }
     renameCat?.let { c -> RenameCategoryDialog(c, onDismiss = { renameCat = null }) }
-    if (reorder) ReorderFoldersDialog(onDismiss = { reorder = false })
+    if (reorder) FoldersManager(onDismiss = { reorder = false })
     deleteCat?.let { c ->
         val n = counts.filter { it.category == c.key }.sumOf { it.total }
         DeleteCategoryDialog(c, n, onDismiss = { deleteCat = null }, onDeleted = {})
     }
 }
 
-/** Высота плитки папки: с крупным шрифтом выше, чтобы подписи не обрезались. */
-@Composable
-private fun tileHeight(): androidx.compose.ui.unit.Dp {
-    val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-    return 118.dp * fs + (if (fs > 1.1f) 16.dp else 0.dp)
+private val HEADER = 290.dp
+private val SIDE = 20.dp
+
+/** Цвета плиток по кругу: заливка и надпись. Соседние всегда разные. */
+private fun tileInk(i: Int): Pair<Color, Color> = when (i % 8) {
+    0, 5 -> Pal.Ember to Pal.Text
+    1, 4 -> Pal.Orange to Pal.Night
+    2, 7 -> Pal.Paper to Pal.Ember
+    else -> Pal.Teal to Pal.Text
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** Шапка: лес слоями, ворон и название. На своих обоях леса нет, остаются ворон и название. */
 @Composable
-private fun CategoryTile(cat: Cat, todo: Int, total: Int, fresh: Int, locked: Boolean = false, onLongClick: () -> Unit, onClick: () -> Unit) {
-    Panel(Modifier.fillMaxWidth().height(tileHeight()), onClick = onClick, onLongClick = onLongClick, padding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Text(cat.emoji, fontSize = 30.sp)
-            Spacer(Modifier.weight(1f))
-            if (locked) Text("🔒", fontSize = 20.sp)
-            else if (fresh > 0) {
-                Text(
-                    "+$fresh",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Pal.Night,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Pal.Green)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
+private fun HomeHeader(scroll: () -> Float, hint: String?, errands: Int, onCrow: () -> Unit, openSettings: () -> Unit, toTop: () -> Unit) {
+    val ownPicture = CrowApp.instance.wallpaper.collectAsState().value > 0L
+    val stage = remember { CrowStage() }
+    // шапка во всю ширину экрана, хотя у списка есть поля; ворон летает поверх всего
+    Box(Modifier.zIndex(5f).layout { m, c ->
+        val side = SIDE.roundToPx()
+        val p = m.measure(c.copy(minWidth = c.maxWidth + side * 2, maxWidth = c.maxWidth + side * 2))
+        layout(c.maxWidth, p.height) { p.place(-side, 0) }
+    }.fillMaxWidth().height(HEADER).onGloballyPositioned { stage.header = it }) {
+        if (!ownPicture) ForestHeader(Modifier.fillMaxSize(), scroll) {}
+        else Moon(Modifier.align(Alignment.TopCenter).offset(x = 62.dp, y = 32.dp))
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 8.dp).clickable(remember { MutableInteractionSource() }, indication = null) { onCrow() },
+            horizontalAlignment = Alignment.End,
+        ) {
+            // размер вывески не растёт вместе с шрифтом телефона, иначе она наезжает на ворона
+            Signboard(stage = stage)
+            // видно, что ворону можно дать дело: это кнопка, а не подпись
+            if (hint == null) {
+                Spacer(Modifier.height(4.dp))
+                // с крупным шрифтом кнопка доставала бы до лап ворона
+                val d = LocalDensity.current
+                val cap = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 350) 1f else 1.15f
+                androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(cap))) {
+                    Chip(tr("Задания ворону", "Crow tasks"), Pal.Orange, onClick = onCrow)
+                }
+            } else Text(hint, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
-        Spacer(Modifier.height(6.dp))
-        Text(cat.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2)
-        Spacer(Modifier.weight(1f))
-        if (locked) Text(tr("секретная папка", "secret folder"), style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
-        else androidx.compose.foundation.layout.FlowRow {
-            Text(
-                if (total == 0) tr("пусто", "empty") else tr("в планах: $todo", "to do: $todo"),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (todo > 0) Pal.Orange else Pal.Muted,
-            )
-            Spacer(Modifier.width(8.dp))
-            if (total > 0) Text(tr("всего: $total", "total: $total"), style = MaterialTheme.typography.labelSmall, color = Pal.Muted)
+        FlyingCrow(212.dp, stage, Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-14).dp), errands) { onCrow() }
+        IconButton(onClick = openSettings, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 8.dp)) {
+            Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Text, modifier = Modifier.size(28.dp))
         }
+        // тронули сыр на прокрученном экране: возвращаемся наверх, иначе ругани не видно
+        CheeseTaps(stage) { if (scroll() > 0f) toTop() }
+        // с вывески голова ворона выше и правее
+        val neck = if (stage.onSign) 106.dp else 128.dp
+        CrowSaysBubble(stage, neck, scroll, Modifier.align(Alignment.BottomStart).zIndex(20f).padding(start = SIDE, bottom = HEADER - neck))
     }
 }
 
-
-/** Облачко ворона после проверки ИИ: «Проверил 12, переложил 3, переименовал 2». Нажал — видно, что изменилось, и можно вернуть. */
+/** Вывеска: в слове Crowbox вместо букв «о» круглые кусочки сыра. */
 @Composable
-private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCard: (Long) -> Unit = {}) {
+internal fun Signboard(modifier: Modifier = Modifier, stage: CrowStage? = null) {
+    val fs = LocalDensity.current.fontScale
+    val st = MaterialTheme.typography.displaySmall.let { it.copy(fontSize = it.fontSize * 0.93f / fs, lineHeight = it.lineHeight * 0.93f / fs) }
+    // без ворона рядом (в настройках, на снимках) сыр целый
+    fun piece(i: Int) = androidx.compose.foundation.text.InlineTextContent(
+        androidx.compose.ui.text.Placeholder(0.5.em, 0.6.em, androidx.compose.ui.text.PlaceholderVerticalAlign.AboveBaseline),
+    ) {
+        Canvas(Modifier.fillMaxSize().onGloballyPositioned { c ->
+            val head = stage?.header?.takeIf { it.isAttached } ?: return@onGloballyPositioned
+            val at = androidx.compose.ui.geometry.Rect(head.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero), androidx.compose.ui.geometry.Size(c.size.width.toFloat(), c.size.height.toFloat()))
+            if (stage.cheeses[i] != at) stage.cheeses = stage.cheeses.toMutableList().also { it[i] = at }
+        }) { cheese(if (stage == null) Cheese.WHOLE else Cheese.bites[i], flip = i == 0) }
+    }
+    val word = androidx.compose.ui.text.buildAnnotatedString {
+        append("Cr"); appendInlineContent("o1", "o"); append("wb"); appendInlineContent("o2", "o"); append("x")
+    }
+    androidx.compose.foundation.text.BasicText(word, modifier.semantics(mergeDescendants = true) { contentDescription = "Crowbox" }, style = st, maxLines = 1, softWrap = false, inlineContent = mapOf("o1" to piece(0), "o2" to piece(1)))
+}
+
+/** Нажатие на сыр: ворон считает его своим. Лежит поверх ворона, иначе он закрывал бы сыр собой. */
+@Composable
+private fun CheeseTaps(stage: CrowStage, onTap: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val still = remember { runCatching { android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f) == 0f }
+    stage.cheeses.forEachIndexed { i, r ->
+        if (r.isEmpty) return@forEachIndexed
+        Box(
+            Modifier.zIndex(12f).offset { androidx.compose.ui.unit.IntOffset((r.center.x - 22.dp.toPx()).toInt(), (r.center.y - 22.dp.toPx()).toInt()) }.size(44.dp)
+                .semantics { contentDescription = tr("Сыр ворона", "The crow's cheese") }
+                .drawBehind {
+                    val t = stage.crumbs
+                    if (t <= 0f || stage.crumbsAt != i) return@drawBehind
+                    for (n in 0 until 6) {
+                        val dx = (n - 2.5f) * 7.dp.toPx() * t
+                        val dy = (-14 * t + 44 * t * t + n % 2 * 4).dp.toPx()
+                        drawCircle(Color(0xFFFFD25E), (1.6f + n % 3 * 0.5f).dp.toPx(), androidx.compose.ui.geometry.Offset(center.x + dx, center.y - r.height / 3 + dy), alpha = 1f - t * t)
+                    }
+                }
+                .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(); scope.launch { stage.scold(i, still) } },
+        )
+    }
+}
+
+/** Круглая головка сыра: тёмная корка, мякоть, дырки. Высотой со строчную букву, чтобы слово читалось. [bites] раз надкушена сверху. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.cheese(bites: Int, flip: Boolean) {
+    val r = minOf(size.width * 0.49f, size.height * 0.48f)
+    val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height - r - size.height * 0.01f)
+    val eaten = androidx.compose.ui.graphics.Path()
+    for ((x, y, k) in BITES.take(bites)) eaten.addOval(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(c.x + (if (flip) -x else x) * r, c.y + y * r), k * r))
+    clipPath(eaten, androidx.compose.ui.graphics.ClipOp.Difference) {
+        drawCircle(Color(0xFFE0912B), r, c)
+        drawCircle(Color(0xFFFFD25E), r * 0.84f, c)
+        val hole = Color(0xFFD9932F)
+        for ((x, y, k) in listOf(Triple(-0.3f, -0.28f, 0.22f), Triple(0.32f, -0.12f, 0.15f), Triple(-0.12f, 0.36f, 0.17f), Triple(0.3f, 0.42f, 0.11f), Triple(0.08f, -0.55f, 0.1f), Triple(-0.52f, 0.12f, 0.09f)))
+            drawCircle(hole, r * k, c + androidx.compose.ui.geometry.Offset(x * r, y * r))
+    }
+}
+
+/** Укусы по порядку: место и размер в долях радиуса. После последнего остаётся огрызок. */
+private val BITES = listOf(Triple(0.35f, -1.0f, 0.42f), Triple(-0.4f, -0.95f, 0.45f), Triple(1.0f, -0.35f, 0.5f), Triple(-0.05f, -0.6f, 0.5f), Triple(-1.0f, -0.2f, 0.62f))
+
+@Composable
+private fun QuickAction(icon: String, label: String, onClick: () -> Unit) {
+    Row(Modifier.clip(Corner).clickable { Sfx.pop(); onClick() }.heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ico(icon, 20.dp)
+        Spacer(Modifier.width(7.dp))
+        // три кнопки должны встать в ряд и при крупном шрифте телефона
+        val k = LocalDensity.current.fontScale.let { if (it > 1.12f) 1.12f / it else 1f }
+        Text(label, style = MaterialTheme.typography.bodyMedium.let { it.copy(fontSize = it.fontSize * k, lineHeight = it.lineHeight * k) }, color = Pal.Text)
+    }
+}
+
+/** Плитка ровного цвета: значок, крупное название, строчка под ним. С крупным шрифтом она выше, чтобы ничего не обрезалось. */
+@Composable
+private fun Tile(ink: Pair<Color, Color>, icon: String, title: String, line: String, badge: String = "", modifier: Modifier = Modifier, drag: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    val fs = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val back by androidx.compose.animation.animateColorAsState(ink.first, label = "back")
+    val front by androidx.compose.animation.animateColorAsState(ink.second, label = "front")
+    Column(
+        modifier.fillMaxWidth().height(80.dp + 62.dp * fs + if (fs > 1.15f) 22.dp * fs else 0.dp).clip(Corner).background(back)
+            .clickable { Sfx.pop(); onClick() }
+            // долгое нажатие ловит drag; для экранного диктора оно объявлено отдельно
+            .semantics { onLongClick?.let { f -> this.onLongClick { f(); true } } }.then(drag).padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            // у своей папки может быть любой смайлик, для него значка нет
+            if (hasIcon(icon)) Ico(icon, 42.dp, color = front) else Text(icon, fontSize = 32.sp)
+            Spacer(Modifier.weight(1f))
+            if (badge == "🔒") Ico(badge, 24.dp, color = front) else if (badge.isNotEmpty()) Text(badge, style = MaterialTheme.typography.headlineSmall, color = front)
+        }
+        Spacer(Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleSmall, color = front, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall, color = front, maxLines = if (fs > 1.15f) 2 else 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun CategoryTile(cat: Cat, ink: Pair<Color, Color>, todo: Int, total: Int, fresh: Int, locked: Boolean = false, modifier: Modifier, drag: Modifier, onLongClick: () -> Unit, onClick: () -> Unit) = Tile(
+    ink, cat.emoji, cat.title,
+    line = when {
+        locked -> tr("секретная папка", "secret folder")
+        total == 0 -> tr("пусто", "empty")
+        else -> tr("в планах $todo из $total", "to do: $todo of $total")
+    },
+    badge = if (locked) "🔒" else if (fresh > 0) "+$fresh" else "",
+    modifier = modifier, drag = drag, onLongClick = onLongClick, onClick = onClick,
+)
+
+/** Итог проверки одной строкой: «Проверил 12, поправил 5». Нажал — видно, что изменилось, и можно вернуть. */
+@Composable
+internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCard: (Long) -> Unit = {}) {
     val app = CrowApp.instance
-    val firstMoved = remember(ai.checked, ai.lastResult) { ai.moved.size }
-    val firstRenamed = remember(ai.checked, ai.lastResult) { ai.renamed.size }
-    val firstDescribed = remember(ai.checked, ai.lastResult) { ai.described.size }
+    val firstMoved = remember(ai.checked, ai.at) { ai.moved.size }
+    val firstRenamed = remember(ai.checked, ai.at) { ai.renamed.size }
+    val firstDescribed = remember(ai.checked, ai.at) { ai.described.size }
     val changed = firstMoved + firstRenamed + firstDescribed + ai.skippedOwn
-    var open by remember(ai.checked, ai.lastResult) { mutableStateOf(false) }
+    val more = changed > 0 || ai.gone > 0 || ai.unread > 0 || aiTrouble(ai).isNotBlank()
+    var open by remember(ai.checked, ai.at) { mutableStateOf(false) }
     val titles by remember(ai.moved) {
         kotlinx.coroutines.flow.flow { emit(ai.moved.associate { (id, _, _) -> id to (app.db.cards().byIdOnce(id)?.title ?: "") }) }
     }.collectAsState(initial = emptyMap())
-    if (changed == 0) {
-        // всё на месте — коротко сказать и спрятаться
-        LaunchedEffect(ai.checked, ai.lastResult) { kotlinx.coroutines.delay(5000); app.refiner.clearResult() }
-    }
     val head = buildList {
-        add(tr("Проверил ${ai.checked}", "Checked ${ai.checked}"))
+        add(tr("Готово. Проверил ${ai.checked}", "Done. Checked ${ai.checked}"))
         if (firstMoved > 0) add(tr("переложил $firstMoved", "moved $firstMoved"))
         if (firstRenamed > 0) add(tr("переименовал $firstRenamed", "renamed $firstRenamed"))
         if (firstDescribed > 0) add(tr("уточнил описание у $firstDescribed", "refined the summary of $firstDescribed"))
-    }.joinToString(", ") + (if (ai.skippedOwn > 0) tr(". ${ai.skippedOwn} пропустил: названия писал ты", ". Skipped ${ai.skippedOwn}: you wrote those titles") else "") +
+    }.joinToString(", ") + (if (ai.skippedOwn > 0) tr(". ${ai.skippedOwn} пропустил: названия твои", ". Skipped ${ai.skippedOwn}: you wrote those titles") else "") +
         (if (ai.gone > 0) tr(". Скрин удалён с телефона у ${ai.gone}: оставил прежний текст", ". Screenshot deleted for ${ai.gone}: kept the old text") else "") +
         (if (ai.unread - ai.gone > 0) tr(". Не смог перечитать скрин у ${ai.unread - ai.gone}: оставил прежний текст", ". Couldn't re-read ${ai.unread - ai.gone}: kept the old text") else "")
     val skippedCards by remember(ai.skippedCat, ai.lastResult) {
@@ -483,22 +619,34 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
             emit(if (ai.skippedCat == null) emptyList() else app.db.cards().allOnce().filter { it.category == ai.skippedCat && it.titleByHand(own) })
         }
     }.collectAsState(initial = emptyList())
-    Column(
-        Modifier.fillMaxWidth()
-            .background(Pal.Dusk, RoundedCornerShape(16.dp))
-            .clickable(enabled = changed > 0) { open = !open }
-            .padding(10.dp)
+    val trouble = aiTrouble(ai)
+    // на экране одна строка, чтобы папки не уезжали вниз, остальное по нажатию
+    Row(
+        Modifier.fillMaxWidth().background(Pal.Panel, Corner).clickable(enabled = more) { open = true }.padding(start = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CrowPicture(Modifier.size(36.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (changed == 0) tr("Проверил ${ai.checked}, всё на месте ✓", "Checked ${ai.checked}, everything is in place ✓") else head,
-                style = MaterialTheme.typography.bodyMedium, color = Pal.Gold, modifier = Modifier.weight(1f),
-            )
-            if (changed > 0) Text(if (open) "▲" else tr("что? ▼", "what? ▼"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+        Text(
+            when {
+                ai.failed > 0 && changed == 0 -> trouble
+                changed == 0 -> tr("Проверил ${ai.checked}, менять нечего ✓", "Checked ${ai.checked}, nothing to change ✓")
+                else -> tr("Проверил ${ai.checked}, поправил ${firstMoved + firstRenamed + firstDescribed}", "Checked ${ai.checked}, fixed ${firstMoved + firstRenamed + firstDescribed}")
+            },
+            style = MaterialTheme.typography.bodyMedium, color = Pal.Gold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
+        if (more) {
+            Chip(tr("Что?", "What?"), Pal.Amber) { open = true }
         }
-        if (open) {
+        // итог сам не прячется: человек мог отойти, пока ворон работал
+        IconButton(onClick = { Sfx.pop(); app.refiner.clearResult() }) { Icon(Icons.Filled.Close, tr("Понятно", "Got it"), tint = Pal.Muted) }
+    }
+    if (open) CrowDialog(tr("Что изменилось", "What changed"), onDismiss = { open = false }, crow = true) {
+        Column {
+            Text(head, style = MaterialTheme.typography.bodyMedium, color = Pal.Gold)
+            if (trouble.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(trouble, style = MaterialTheme.typography.bodySmall, color = Pal.Amber)
+            }
             Spacer(Modifier.height(6.dp))
             if (ai.moved.isEmpty() && ai.renamed.isEmpty() && ai.described.isEmpty() && ai.skippedOwn == 0) {
                 Text(tr("Всё вернул как было. Запомнил, в следующий раз так не сделаю", "Undid everything. Noted, I won't do that again"), style = MaterialTheme.typography.bodySmall)
@@ -522,7 +670,7 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
                     Text(
                         if (old == new) tr("«${new.take(40)}»: переписал суть", "«${new.take(40)}»: rewrote the summary") else "«${old.take(30)}» → «${new.take(40)}»",
-                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { openCard(id) },
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { open = false; openCard(id) },
                     )
                     Spacer(Modifier.width(6.dp))
                     Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
@@ -534,20 +682,20 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
             }
             ai.described.forEach { (id, _, title) ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
-                    Text("«${title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { openCard(id) })
+                    Text("«${title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { open = false; openCard(id) })
                     Spacer(Modifier.width(6.dp))
                     Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
                 }
             }
             if (skippedCards.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                Text(tr("✋ Не трогал: названия писал ты", "✋ Left alone: you wrote these titles"), style = MaterialTheme.typography.labelLarge, color = Pal.Amber)
+                Text(tr("✋ Не трогал: названия твои", "✋ Left alone: you wrote these titles"), style = MaterialTheme.typography.labelLarge, color = Pal.Amber)
                 skippedCards.forEach { c ->
-                    Text("«${c.title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp).clickable { openCard(c.id) })
+                    Text("«${c.title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp).clickable { open = false; openCard(c.id) })
                 }
                 Chip(tr("✨ Поправить и их", "✨ Fix these too"), Pal.Amber) {
                     val cat = ai.skippedCat ?: return@Chip
-                    app.refiner.clearResult(); app.refiner.rewrite(category = cat, includeOwn = true)
+                    open = false; app.refiner.clearResult(); app.refiner.rewrite(category = cat, includeOwn = true)
                 }
             }
             if (ai.moved.size + ai.renamed.size + ai.described.size > 1) {
@@ -561,49 +709,184 @@ private fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCar
 }
 
 
-/** Облачко с фразой ворона под ним. Места в разметке не занимает: висит поверх первой панели и само исчезает. */
+/** Про ИИ одной строкой: скачать, ход скачивания или ничего. [hidden] — недавно нажали «✕». */
 @Composable
-private fun CrowSaysBubble(modifier: Modifier, busy: Boolean) {
+internal fun AiLine(model: ModelManager.State, hidden: Boolean, onHide: () -> Unit) {
+    val rec = CrowApp.instance.models.recommended
+    val getAi = rememberAiDownload()
+    if (model is ModelManager.State.Downloading) {
+        Text(aiLoading(model), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+        return
+    }
+    if (hidden || model is ModelManager.State.Ready) return
+    Row(
+        Modifier.fillMaxWidth().background(Pal.Panel, Corner).clickable { Sfx.pop(); getAi(rec) {} }.padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(tr("🧠  Скачать бесплатный ИИ", "🧠  Get the free AI"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+            Text(
+                (model as? ModelManager.State.Failed)?.message ?: tr("Перепроверит за мной папки. ${rec.approxMb} МБ, не обязательно", "Double-checks my folders. ${rec.approxMb} MB, optional"),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        IconButton(onClick = onHide) { Icon(Icons.Filled.Close, tr("Не сейчас", "Not now"), tint = Pal.Muted) }
+    }
+}
+
+/** Карточки, у которых скрин удалён с телефона: сколько убрал и «Вернуть», а если их подозрительно много — сначала вопрос. */
+@Composable
+private fun GoneCards() {
     val app = CrowApp.instance
-    var text by remember { mutableStateOf<String?>(null) }
-    val busyNow by androidx.compose.runtime.rememberUpdatedState(busy)
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay((20_000L..40_000L).random())
-        while (true) {
-            if (app.prefs.crowTalk && !busyNow) {
-                val say = runCatching { com.vladislavvest.crowbox.data.CrowSays.next() }.getOrNull()
-                if (say != null) {
-                    text = say
-                    kotlinx.coroutines.delay((com.vladislavvest.crowbox.data.CrowSays.seconds(say) * 1000).toLong())
-                    text = null
-                }
+    val gone = com.vladislavvest.crowbox.scan.Gone
+    val f = gone.state.collectAsState().value ?: return
+    val n = f.cards.size
+    val word = com.vladislavvest.crowbox.scan.ruForm(n.toLong(), "карточку", "карточки", "карточек")
+    Spacer(Modifier.height(10.dp))
+    Panel(Modifier.fillMaxWidth()) {
+        Text(
+            if (f.asked) tr("Нашёл $n $word без скринов: их на телефоне уже нет. Убрать?", "Found $n cards without screenshots: those are no longer on the phone. Remove them?")
+            else tr("Убрал $n $word: их скринов на телефоне уже нет", "Removed $n cards: their screenshots are no longer on the phone"),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (f.asked) {
+                Chip(tr("Да, убрать карточки", "Yes, remove cards"), Pal.Orange) { app.scope.launch { gone.remove(app) } }
+                Chip(tr("Оставить", "Keep")) { app.scope.launch { gone.keep(app) } }
+            } else {
+                Chip(tr("↩ Вернуть", "↩ Undo"), Pal.Orange) { app.scope.launch { gone.keep(app) } }
+                Chip(tr("Хорошо", "OK")) { gone.state.value = null }
             }
-            kotlinx.coroutines.delay((75_000L..150_000L).random())
         }
     }
-    Box(modifier.layout { m, c ->
-        val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
-        layout(0, 0) { p.place(0, 0) }
-    }) {
+}
+
+/**
+ * Облачко над головой ворона. За работой шутит про работу, после дела про дело, без дела просто болтает.
+ * Ход работы остаётся виден ниже: облачко висит в небе и ничего не закрывает.
+ */
+@Composable
+private fun CrowSaysBubble(stage: CrowStage, neck: androidx.compose.ui.unit.Dp, scroll: () -> Float, modifier: Modifier) {
+    val app = CrowApp.instance
+    var text by stage::saying
+    // экран прокручен, и облачко ушло бы под часы: ворон молчит, пока над головой снова не будет места
+    val dens = LocalDensity.current
+    val bar = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(dens).toFloat()
+    var tall by remember { mutableStateOf(with(dens) { 66.dp.toPx() }) }
+    val above by androidx.compose.runtime.rememberUpdatedState(with(dens) { neck.toPx() } - bar)
+    val now by androidx.compose.runtime.rememberUpdatedState(scroll)
+    val room by remember { androidx.compose.runtime.derivedStateOf { now().let { it <= 1f || it <= above - tall } } }
+    suspend fun awaitRoom() { androidx.compose.runtime.snapshotFlow { room }.first { it } }
+    val progress by app.scanner.progress.collectAsState()
+    val ai by app.refiner.state.collectAsState()
+    val work = when {
+        progress.running -> progress.deed ?: "scan"
+        ai.running && ai.forCard == null -> "think"
+        else -> null
+    }
+    suspend fun tell(say: String?) {
+        if (say == null) return
+        stage.asking = false
+        text = say
+        kotlinx.coroutines.delay((com.vladislavvest.crowbox.data.CrowSays.seconds(say) * 1000).toLong())
+        text = null
+    }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val installed = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).firstInstallTime }.getOrDefault(Long.MAX_VALUE) }
+    /** Редкая просьба поддержать автора. Висит дольше обычного, чтобы успели прочитать и нажать. */
+    suspend fun askSupport(): Boolean {
+        val p = app.prefs
+        val now = System.currentTimeMillis()
+        if (!p.crowTalk || !p.crowTapped || CrowApp.SUPPORT_URL.isBlank() || !com.vladislavvest.crowbox.data.CrowDeeds.mayAskSupport(now, installed, p.supportAskedAt, p.supportOpenedAt)) return false
+        val say = com.vladislavvest.crowbox.data.CrowDeeds.next("support") ?: return false
+        p.supportAskedAt = now
+        stage.asking = true
+        text = say
+        kotlinx.coroutines.delay(25_000)
+        text = null
+        return true
+    }
+    val deeds = com.vladislavvest.crowbox.data.CrowDeeds
+    // закончил дело — фраза о нём; про одно и то же дважды не говорит, даже если экран открыли заново
+    LaunchedEffect(progress) {
+        val deed = progress.deed
+        if (progress.running || deed == null || deeds.toldScan === progress) return@LaunchedEffect
+        deeds.toldScan = progress
+        val tidied = com.vladislavvest.crowbox.scan.Gone.state.value?.asked == false
+        deeds.say(if (deed == "none" && tidied) "gone" else deed)
+    }
+    LaunchedEffect(ai.running, ai.checked) {
+        if (ai.running || ai.checked == 0 || ai.forCard != null || deeds.toldAi == ai.lastResult + ai.at) return@LaunchedEffect
+        deeds.toldAi = ai.lastResult + ai.at
+        deeds.say("ai")
+    }
+    val said by deeds.last.collectAsState()
+    LaunchedEffect(work, said) {
+        text = null
+        var spoken = 0
+        val s = said
+        if (s != null && !s.shown && s.deed != "done") {
+            awaitRoom()
+            s.shown = true
+            tell(s.text)
+            kotlinx.coroutines.delay((25_000L..45_000L).random())
+        } else kotlinx.coroutines.delay(if (work == null) (10_000L..20_000L).random() else 1200) // короткую проверку не комментируем, сразу будет итог
+        var poke = true
+        while (true) {
+            awaitRoom()
+            // пока на ворона не нажали, через раз подсказывает, что на него можно нажать; молчаливый ворон скажет это один раз
+            val hint = work == null && !app.prefs.crowTapped && if (app.prefs.crowTalk) poke else !app.prefs.pokeTold
+            // с порога не просит: сначала просто поболтает
+            if (work == null && spoken >= 1 && askSupport()) Unit
+            else if (hint) deeds.next("poke")?.let { app.prefs.pokeTold = true; tell(it) }
+            else if (app.prefs.crowTalk) tell(if (work != null) deeds.next(work) else runCatching { com.vladislavvest.crowbox.data.CrowSays.next() }.getOrNull())
+            poke = !poke
+            spoken++
+            kotlinx.coroutines.delay((if (work != null) 5_000L..9_000L else 30_000L..60_000L).random())
+        }
+    }
+    val fs = LocalDensity.current.fontScale
+    Box(modifier) {
         androidx.compose.animation.AnimatedVisibility(
-            visible = text != null,
-            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.85f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.1f, 0f)),
+            visible = text != null && room,
+            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.85f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.7f, 1f)),
             exit = androidx.compose.animation.fadeOut(),
         ) {
             var last by remember { mutableStateOf("") }
             text?.let { last = it }
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
-            Box(
-                Modifier
-                    .padding(start = 24.dp, top = 2.dp, end = 24.dp)
-                    .widthIn(max = 300.dp)
-                    .clip(shape)
-                    .background(Pal.Night.copy(alpha = 0.92f))
-                    .border(1.dp, Pal.Amber.copy(alpha = 0.55f), shape)
-                    .clickable { text = null }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Text(last, style = MaterialTheme.typography.bodyMedium, color = Pal.Soft)
+            // короткая фраза прижата к клюву, хвостик всегда под облачком; кант отделяет его от луны
+            Column(Modifier.width(262.dp).onSizeChanged { tall = it.height.toFloat() }.clickable(remember { MutableInteractionSource() }, indication = null) { text = null }, horizontalAlignment = Alignment.End) {
+                Box(Modifier.widthIn(min = 150.dp).clip(Corner).background(Pal.Paper).border(1.5.dp, Pal.Night, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) { Column {
+                    // облачку некуда расти над вороном, поэтому крупный шрифт телефона здесь растёт только чуть-чуть
+                    val st = MaterialTheme.typography.bodyMedium
+                    val k = fs.coerceAtMost(1.1f) / fs
+                    Text(last, style = st.copy(fontSize = st.fontSize * k * 0.95f, lineHeight = st.lineHeight * k * 0.9f), color = Pal.Night)
+                    if (stage.asking) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            tr("🧡 Поддержать", "🧡 Support"), style = st.copy(fontSize = st.fontSize * k), color = Pal.Text,
+                            modifier = Modifier.clip(Corner).background(Pal.Ember).clickable {
+                                Sfx.pop()
+                                app.prefs.supportOpenedAt = System.currentTimeMillis()
+                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(CrowApp.SUPPORT_URL))) }
+                                text = null
+                            }.padding(horizontal = 16.dp, vertical = 9.dp),
+                        )
+                    } }
+                }
+                // хвостик показывает на клюв
+                val paper = Pal.Paper
+                val ink = Pal.Night
+                val tail = if (!stage.onSign) 150.dp else if (stage.face > 0) 234.dp else 196.dp
+                Canvas(Modifier.align(Alignment.Start).padding(start = tail).offset(y = (-1.5).dp).size(14.dp, 10.dp)) {
+                    val a = androidx.compose.ui.geometry.Offset(0f, 1.dp.toPx())
+                    val b = androidx.compose.ui.geometry.Offset(size.width, 1.dp.toPx())
+                    val tip = androidx.compose.ui.geometry.Offset(size.width * 0.75f, size.height)
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(b.x, b.y); lineTo(tip.x, tip.y); lineTo(a.x, a.y); close() }, paper)
+                    drawLine(ink, a, tip, 1.5.dp.toPx())
+                    drawLine(ink, b, tip, 1.5.dp.toPx())
+                }
             }
         }
     }

@@ -15,12 +15,15 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.MainActivity
 import com.vladislavvest.crowbox.R
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /** Раз в неделю: «У тебя 3 фильма в планах 🍿». */
@@ -40,6 +43,16 @@ object Reminder {
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
+    /** Ночью не будим: сколько ждать до десяти утра, или 0, если сейчас день. */
+    fun untilMorning(now: Calendar): Long {
+        if (now.get(Calendar.HOUR_OF_DAY) in 9..21) return 0
+        val morning = (now.clone() as Calendar).apply {
+            if (get(Calendar.HOUR_OF_DAY) >= 22) add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 10); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0)
+        }
+        return morning.timeInMillis - now.timeInMillis
+    }
+
     /** Текст напоминания по самой «наполненной» категории, или null, если в планах пусто. */
     fun text(todoByCat: List<Triple<String, String, Int>>): String? {
         val top = todoByCat.filter { it.third > 0 }.maxByOrNull { it.third } ?: return null
@@ -51,6 +64,12 @@ object Reminder {
         override suspend fun doWork(): Result {
             val app = applicationContext as CrowApp
             if (!app.prefs.weeklyReminder) return Result.success()
+            val wait = untilMorning(Calendar.getInstance())
+            if (wait > 0) {
+                val later = OneTimeWorkRequestBuilder<Worker>().setInitialDelay(wait, TimeUnit.MILLISECONDS).build()
+                WorkManager.getInstance(app).enqueueUniqueWork("$WORK-morning", ExistingWorkPolicy.KEEP, later)
+                return Result.success()
+            }
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return Result.success()

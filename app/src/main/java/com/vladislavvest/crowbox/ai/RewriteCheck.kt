@@ -51,8 +51,47 @@ object RewriteCheck {
     fun weakTitle(t: String): Boolean {
         val words = t.split(Regex("\\s+")).count { w -> w.count(Char::isLetter) >= 2 }
         val letters = t.filter(Char::isLetter)
-        return words < 2 || '@' in t || t.count(Char::isDigit) >= 3 ||
+        return words < 2 || ScreenParts.isTail(t) || '@' in t || t.count(Char::isDigit) >= 3 ||
             (letters.length >= 4 && letters.count(Char::isUpperCase) * 10 >= letters.length * 7)
+    }
+
+    private fun flat(t: String) = words(t).joinToString(" ")
+
+    /** Название и есть крупная надпись на скрине («Апостол»): вернее уже не будет, даже если это одно слово. */
+    fun isHeadline(title: String, heads: List<String>): Boolean = flat(title).let { t -> t.length >= 4 && heads.any { flat(it) == t } }
+
+    /** Новое название — фраза из описания вместо короткого верного: «Апостол» → «Кукольный хоррор о беглом преступнике». */
+    fun phraseInstead(new: String, old: String): Boolean {
+        val o = words(old); val n = words(new)
+        return n.size >= 4 && o.size in 1..3 && old.trim().first().isUpperCase() && RuleAnalyzer.isGoodTitle(old) && !n.containsAll(o)
+    }
+
+    /** Наоборот: стоит фраза, а на скрине есть короткий крупный заголовок, и фразы среди крупных строк нет. */
+    fun headInstead(head: String, current: String, heads: List<String>): Boolean {
+        val h = words(head); val c = words(current)
+        return h.size in 1..3 && c.size >= 4 && !c.containsAll(h) && isHeadline(head, heads) &&
+            heads.none { flat(it).startsWith(c.take(3).joinToString(" ")) }
+    }
+
+    private val notTitle = setOf(
+        "фильм", "фильмы", "сериал", "сериалы", "мультфильм", "аниме", "дорама", "книга", "роман", "игра", "игры", "автор", "режиссер",
+        "драма", "комедия", "триллер", "ужасы", "боевик", "фантастика", "фэнтези", "детектив", "мелодрама", "криминал", "приключения", "биография",
+        "смотреть", "посмотреть", "смотри", "читать", "почитать", "прочитать", "играть", "скачать", "купить", "советую", "совет", "трейлер", "сезон", "серия",
+        "movie", "film", "series", "book", "game", "watch", "read", "play", "drama", "comedy", "thriller", "horror", "action", "trailer", "season",
+    )
+
+    /**
+     * В названии осталось одно последнее слово, а целиком оно ушло в суть: «Фарси» и «Уроки Фарси».
+     * @return полное название, если оно именно так стоит на скрине.
+     */
+    fun fullTitle(title: String, summary: String, ocr: String, category: String): String? {
+        if (category !in setOf("MOVIES", "BOOKS", "GAMES", "MUSIC")) return null
+        val full = summary.trim().trimEnd('.')
+        if (full.any { it in ",·:;!?…\n" }) return null
+        val t = words(title); val f = words(full)
+        if (t.size != 1 || f.size !in 2..4 || f.last() != t[0]) return null
+        if (f.dropLast(1).any { it in notTitle || it.all(Char::isDigit) }) return null
+        return full.takeIf { (" " + words(ocr).joinToString(" ") + " ").contains(" " + f.joinToString(" ") + " ") }
     }
 
     /** Описание не оборвано на полуслове и не пустое. */

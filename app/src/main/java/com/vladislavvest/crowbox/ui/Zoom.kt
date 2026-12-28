@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -104,14 +102,14 @@ fun ZoomImage(uri: String, onClose: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = Pal.Muted,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp)
-                .clip(RoundedCornerShape(12.dp)).background(Pal.Night.copy(alpha = 0.7f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                .clip(Corner).background(Pal.Night.copy(alpha = 0.7f)).padding(horizontal = 12.dp, vertical = 6.dp),
         )
         Text(
             "✕",
             style = MaterialTheme.typography.titleLarge,
             color = Pal.Amber,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)
-                .clip(RoundedCornerShape(20.dp)).background(Pal.Night.copy(alpha = 0.7f))
+                .clip(Corner).background(Pal.Night.copy(alpha = 0.7f))
                 .pointerInput(Unit) { detectTapGestures { onClose() } }
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         )
@@ -123,10 +121,10 @@ fun ZoomImage(uri: String, onClose: () -> Unit) {
 fun ThinkingBar(step: String) {
     val pulse = rememberInfiniteTransition(label = "think")
     val alpha by pulse.animateFloat(0.55f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "a")
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Corner
     Column(
-        Modifier.fillMaxWidth().clip(shape).border(1.dp, Pal.Orange.copy(alpha = 0.6f), shape)
-            .background(Pal.Night.copy(alpha = 0.5f)).padding(12.dp)
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Pal.Panel).padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Pal.Amber, strokeWidth = 2.dp)
@@ -138,6 +136,6 @@ fun ThinkingBar(step: String) {
             Text(step, style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
         }
         Spacer(Modifier.height(8.dp))
-        LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = Pal.Orange, trackColor = Pal.Dusk)
+        LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(Corner), color = Pal.Orange, trackColor = Pal.Dusk)
     }
 }
