@@ -148,4 +148,36 @@ class ScreenPartsTest {
         assertFalse(R.headInstead("Маяк", phrase, listOf("Маяк", "Мрачная сказка о сбежавшем")))
         assertFalse(R.headInstead("Маяк", "На краю", listOf("Маяк")))
     }
+
+    /** Марка над столбиком слов на упаковке, слово «гель» из названия раздела, замена «Товар для …». */
+    @Test fun brandFromPoorReading() {
+        assertEquals("Velmora, для умывания против акне", a("Velmora\nAcne\nControl\nCleanser\nДЛЯ УМЫВАНИЯ\nПРОТИВ АКНЕ\n237 мл\nДобавить в корзину").title)
+        assertEquals("Товар для умывания против акне", a("Acne\nControl\nCleanser\nДЛЯ УМЫВАНИЯ\nПРОТИВ АКНЕ\n237 мл\nДобавить в корзину").title)
+        val r = a("Гели и муссы › Velmora\nControl\nДЛЯ УМЫВАНИЯ\nПРОТИВ АКНЕ\n237 мл\nДобавить в корзину")
+        assertEquals("Velmora, гель для умывания против акне", r.title)
+        assertEquals(r.title, com.vladislavvest.crowbox.ai.AiRefiner.repair("Товар для умывания против акне", "237 мл", r).first)
+    }
+
+    /** Точка между разделом и маркой прочиталась мусором, а «Made in» с флага приклеилось к «ГЕЛЬ». */
+    @Test fun messyShopPage() {
+        for (dot in listOf("", "e ", "° ", "- ")) for (end in listOf("", " 9", " О ы")) {
+            val t = "ozon.ru\nОткрыть в приложении Открыть\nБлаготворительность Ha Ozon\nГели и муссы ${dot}Velmora$end\nMade in ГЕЛЬ\nДЛЯ УМЫВАНИЯ\nПРОТИВ АКНЕ\nЦЕРАМИДЫ (1, 3, 6-1)\n2% САЛИЦИЛОВАЯ\nControl W ГЕКТОРИТОВАЯ ГЛИНА\nthe protective skin barrier\n237 мл\nДобавить в корзину"
+            val r = a(t)
+            assertTrue("237 мл" in Ocr.clean(t))
+            assertEquals("SHOPPING", r.category)
+            assertEquals("$dot|$end", "Velmora, гель для умывания против акне", r.title)
+            assertEquals("Церамиды (1, 3, 6-1), 237 мл", r.summary)
+        }
+        // «Крем для рук Lumira» — это название, а не раздел
+        assertTrue(a("Крем для рук Lumira\n1 990 ₽\nВ корзину").title.startsWith("Крем для рук Lumira"))
+    }
+
+    /** Фразу из слов со скрина (пусть и прочитанных с ошибкой) человек не писал: её можно чинить. А короткое своё название нельзя. */
+    @Test fun aiPhraseIsNotTheOwnersTitle() {
+        fun c(t: String) = com.vladislavvest.crowbox.data.Card(takenAt = 0, category = "MOVIES", title = t, ocrText = "Маяк\nМрачная сказкао сбежавшем стороже,\nкоторый живёт у моря", source = "manual")
+        assertFalse(c("Мрачная сказка о сбежавшем стороже").titleByHand(emptyList()))
+        assertTrue(c("Мрачная сказка о сбежавшем стороже").titleByHand(listOf("Мрачная сказка о сбежавшем стороже")))
+        assertTrue(c("Посмотреть с Кларой").titleByHand(emptyList()))
+        assertTrue(c("Кино на вечер пятницы").titleByHand(emptyList()))
+    }
 }

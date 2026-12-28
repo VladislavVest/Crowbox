@@ -377,6 +377,7 @@ class Ocr(private val ctx: Context) : AutoCloseable {
             if (tokens.isEmpty()) return true
             if (line.count { it.isDigit() } >= 4) return false // номера, телефоны
             if (line.any { it.isDigit() } && line.none { it.isLetter() }) return false // суммы вроде 0.92
+            if (com.vladislavvest.crowbox.ai.ScreenParts.volumeOf(line) != null) return false // «237 мл»
             val wordLike = tokens.count { tok ->
                 val letters = tok.filter { it.isLetter() }
                 letters.length >= 3 && letters.length >= tok.length * 0.7 &&

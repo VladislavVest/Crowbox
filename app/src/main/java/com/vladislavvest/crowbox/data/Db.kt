@@ -61,7 +61,10 @@ data class Card(
         val t = title.trim()
         if (ownTitles.any { it.trim().equals(t, true) }) return true
         val norm = { x: String -> x.lowercase().replace('ё', 'е').replace(Regex("\\s+"), " ").trim() }
-        return t.isBlank() || !norm(ocrText).contains(norm(t))
+        if (t.isBlank()) return true
+        // длинную фразу из слов со скрина составил ИИ: «престуинике» он прочитал как «преступнике», и дословно её на скрине нет
+        val phrase = t.split(Regex("\\s+")).size >= 4 && com.vladislavvest.crowbox.ai.RewriteCheck.groundedShare(t, ocrText) >= 0.7
+        return !phrase && !norm(ocrText).contains(norm(t))
     }
 }
 
