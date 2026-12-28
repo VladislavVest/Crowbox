@@ -122,7 +122,12 @@ object Sfx {
     }
 
     /** «Карр» — ворон закончил разбор. */
-    fun caw() = event(caw)
+    fun caw() {
+        // идёт звонок или голосовой чат: собеседник услышал бы «кар» посреди разговора
+        val am = CrowApp.instance.getSystemService(android.media.AudioManager::class.java)
+        if (am != null && am.mode != android.media.AudioManager.MODE_NORMAL) return
+        event(caw)
+    }
 
     /** «Дзынь» — отметил «Готово». */
     fun ding() = event(ding)

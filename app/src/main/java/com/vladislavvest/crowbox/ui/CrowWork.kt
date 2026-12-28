@@ -79,6 +79,7 @@ internal fun changes(ai: AiRefiner.State): List<String> = buildList {
 /** Честно о том, как поработал ИИ: не запустился, не ответил на часть карточек. Всё хорошо — пусто. */
 internal fun aiTrouble(ai: AiRefiner.State): String = when {
     ai.noAi != null -> tr("Проверил только правилами: ${ai.noAi}", "Checked by rules only: ${ai.noAi}")
+    ai.failed == 1 && ai.failedWhat.isNotBlank() -> tr("ИИ не справился с карточкой ${ai.failedWhat}. Оставил, как разложили правила", "The AI couldn't handle the card ${ai.failedWhat}. Left it as the rules sorted it")
     ai.failed > 0 -> tr("ИИ не смог ответить про ${ai.failed} из ${ai.checked}, там решали правила", "The AI couldn't answer for ${ai.failed} of ${ai.checked}, rules decided there")
     else -> ""
 }
