@@ -190,7 +190,9 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                     )
                     Spacer(Modifier.height(10.dp))
                     var kind by remember { mutableStateOf(app.models.kind) }
-                    val recommended = if (app.models.ramGb < 6.0) ModelManager.Kind.LIGHT else ModelManager.Kind.SMART
+                    val recommended = app.models.recommended
+                    val loading = model as? ModelManager.State.Downloading
+                    val getAi = rememberAiDownload()
                     ModelManager.Kind.entries.forEach { k ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -198,6 +200,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                         ) {
                             RadioButton(
                                 selected = kind == k,
+                                enabled = loading == null,
                                 onClick = {
                                     Sfx.pop(); kind = k; app.models.kind = k
                                     app.prefs.aiCrashed = false
@@ -221,22 +224,27 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                             }
                         }
                     }
+                    if (loading != null) Text(tr("Другую модель можно выбрать, когда эта скачается или ты нажмёшь «Отменить».", "You can pick another model once this one is downloaded or canceled."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
                     if (app.prefs.aiCrashed) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            tr("В прошлый раз ИИ не поместился в память телефона, поэтому я его выключил. Выбери «Лёгкий ИИ» ниже, он должен поместиться.", "Last time the AI didn't fit in the phone's memory, so I turned it off. Choose «Light AI» below, it should fit."),
+                            tr("В прошлый раз ИИ не поместился в память телефона, поэтому я его выключил. Выбери «Лёгкий ИИ» в списке выше, он должен поместиться.", "Last time the AI didn't fit in the phone's memory, so I turned it off. Choose «Light AI» in the list above, it should fit."),
                             style = MaterialTheme.typography.bodySmall, color = Pal.Red,
                         )
                     }
                     Spacer(Modifier.height(10.dp))
                     when (val s = model) {
-                        ModelManager.State.Missing -> GlowButton(tr("Скачать (${app.models.kind.approxMb} МБ)", "Download (${app.models.kind.approxMb} MB)")) { app.models.download() }
+                        ModelManager.State.Missing -> GlowButton(tr("Скачать (${app.models.kind.approxMb} МБ)", "Download (${app.models.kind.approxMb} MB)")) { getAi(app.models.kind) {} }
                         is ModelManager.State.Downloading -> {
-                            Text(tr("Скачивается: ${s.percent}% (${s.doneMb} из ${s.totalMb} МБ)", "Downloading: ${s.percent}% (${s.doneMb} of ${s.totalMb} MB)"), style = MaterialTheme.typography.bodyMedium)
+                            Text(aiLoading(s), style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk)
                             Spacer(Modifier.height(8.dp))
-                            GhostButton(tr("Отменить", "Cancel"), color = Pal.Muted) { app.models.cancelOrDelete() }
+                            if (s.waiting == ModelManager.Wait.WIFI) {
+                                GhostButton(tr("Качать по мобильному", "Use mobile data"), Modifier.fillMaxWidth()) { app.models.downloadOverMobile() }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            GhostButton(tr("Отменить", "Cancel"), Modifier.fillMaxWidth(), color = Pal.Muted) { app.models.cancelOrDelete() }
                         }
                         ModelManager.State.Ready -> {
                             Text(tr("✓ ${app.models.activeTitle} готов", "✓ ${app.models.activeTitle} ready"), style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
@@ -324,7 +332,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                         is ModelManager.State.Failed -> {
                             Text(s.message, style = MaterialTheme.typography.bodyMedium, color = Pal.Red)
                             Spacer(Modifier.height(8.dp))
-                            GlowButton(tr("Попробовать ещё раз", "Try again")) { app.models.download() }
+                            GlowButton(tr("Попробовать ещё раз", "Try again")) { getAi(app.models.kind) {} }
                         }
                     }
                 }
@@ -623,9 +631,11 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                         Updater.State.UpToDate -> Text(tr("✓ У тебя последняя версия", "✓ You have the latest version"), style = MaterialTheme.typography.bodyMedium, color = Pal.Green)
                         is Updater.State.Available -> GlowButton(tr("Обновить до ${s.version}", "Update to ${s.version}")) { app.updater.download(s) }
                         is Updater.State.Downloading -> {
-                            Text(tr("Скачиваю ${s.version}: ${s.percent}%", "Downloading ${s.version}: ${s.percent}%"), style = MaterialTheme.typography.bodyMedium)
+                            Text(if (s.offline) offlineText() else tr("Скачиваю ${s.version}: ${s.percent}%", "Downloading ${s.version}: ${s.percent}%"), style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(progress = { s.percent / 100f }, Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk)
+                            Spacer(Modifier.height(8.dp))
+                            GhostButton(tr("Отменить", "Cancel"), Modifier.fillMaxWidth(), color = Pal.Muted) { app.updater.cancel() }
                         }
                         is Updater.State.Downloaded -> GlowButton(tr("Установить ${s.version}", "Install ${s.version}")) { app.updater.install(s.file) }
                         is Updater.State.Error -> Text(s.message, style = MaterialTheme.typography.bodyMedium, color = Pal.Red)
@@ -633,7 +643,8 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                     }
                     if (upd !is Updater.State.Downloading && upd !is Updater.State.Available && upd !is Updater.State.Downloaded) {
                         Spacer(Modifier.height(8.dp))
-                        GhostButton(tr("Проверить обновления", "Check for updates")) { app.updater.check() }
+                        if (upd is Updater.State.Error) GhostButton(tr("Повторить", "Retry")) { app.updater.retry() }
+                        else GhostButton(tr("Проверить обновления", "Check for updates")) { app.updater.check() }
                     }
                     }
                 }
@@ -698,10 +709,15 @@ fun UpdateDialog() {
                         progress = { st.percent / 100f }, modifier = Modifier.fillMaxWidth(), color = Pal.Orange, trackColor = Pal.Dusk,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text("${st.percent}%", style = MaterialTheme.typography.bodySmall)
+                    Text(if (st.offline) offlineText() else "${st.percent}%", style = MaterialTheme.typography.bodyMedium)
                 }
             },
-            confirmButton = {},
+            confirmButton = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (st.offline) GhostButton(tr("Повторить", "Retry"), Modifier.fillMaxWidth()) { app.updater.retry() }
+                    GhostButton(tr("Отмена", "Cancel"), Modifier.fillMaxWidth(), color = Pal.Soft) { app.updater.cancel() }
+                }
+            },
             containerColor = Pal.Deep,
         )
         is Updater.State.Downloaded -> if (app.updater.fromPrompt) AlertDialog(
@@ -720,8 +736,8 @@ fun UpdateDialog() {
         is Updater.State.Error -> if (app.updater.fromPrompt) AlertDialog(
             onDismissRequest = { app.updater.fromPrompt = false; app.updater.dismiss() },
             title = { Text(tr("Не получилось обновиться", "Update failed"), style = MaterialTheme.typography.titleMedium) },
-            text = { Text(st.message + tr("\nПроверь интернет и попробуй ещё раз.", "\nCheck the internet and try again."), style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.check() }) { Text(tr("Ещё раз", "Once more"), color = Pal.Orange) } },
+            text = { Text(st.message, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { app.updater.retry() }) { Text(tr("Повторить", "Retry"), color = Pal.Orange) } },
             dismissButton = { TextButton(onClick = { app.updater.fromPrompt = false; app.updater.dismiss() }) { Text(tr("Закрыть", "Close"), color = Pal.Soft) } },
             containerColor = Pal.Deep,
         )
@@ -730,12 +746,14 @@ fun UpdateDialog() {
 }
 
 
+private fun offlineText() = tr("Нет интернета. Как только появится, скачаю дальше.", "No internet. I'll go on as soon as it's back.")
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScreenshotsPanel(dataPart: Boolean, showFolders: Boolean = false) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
-    var cleaned by remember { mutableStateOf<String?>(null) }
+    var dups by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var askReset by remember { mutableStateOf(false) }
     var resetDone by remember { mutableStateOf<String?>(null) }
@@ -785,19 +803,15 @@ private fun ScreenshotsPanel(dataPart: Boolean, showFolders: Boolean = false) {
         Text(tr("📷 Скриншоты", "📷 Screenshots"), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
-            tr("Повторы: если на новом скрине тот же текст или то же название, что у карточки, которая уже есть, ", "Duplicates: if a new screenshot has the same text or title as an existing card, ") +
-                tr("новую карточку я не создаю. Удалённые карточки при обычной проверке не возвращаются, ", "I don't create a new card. Deleted cards don't come back with a normal check, ") +
+            tr("Повторы: если на новом скрине тот же текст, что у карточки, которая уже есть, ", "Duplicates: if a new screenshot has the same text as an existing card, ") +
+                tr("новую карточку я не создаю. Другая сумма, код или дата: это уже другая карточка. Удалённые карточки при обычной проверке не возвращаются, ", "I don't create a new card. A different amount, code or date means a different card. Deleted cards don't come back with a normal check, ") +
                 tr("а кнопка «За период» на главном экране вернёт их.", "but «By period» on the home screen will bring them back."),
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(6.dp))
         Spacer(Modifier.height(10.dp))
-        GhostButton(cleaned ?: tr("🧹  Найти и убрать повторы среди карточек", "🧹  Find and remove duplicate cards")) {
-            scope.launch {
-                val n = withContext(Dispatchers.IO) { com.vladislavvest.crowbox.scan.Dedup.removeExisting(app) }
-                cleaned = if (n == 0) tr("✓ Повторов не нашёл", "✓ No duplicates found") else tr("✓ Убрал повторов: $n", "✓ Duplicates removed: $n")
-            }
-        }
+        GhostButton(tr("🔁  Найти повторы среди карточек", "🔁  Find duplicate cards")) { dups = true }
+        if (dups) DuplicatesDialog(onDismiss = { dups = false })
 
         Spacer(Modifier.height(14.dp))
         Text(tr("Папки со скринами", "Screenshot folders"), style = MaterialTheme.typography.bodyMedium)

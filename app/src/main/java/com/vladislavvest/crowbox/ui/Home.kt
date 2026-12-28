@@ -132,6 +132,8 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     var periodAsk by remember { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var crowMenu by remember { mutableStateOf(false) }
+    // сколько дел выбрано: растёт — ворон улетает выполнять
+    var errands by remember { mutableStateOf(0) }
     var offerHideUntil by remember { mutableStateOf(app.prefs.aiOfferHideUntil) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
@@ -193,7 +195,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     // видно сразу под названием, что ИИ работает
                     hint = if (ai.running && ai.forCard == null) tr("Ворон думает", "Thinking") + (if (ai.total > 0) " ${(ai.done + 1).coerceAtMost(ai.total)}/${ai.total}" else "…")
                         else null,
-                    onCrow = { crowMenu = true }, openSettings = openSettings,
+                    errands = errands, onCrow = { crowMenu = true }, openSettings = openSettings,
                     toTop = { app.scope.launch(androidx.compose.ui.platform.AndroidUiDispatcher.Main) { grid.animateScrollToItem(0) } },
                 )
             }
@@ -276,9 +278,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                                 // карточки уже разложены: кнопка не обязательна, и это должно быть видно
                                 Text(
                                     when {
-                                        app.refiner.weakPhone -> tr("Я уже всё разложил. ИИ может перепроверить за мной, но здесь он медленный: минута-две на карточку. Нажимай, если много легло не туда.", "I've already sorted everything. The AI can double-check me, but it's slow here: a minute or two per card. Tap if many cards are in the wrong place.")
-                                        app.refiner.auto -> tr("Я уже всё разложил. ИИ проверит за мной папку, название и описание. Нажимать не обязательно: после новых скринов он включается сам.", "I've already sorted everything. The AI will check the folder, title and summary. You don't have to tap: it starts by itself after new screenshots.")
-                                        else -> tr("Я уже всё разложил. ИИ проверит за мной папку, название и описание. Нажимай, если много легло не туда.", "I've already sorted everything. The AI will check the folder, title and summary. Tap if many cards are in the wrong place.")
+                                        app.refiner.weakPhone -> tr("Не обязательно: всё уже разложено. ИИ тут медленный, минута-две на карточку.", "Optional: everything is sorted already. The AI is slow here, a minute or two per card.")
+                                        app.refiner.auto -> tr("Не обязательно: после новых скринов ИИ включается сам.", "Optional: the AI starts by itself after new screenshots.")
+                                        else -> tr("Не обязательно: нажми, если много легло не туда.", "Optional: tap if many cards are in the wrong place.")
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -298,48 +300,6 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                             app.prefs.aiCrashed = false
                             app.refiner.recheck(null)
                         }
-                    }
-                    val offerAi = (model is ModelManager.State.Missing || model is ModelManager.State.Failed) &&
-                        allCards.isNotEmpty() && !progress.running && System.currentTimeMillis() >= offerHideUntil
-                    if (offerAi) {
-                        // новичку: одна кнопка, модель ворон выбирает сам по памяти телефона
-                        val rec = app.models.recommended
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CrowPicture(Modifier.size(60.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(tr("Я всё разложил. Хочешь точнее?", "All sorted. Want it more precise?"), style = MaterialTheme.typography.titleSmall, color = Pal.Gold)
-                                Text(
-                                    tr("Бесплатный ИИ сам перепроверит за мной папки, без интернета. Не обязательно, но ошибок будет меньше. Около ${rec.approxMb} МБ, лучше по Wi‑Fi.",
-                                        "The free AI double-checks my folders by itself, offline. Optional, but there will be fewer mistakes. About ${rec.approxMb} MB, better over Wi‑Fi."),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                        (model as? ModelManager.State.Failed)?.let {
-                            Spacer(Modifier.height(4.dp))
-                            Text(it.message, style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        GlowButton(tr("⬇  Скачать ИИ", "⬇  Download AI"), Modifier.fillMaxWidth(), height = 48.dp) {
-                            if (!app.models.isDownloaded(app.models.kind)) app.models.kind = rec
-                            app.models.download()
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        GhostButton(tr("Не сейчас", "Not now"), Modifier.fillMaxWidth(), color = Pal.Muted) {
-                            offerHideUntil = System.currentTimeMillis() + 7 * 86_400_000L
-                            app.prefs.aiOfferHideUntil = offerHideUntil
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(tr("Выбрать модель самому: Меню ☰ → ИИ.", "Pick a model yourself: Menu ☰ → AI."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
-                    } else if (model !is ModelManager.State.Ready) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            if (model is ModelManager.State.Downloading) tr("ИИ скачивается… Пока разбираю по простым правилам.", "AI is downloading… Sorting by simple rules for now.")
-                            else tr("Скрины разбираю сам. Хочешь точнее, скачай бесплатный ИИ в Меню ☰ → ИИ: он будет перепроверять за мной. Можно и без него.", "I sort screenshots by myself. For better results download the free AI in Menu ☰ → AI: it will double-check me. It works without it too."),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
                     }
                 }
             }
@@ -408,6 +368,13 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                 item(key = "new") {
                     Tile(Pal.Panel to Pal.Text, "＋", tr("Своя папка", "New folder"), "", onClick = { newCategory = true })
                 }
+                // ИИ не обязателен, поэтому он под папками, а не вместо них
+                if (allCards.isNotEmpty()) item(key = "ai", span = { GridItemSpan(2) }) {
+                    AiLine(model, hidden = System.currentTimeMillis() < offerHideUntil) {
+                        offerHideUntil = System.currentTimeMillis() + 7 * 86_400_000L
+                        app.prefs.aiOfferHideUntil = offerHideUntil
+                    }
+                }
                 item(span = { GridItemSpan(2) }) {
                     Text(
                         tr("Зажми папку и тащи, чтобы переставить. Зажми и отпусти, чтобы переименовать или убрать.", "Hold a folder and drag to move it. Hold and release to rename or remove it."),
@@ -440,7 +407,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             }
         }
     }
-    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard)
+    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard, onTask = { errands++ })
     pinFor?.let { key -> PinDialog("check", onDismiss = { pinFor = null }) { pinFor = null; openCategory(key) } }
     // секретную папку без пароля не убрать: иначе её карточки окажутся на виду
     pinDelete?.let { c -> PinDialog("check", onDismiss = { pinDelete = null }) { pinDelete = null; app.secretOpen.value = false; deleteCat = c } }
@@ -474,7 +441,7 @@ private fun tileInk(i: Int): Pair<Color, Color> = when (i % 8) {
 
 /** Шапка: лес слоями, ворон и название. На своих обоях леса нет, остаются ворон и название. */
 @Composable
-private fun HomeHeader(scroll: () -> Float, hint: String?, onCrow: () -> Unit, openSettings: () -> Unit, toTop: () -> Unit) {
+private fun HomeHeader(scroll: () -> Float, hint: String?, errands: Int, onCrow: () -> Unit, openSettings: () -> Unit, toTop: () -> Unit) {
     val ownPicture = CrowApp.instance.wallpaper.collectAsState().value > 0L
     val stage = remember { CrowStage() }
     // шапка во всю ширину экрана, хотя у списка есть поля; ворон летает поверх всего
@@ -502,7 +469,7 @@ private fun HomeHeader(scroll: () -> Float, hint: String?, onCrow: () -> Unit, o
                 }
             } else Text(hint, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
-        FlyingCrow(212.dp, stage, Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-14).dp)) { onCrow() }
+        FlyingCrow(212.dp, stage, Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-14).dp), errands) { onCrow() }
         IconButton(onClick = openSettings, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 8.dp)) {
             Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Text, modifier = Modifier.size(28.dp))
         }
@@ -625,7 +592,7 @@ private fun CategoryTile(cat: Cat, ink: Pair<Color, Color>, todo: Int, total: In
     modifier = modifier, drag = drag, onLongClick = onLongClick, onClick = onClick,
 )
 
-/** Облачко ворона после проверки ИИ: «Проверил 12, переложил 3, переименовал 2». Нажал — видно, что изменилось, и можно вернуть. */
+/** Итог проверки одной строкой: «Проверил 12, поправил 5». Нажал — видно, что изменилось, и можно вернуть. */
 @Composable
 internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCard: (Long) -> Unit = {}) {
     val app = CrowApp.instance
@@ -633,6 +600,7 @@ internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCa
     val firstRenamed = remember(ai.checked, ai.at) { ai.renamed.size }
     val firstDescribed = remember(ai.checked, ai.at) { ai.described.size }
     val changed = firstMoved + firstRenamed + firstDescribed + ai.skippedOwn
+    val more = changed > 0 || ai.gone > 0 || ai.unread > 0 || aiTrouble(ai).isNotBlank()
     var open by remember(ai.checked, ai.at) { mutableStateOf(false) }
     val titles by remember(ai.moved) {
         kotlinx.coroutines.flow.flow { emit(ai.moved.associate { (id, _, _) -> id to (app.db.cards().byIdOnce(id)?.title ?: "") }) }
@@ -642,7 +610,7 @@ internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCa
         if (firstMoved > 0) add(tr("переложил $firstMoved", "moved $firstMoved"))
         if (firstRenamed > 0) add(tr("переименовал $firstRenamed", "renamed $firstRenamed"))
         if (firstDescribed > 0) add(tr("уточнил описание у $firstDescribed", "refined the summary of $firstDescribed"))
-    }.joinToString(", ") + (if (ai.skippedOwn > 0) tr(". ${ai.skippedOwn} пропустил: названия писал ты", ". Skipped ${ai.skippedOwn}: you wrote those titles") else "") +
+    }.joinToString(", ") + (if (ai.skippedOwn > 0) tr(". ${ai.skippedOwn} пропустил: названия твои", ". Skipped ${ai.skippedOwn}: you wrote those titles") else "") +
         (if (ai.gone > 0) tr(". Скрин удалён с телефона у ${ai.gone}: оставил прежний текст", ". Screenshot deleted for ${ai.gone}: kept the old text") else "") +
         (if (ai.unread - ai.gone > 0) tr(". Не смог перечитать скрин у ${ai.unread - ai.gone}: оставил прежний текст", ". Couldn't re-read ${ai.unread - ai.gone}: kept the old text") else "")
     val skippedCards by remember(ai.skippedCat, ai.lastResult) {
@@ -651,27 +619,34 @@ internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCa
             emit(if (ai.skippedCat == null) emptyList() else app.db.cards().allOnce().filter { it.category == ai.skippedCat && it.titleByHand(own) })
         }
     }.collectAsState(initial = emptyList())
-    Column(
-        Modifier.fillMaxWidth()
-            .background(Pal.Panel, Corner)
-            .clickable(enabled = changed > 0) { open = !open }
-            .padding(10.dp)
+    val trouble = aiTrouble(ai)
+    // на экране одна строка, чтобы папки не уезжали вниз, остальное по нажатию
+    Row(
+        Modifier.fillMaxWidth().background(Pal.Panel, Corner).clickable(enabled = more) { open = true }.padding(start = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CrowPicture(Modifier.size(36.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (changed == 0) tr("Готово. Проверил ${ai.checked}, менять нечего ✓", "Done. Checked ${ai.checked}, nothing to change ✓") else head,
-                style = MaterialTheme.typography.bodyMedium, color = Pal.Gold, modifier = Modifier.weight(1f),
-            )
-            if (changed > 0) Text(if (open) "▲" else tr("что? ▼", "what? ▼"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+        Text(
+            when {
+                ai.failed > 0 && changed == 0 -> trouble
+                changed == 0 -> tr("Проверил ${ai.checked}, менять нечего ✓", "Checked ${ai.checked}, nothing to change ✓")
+                else -> tr("Проверил ${ai.checked}, поправил ${firstMoved + firstRenamed + firstDescribed}", "Checked ${ai.checked}, fixed ${firstMoved + firstRenamed + firstDescribed}")
+            },
+            style = MaterialTheme.typography.bodyMedium, color = Pal.Gold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
+        if (more) {
+            Chip(tr("Что?", "What?"), Pal.Amber) { open = true }
         }
-        val trouble = aiTrouble(ai)
-        if (trouble.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(trouble, style = MaterialTheme.typography.bodySmall, color = Pal.Amber)
-        }
-        if (open) {
+        // итог сам не прячется: человек мог отойти, пока ворон работал
+        IconButton(onClick = { Sfx.pop(); app.refiner.clearResult() }) { Icon(Icons.Filled.Close, tr("Понятно", "Got it"), tint = Pal.Muted) }
+    }
+    if (open) CrowDialog(tr("Что изменилось", "What changed"), onDismiss = { open = false }, crow = true) {
+        Column {
+            Text(head, style = MaterialTheme.typography.bodyMedium, color = Pal.Gold)
+            if (trouble.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(trouble, style = MaterialTheme.typography.bodySmall, color = Pal.Amber)
+            }
             Spacer(Modifier.height(6.dp))
             if (ai.moved.isEmpty() && ai.renamed.isEmpty() && ai.described.isEmpty() && ai.skippedOwn == 0) {
                 Text(tr("Всё вернул как было. Запомнил, в следующий раз так не сделаю", "Undid everything. Noted, I won't do that again"), style = MaterialTheme.typography.bodySmall)
@@ -695,7 +670,7 @@ internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCa
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
                     Text(
                         if (old == new) tr("«${new.take(40)}»: переписал суть", "«${new.take(40)}»: rewrote the summary") else "«${old.take(30)}» → «${new.take(40)}»",
-                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { openCard(id) },
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { open = false; openCard(id) },
                     )
                     Spacer(Modifier.width(6.dp))
                     Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
@@ -707,20 +682,20 @@ internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCa
             }
             ai.described.forEach { (id, _, title) ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
-                    Text("«${title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { openCard(id) })
+                    Text("«${title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f).clickable { open = false; openCard(id) })
                     Spacer(Modifier.width(6.dp))
                     Chip(tr("↩ вернуть", "↩ undo"), Pal.Muted) { app.refiner.undoRename(id) }
                 }
             }
             if (skippedCards.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                Text(tr("✋ Не трогал: названия писал ты", "✋ Left alone: you wrote these titles"), style = MaterialTheme.typography.labelLarge, color = Pal.Amber)
+                Text(tr("✋ Не трогал: названия твои", "✋ Left alone: you wrote these titles"), style = MaterialTheme.typography.labelLarge, color = Pal.Amber)
                 skippedCards.forEach { c ->
-                    Text("«${c.title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp).clickable { openCard(c.id) })
+                    Text("«${c.title.take(40)}»", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 3.dp).clickable { open = false; openCard(c.id) })
                 }
                 Chip(tr("✨ Поправить и их", "✨ Fix these too"), Pal.Amber) {
                     val cat = ai.skippedCat ?: return@Chip
-                    app.refiner.clearResult(); app.refiner.rewrite(category = cat, includeOwn = true)
+                    open = false; app.refiner.clearResult(); app.refiner.rewrite(category = cat, includeOwn = true)
                 }
             }
             if (ai.moved.size + ai.renamed.size + ai.described.size > 1) {
@@ -730,12 +705,34 @@ internal fun CrowReport(ai: com.vladislavvest.crowbox.ai.AiRefiner.State, openCa
             Spacer(Modifier.height(4.dp))
             Text(tr("Что вернёшь, ворон запомнит и похожие скрины будет раскладывать и называть так же, как ты.", "Whatever you undo, the crow remembers and will sort and name similar screenshots your way."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
         }
-        // итог сам не прячется: человек мог отойти, пока ворон работал
-        Spacer(Modifier.height(6.dp))
-        Chip(tr("Понятно", "Got it"), Pal.Muted) { app.refiner.clearResult() }
     }
 }
 
+
+/** Про ИИ одной строкой: скачать, ход скачивания или ничего. [hidden] — недавно нажали «✕». */
+@Composable
+internal fun AiLine(model: ModelManager.State, hidden: Boolean, onHide: () -> Unit) {
+    val rec = CrowApp.instance.models.recommended
+    val getAi = rememberAiDownload()
+    if (model is ModelManager.State.Downloading) {
+        Text(aiLoading(model), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+        return
+    }
+    if (hidden || model is ModelManager.State.Ready) return
+    Row(
+        Modifier.fillMaxWidth().background(Pal.Panel, Corner).clickable { Sfx.pop(); getAi(rec) {} }.padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(tr("🧠  Скачать бесплатный ИИ", "🧠  Get the free AI"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+            Text(
+                (model as? ModelManager.State.Failed)?.message ?: tr("Перепроверит за мной папки. ${rec.approxMb} МБ, не обязательно", "Double-checks my folders. ${rec.approxMb} MB, optional"),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        IconButton(onClick = onHide) { Icon(Icons.Filled.Close, tr("Не сейчас", "Not now"), tint = Pal.Muted) }
+    }
+}
 
 /** Карточки, у которых скрин удалён с телефона: сколько убрал и «Вернуть», а если их подозрительно много — сначала вопрос. */
 @Composable

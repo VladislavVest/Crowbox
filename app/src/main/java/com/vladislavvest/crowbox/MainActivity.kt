@@ -38,6 +38,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as CrowApp
+        // заставка раз в день, и не тогда, когда человек пришёл по делу: поделился или нажал на напоминание
+        val today = java.time.LocalDate.now().toString()
+        val busy = intent?.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE) || intent?.hasExtra(EXTRA_CARD) == true
+        val splash = savedInstanceState == null && !busy && app.prefs.splashDay != today
+        if (splash) app.prefs.splashDay = today
         if (savedInstanceState == null) {
             app.updater.check(silent = true)
             handleShare(intent)
@@ -49,7 +54,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens.density, dens.fontScale * scale)
             ) {
             CrowTheme {
-                var splashDone by rememberSaveable { mutableStateOf(savedInstanceState != null) }
+                var splashDone by rememberSaveable { mutableStateOf(!splash) }
                 if (!splashDone) {
                     SplashScreen(onFinish = { splashDone = true })
                     return@CrowTheme
@@ -94,6 +99,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 com.vladislavvest.crowbox.ui.CrowCheer(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomEnd).navigationBarsPadding())
+                com.vladislavvest.crowbox.ui.LessonBar(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
                 com.vladislavvest.crowbox.ui.UndoDeleteBar(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
                 }
                 // Открыли из напоминания — сразу к карточке
@@ -114,7 +120,6 @@ class MainActivity : ComponentActivity() {
                     onDismiss = { com.vladislavvest.crowbox.ui.markNewsSeen(); news = false },
                 ) else UpdateDialog()
                 com.vladislavvest.crowbox.ui.BatteryHint()
-                com.vladislavvest.crowbox.ui.LessonDialog()
             }
             }
         }

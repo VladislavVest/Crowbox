@@ -331,7 +331,7 @@ fun UndoDeleteBar(modifier: Modifier = Modifier) {
     val app = CrowApp.instance
     val cards by app.justDeleted.collectAsState()
     if (cards.isEmpty()) return
-    androidx.compose.runtime.LaunchedEffect(cards) { kotlinx.coroutines.delay(4000); if (app.justDeleted.value === cards) app.justDeleted.value = emptyList() }
+    androidx.compose.runtime.LaunchedEffect(cards) { kotlinx.coroutines.delay(7000); if (app.justDeleted.value === cards) app.justDeleted.value = emptyList() }
     androidx.compose.foundation.layout.Row(
         modifier.navigationBarsPadding().padding(16.dp).fillMaxWidth()
             .clip(Corner)

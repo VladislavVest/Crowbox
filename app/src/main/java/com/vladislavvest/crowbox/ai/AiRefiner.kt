@@ -278,7 +278,7 @@ class AiRefiner(private val app: CrowApp) {
             val cards = all.filter { it.source != Card.SURE && !(it.folderByHand && it.titleByHand(own) && it.summary.isNotBlank()) }
             val sureDocs = all.filter { it.source == Card.SURE && it.file.isNotBlank() }
             if (cards.isEmpty() && sureDocs.isEmpty()) {
-                _state.value = State(lastResult = tr("Перепроверять нечего: здесь только карточки, которые ты поправил сам", "Nothing to recheck: there are only cards you edited yourself"))
+                _state.value = State(lastResult = tr("Перепроверять нечего: здесь только карточки с твоими правками", "Nothing to recheck: there are only cards you edited yourself"))
                 return@launchJob
             }
             val noAi = whyNoAi()

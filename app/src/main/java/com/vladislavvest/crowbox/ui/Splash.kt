@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -45,9 +46,10 @@ import kotlin.math.sin
 
 /**
  * Движение подогнано под intro.ogg (4,5 с): на самом громком порыве, 1,4 с, ворон проходит мимо луны,
- * на второй волне, 2,5 с, раскаляются буквы, дальше звук затихает.
+ * на второй волне, 2,5 с, раскаляются буквы, и заставка гаснет вместе со звуком.
  */
-private const val LENGTH = 4.9f
+private const val LENGTH = 3.6f
+private const val FADE = 0.5f
 private const val FRAME = 200
 
 /** Глаза в темноте: место на картинке леса, ширина, когда открылись, когда моргнут. */
@@ -80,13 +82,16 @@ fun SplashScreen(onFinish: () -> Unit) {
     LaunchedEffect(Unit) {
         val from = t
         val start = withFrameNanos { it }
-        while (t < LENGTH) withFrameNanos { t = from + (it - start) / 1e9f }
+        while (t < LENGTH) {
+            withFrameNanos { t = from + (it - start) / 1e9f }
+            if (t > LENGTH - FADE) Sfx.fadeIntro((LENGTH - t).coerceAtLeast(0f) / FADE)
+        }
         finish()
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(Color.Black).clickable(remember { MutableInteractionSource() }, indication = null) { finish() }) {
         Canvas(Modifier.fillMaxSize()) {
-            val shown = smooth(t / 0.9f) * (1f - smooth((t - LENGTH + 0.6f) / 0.6f))
+            val shown = smooth(t / 0.9f) * (1f - smooth((t - LENGTH + FADE) / FADE))
             // камера медленно подходит ближе
             scale(1.02f + 0.06f * t / LENGTH, Offset(size.width / 2, size.height * 0.45f)) { night(forest, eyes, raven, t) }
             with(title) { draw(t) }
@@ -152,7 +157,7 @@ private class Title(private val cold: ImageBitmap, private val hot: ImageBitmap,
 
         val seen = smooth((t - 1.55f) / 0.6f)
         if (seen <= 0f) return
-        val heat = (t - 2.35f) / 0.95f
+        val heat = (t - 2.2f) / 0.8f
         val breath = 0.88f + 0.12f * sin(t * 5f) * sin(t * 2.3f)
         // свет за буквами шире самого логотипа на поля картинки
         val mx = w * GLOW_MARGIN / LOGO_W

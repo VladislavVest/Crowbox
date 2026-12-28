@@ -25,7 +25,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -152,13 +151,12 @@ fun rememberFlyingArt(skin: String): FlyingArt {
 }
 
 /**
- * Ворон на главном: тап — тихое «кар» (каждый раз другим тоном) и плавный кружок по экрану,
- * а когда ворон сел, открывается меню заданий. Второй тап в полёте открывает меню сразу.
+ * Ворон на главном: тап — тихое «кар» (каждый раз другим тоном) и сразу список заданий.
+ * Выбрали дело ([errands] выросло) — ворон улетает его выполнять: плавный круг по экрану.
  */
 @Composable
-fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLanded: () -> Unit) {
+fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, errands: Int = 0, onTap: () -> Unit) {
     val flight = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     // траектория каждый раз новая: размах, направление и фигура (овал, восьмёрка, волна)
     var path by remember { mutableStateOf(FlightPath()) }
@@ -192,6 +190,21 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLand
     // полетел или встал в другую позу: снег на спине лежал бы мимо, поэтому осыпается
     LaunchedEffect(snowOn) {
         androidx.compose.runtime.snapshotFlow { stage.pose != null || flying }.collect { if (it && snowAmount > 0f && !snowFall.isRunning) dropSnow() }
+    }
+    // дело выбрано: окно закрылось, и ворон полетел
+    LaunchedEffect(errands) {
+        if (errands == 0 || still || !art.ready) return@LaunchedEffect
+        try {
+            stage.act(byHand = true) {
+                path = FlightPath.random()
+                flight.snapTo(0f)
+                flight.animateTo(1f, tween(path.ms, easing = LinearEasing))
+                atHome()
+            }
+        } finally {
+            // полёт прервали: ворон не зависает в воздухе
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { flight.snapTo(0f) }
+        }
     }
     // говорит — открывает клюв
     LaunchedEffect(stage.saying) {
@@ -336,17 +349,7 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLand
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                 CrowApp.instance.prefs.crowTapped = true
                 Sfx.cawTap()
-                // меню закрыло бы полёт, поэтому сначала ворон летит, потом задания
-                if (still || flight.isRunning || !art.ready) onLanded()
-                else scope.launch {
-                    stage.act(byHand = true) {
-                        path = FlightPath.random()
-                        flight.animateTo(1f, tween(path.ms, easing = LinearEasing))
-                        atHome()
-                        flight.snapTo(0f)
-                    }
-                    onLanded()
-                }
+                onTap()
             },
     )
 }

@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,10 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     val dao = CrowApp.instance.db.cards()
     val card by remember(id) { dao.byId(id) }.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    // что сейчас набрано в правке; null — ничего не поменяли
+    var draft by remember { mutableStateOf<Card?>(null) }
+    var askSave by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf(false) }
     var remindAsk by remember { mutableStateOf(false) }
     var fullImage by remember { mutableStateOf(false) }
@@ -75,11 +79,29 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(id) { dao.cardOpened(id) }
 
     val c = card
+    fun save(c: Card, updated: Card) {
+        // своё название — образец для ИИ, как называть похожие скрины
+        if (updated.title.trim() != c.title.trim() && c.ocrText.isNotBlank()) CrowApp.instance.prefs.rememberTitle(c.ocrText, updated.title)
+        val textChanged = updated.title.trim() != c.title.trim() || updated.summary.trim() != c.summary.trim()
+        val src = when {
+            textChanged -> "manual"
+            updated.category != c.category -> c.movedByHand()
+            else -> c.source
+        }
+        CrowApp.instance.scope.launch {
+            dao.update(updated.copy(source = src))
+            if (updated.category != c.category) CrowApp.instance.teacher.learn(listOf(c), updated.category)
+        }
+        editing = false; draft = null
+    }
+    // «назад» во время правки: сначала спросить, иначе набранное пропадёт
+    fun leaveEdit() { if (draft != null) askSave = true else editing = false }
+    androidx.activity.compose.BackHandler(enabled = editing) { leaveEdit() }
     SecretGate(c?.category, onBack) {
     ForestBackground(dim = 0.78f) {
         Column(Modifier.fillMaxSize()) {
             val cc = CrowApp.instance.catOf(c?.category)
-            TopBar(if (c != null) cc.title else "", onBack) {
+            TopBar(if (c != null) cc.title else "", { if (editing) leaveEdit() else onBack() }) {
                 if (c != null && !editing) {
                     IconButton(onClick = { Sfx.pop(); editing = true }) { Icon(Icons.Filled.Edit, tr("Править", "Edit"), tint = Pal.Text) }
                     IconButton(onClick = { Sfx.pop(); askDelete = true }) { Icon(Icons.Filled.Delete, tr("Удалить", "Delete"), tint = Pal.Text) }
@@ -87,21 +109,7 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             }
             if (c == null) return@Column
             if (editing) {
-                EditCard(c, onCancel = { editing = false }, onSave = { updated ->
-                    // своё название — образец для ИИ, как называть похожие скрины
-                    if (updated.title.trim() != c.title.trim() && c.ocrText.isNotBlank()) CrowApp.instance.prefs.rememberTitle(c.ocrText, updated.title)
-                    val textChanged = updated.title.trim() != c.title.trim() || updated.summary.trim() != c.summary.trim()
-                    val src = when {
-                        textChanged -> "manual"
-                        updated.category != c.category -> c.movedByHand()
-                        else -> c.source
-                    }
-                    CrowApp.instance.scope.launch {
-                        dao.update(updated.copy(source = src))
-                        if (updated.category != c.category) CrowApp.instance.teacher.learn(listOf(c), updated.category)
-                    }
-                    editing = false
-                })
+                EditCard(c, onDraft = { draft = it }, onCancel = { editing = false; draft = null }, onSave = { save(c, it) })
             } else {
                 ViewCard(
                     c,
@@ -144,8 +152,8 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
                 scope.launch { dao.delete(cc); onBack() }
             }
         } catch (e: SecurityException) {
-            val rse = e as? android.app.RecoverableSecurityException
-            if (rse != null) trashLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(rse.userAction.actionIntent.intentSender).build())
+            val rse = if (android.os.Build.VERSION.SDK_INT >= 29) e as? android.app.RecoverableSecurityException else null
+            if (android.os.Build.VERSION.SDK_INT >= 29 && rse != null) trashLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(rse.userAction.actionIntent.intentSender).build())
             else android.widget.Toast.makeText(ctx, tr("Телефон не дал удалить скрин", "The phone didn't allow deleting the screenshot"), android.widget.Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             android.widget.Toast.makeText(ctx, tr("Не получилось удалить скрин: ${e.message}", "Couldn't delete the screenshot: ${e.message}"), android.widget.Toast.LENGTH_SHORT).show()
@@ -187,6 +195,11 @@ fun CardScreen(id: Long, onBack: () -> Unit) {
             containerColor = Pal.Deep,
         )
     }
+    if (askSave && c != null) SaveDialog(
+        onSave = { askSave = false; save(c, draft ?: c) },
+        onDrop = { askSave = false; editing = false; draft = null },
+        onStay = { askSave = false },
+    )
     if (remindAsk && c != null) {
         ReminderDialog(c, onDismiss = { remindAsk = false })
     }
@@ -315,7 +328,7 @@ private fun ViewCard(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            val how = when (c.source) { "ai" -> tr("разобрал ИИ", "sorted by AI"); "manual" -> tr("поправлено тобой", "edited by you"); "folder" -> tr("папку выбрал ты", "folder picked by you"); else -> tr("разобрано без ИИ", "sorted without AI") }
+            val how = when (c.source) { "ai" -> tr("разобрал ИИ", "sorted by AI"); "manual" -> tr("с твоими правками", "edited by you"); "folder" -> tr("папка твоя", "folder picked by you"); else -> tr("разобрано без ИИ", "sorted without AI") }
             Text((if (c.imageUri.isBlank() || c.file.isNotBlank()) tr("Добавлено $date", "Added $date") else tr("Скрин от $date", "Screenshot from $date")) + ", " + how, style = MaterialTheme.typography.bodySmall)
         }
         if (c.source == "link") {
@@ -395,19 +408,24 @@ private fun Stamp(label: String, value: String, back: Color, front: Color, modif
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
-    var title by remember { mutableStateOf(c.title) }
-    var summary by remember { mutableStateOf(c.summary) }
-    var action by remember { mutableStateOf(c.action) }
-    var details by remember { mutableStateOf(c.details) }
-    var link by remember { mutableStateOf(c.link) }
-    var category by remember { mutableStateOf(c.category) }
+private fun EditCard(c: Card, onDraft: (Card?) -> Unit, onCancel: () -> Unit, onSave: (Card) -> Unit) {
+    var title by rememberSaveable { mutableStateOf(c.title) }
+    var summary by rememberSaveable { mutableStateOf(c.summary) }
+    var details by rememberSaveable { mutableStateOf(c.details) }
+    var link by rememberSaveable { mutableStateOf(c.link) }
+    var category by rememberSaveable { mutableStateOf(c.category) }
+    // какой карточка была, когда начали править: ИИ мог поменять её за это время
+    val before = remember { c }
+    val typed = c.copy(title = title.trim(), summary = summary.trim(), details = details.trim(), link = link.trim(), category = category)
+    val changed = title.trim() != before.title.trim() || summary.trim() != before.summary.trim() || details.trim() != before.details.trim() ||
+        link.trim() != before.link.trim() || category != before.category
+    androidx.compose.runtime.SideEffect { onDraft(typed.takeIf { changed }) }
     val cats by CrowApp.instance.categories.collectAsState()
     ScrollColumn(
         Modifier.padding(horizontal = 16.dp).navigationBarsPadding(),
         outer = Modifier.fillMaxSize().imePadding(),
     ) {
-        Text(tr("Категория", "Folder"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
+        Text(tr("Папка", "Folder"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             cats.forEach { cat ->
@@ -421,14 +439,28 @@ private fun EditCard(c: Card, onCancel: () -> Unit, onSave: (Card) -> Unit) {
         Field(tr("Ссылка", "Link"), link) { link = it }
         Spacer(Modifier.height(12.dp))
         GlowButton(tr("Сохранить", "Save")) {
-            onSave(c.copy(title = title.trim(), summary = summary.trim(), action = action.trim(),
-                details = details.trim(), link = link.trim(), category = category))
+            onSave(typed)
         }
         Spacer(Modifier.height(10.dp))
         GhostButton(tr("Отмена", "Cancel"), Modifier.fillMaxWidth(), color = Pal.Muted, onClick = onCancel)
         Spacer(Modifier.height(24.dp))
     }
 }
+
+/** Уходят из правки, а набранное не сохранили. */
+@Composable
+internal fun SaveDialog(onSave: () -> Unit, onDrop: () -> Unit, onStay: () -> Unit) = AlertDialog(
+    onDismissRequest = onStay,
+    containerColor = Pal.Deep,
+    title = { Text(tr("Сохранить правки?", "Save changes?"), style = MaterialTheme.typography.titleMedium) },
+    confirmButton = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostButton(tr("Сохранить", "Save"), Modifier.fillMaxWidth(), onClick = onSave)
+            GhostButton(tr("Не сохранять", "Don't save"), Modifier.fillMaxWidth(), color = Pal.Soft, onClick = onDrop)
+            GhostButton(tr("Править дальше", "Keep editing"), Modifier.fillMaxWidth(), color = Pal.Soft, onClick = onStay)
+        }
+    },
+)
 
 @Composable
 private fun Field(label: String, value: String, lines: Int = 1, onChange: (String) -> Unit) {
@@ -470,15 +502,15 @@ private fun FindDialog(initial: String, onDismiss: () -> Unit, onSearch: (String
     )
 }
 
-/** «Посмотрел», «Прочитал», «Послушал»… вместо безликого «Готово». */
+/** «Посмотрено», «Прочитано»… вместо безликого «Готово». Без «посмотрел»: приложением пользуются не только мужчины. */
 fun doneLabel(category: String) = when (category) {
-    "MOVIES" -> tr("Посмотрел", "Watched")
-    "BOOKS" -> tr("Прочитал", "Read")
-    "MUSIC" -> tr("Послушал", "Listened")
-    "FOOD" -> tr("Сходил / приготовил", "Visited / cooked")
-    "SHOPPING" -> tr("Купил", "Bought")
-    "WORK" -> tr("Откликнулся", "Applied")
-    "FINANCE" -> tr("Оплатил", "Paid")
+    "MOVIES" -> tr("Посмотрено", "Watched")
+    "BOOKS" -> tr("Прочитано", "Read")
+    "MUSIC" -> tr("Послушано", "Listened")
+    "FOOD" -> tr("Попробовано", "Visited / cooked")
+    "SHOPPING" -> tr("Куплено", "Bought")
+    "WORK" -> tr("Отклик отправлен", "Applied")
+    "FINANCE" -> tr("Оплачено", "Paid")
     else -> tr("Готово", "Done")
 }
 

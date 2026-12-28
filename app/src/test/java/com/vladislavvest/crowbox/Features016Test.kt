@@ -58,7 +58,7 @@ class Features016Test {
         val rows = MonthStats.rows(List(6) { c("MOVIES", it == 0) } + c("BOOKS", true) + Card(createdAt = now - 60L * 86_400_000), now)
         assertEquals(6, rows.first { it.key == "MOVIES" }.added)
         assertEquals(7, rows.sumOf { it.added })
-        assertTrue(MonthStats.verdict(rows).contains("Наскринил 6 фильмов, посмотрел 1"))
+        assertTrue(MonthStats.verdict(rows).contains("В планах было 6 фильмов, посмотрено 1"))
     }
 
     @Test fun pin() {

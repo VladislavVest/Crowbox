@@ -62,6 +62,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
         if (hasAccess) next()
     }
     val rec = app.models.recommended
+    val getAi = rememberAiDownload()
 
     ForestBackground(dim = 0.75f) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -137,9 +138,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
                             GlowButton(tr("Начать!", "Let's go!"), Modifier.fillMaxWidth()) { finish() }
                         } else {
                             GlowButton(tr("⬇  Скачать ИИ и начать", "⬇  Download AI and start"), Modifier.fillMaxWidth()) {
-                                if (!app.models.isDownloaded(app.models.kind)) app.models.kind = rec
-                                app.models.download()
-                                finish()
+                                getAi(rec) { finish() }
                             }
                             Spacer(Modifier.height(6.dp))
                             GhostButton(tr("Без ИИ, скачаю потом", "Without AI, I'll download later"), Modifier.fillMaxWidth(), color = Pal.Muted) { finish() }

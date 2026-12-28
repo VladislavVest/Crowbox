@@ -9,14 +9,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,24 +25,69 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.vladislavvest.crowbox.CrowApp
 import com.vladislavvest.crowbox.ai.Lessons
 import com.vladislavvest.crowbox.ai.Teacher
 import com.vladislavvest.crowbox.data.Category
+import com.vladislavvest.crowbox.scan.ruForm
 import com.vladislavvest.crowbox.tr
 
-/** Окошко после ручного переноса: в чём ворон ошибся, что понял и какие ещё карточки похожи. */
+/**
+ * После ручного переноса: строка внизу, что ворон запомнил. Сама прячется, ничего нажимать не надо.
+ * Подробности и похожие карточки в окошке, если на неё нажать.
+ */
 @Composable
-fun LessonDialog() {
+fun LessonBar(modifier: Modifier = Modifier) {
     val teacher = CrowApp.instance.teacher
     val learned by teacher.learned.collectAsState()
-    learned?.let { LessonWindow(it, onClose = teacher::close, onMove = teacher::moveSimilar, onCorrect = teacher::correct) }
+    val l = learned ?: return
+    // null — видна строка, иначе открыто окошко: true сразу с выбором слов
+    var window by remember(l) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(l, window) {
+        if (window != null) return@LaunchedEffect
+        kotlinx.coroutines.delay(if (l.similar.isEmpty()) 7000L else 12000L)
+        if (teacher.learned.value === l) teacher.close()
+    }
+    window?.let { return LessonWindow(l, onClose = teacher::close, onMove = teacher::moveSimilar, onCorrect = teacher::correct, words = it) }
+    LessonLine(l, modifier, onOpen = { window = false }, onWrong = { window = true })
 }
 
 @Composable
-internal fun LessonWindow(l: Teacher.Learned, onClose: () -> Unit, onMove: () -> Unit, onCorrect: (List<Lessons.Clue>) -> Unit) {
-    var choosing by remember(l) { mutableStateOf(false) }
+internal fun LessonLine(l: Teacher.Learned, modifier: Modifier = Modifier, onOpen: () -> Unit, onWrong: () -> Unit) {
+    Column(
+        // внизу карточки главная кнопка, строка встаёт над ней
+        modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 84.dp).fillMaxWidth()
+            .clip(Corner).background(Pal.Teal).clickable(onClick = onOpen).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(lessonShort(l), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (l.words.isNotEmpty()) Chip(if (l.clues.isEmpty()) tr("Подсказать", "Hint") else tr("Не то", "Not it")) { onWrong() }
+        }
+        if (l.similar.isNotEmpty()) {
+            val n = l.similar.size
+            Chip(tr("Ещё $n ${ruForm(n.toLong(), "похожая", "похожие", "похожих")}, посмотреть", "$n more like it, take a look"), Pal.Orange, onOpen)
+        }
+    }
+}
+
+/** Одна строка: куда легла карточка и что ворон запомнил. */
+internal fun lessonShort(l: Teacher.Learned, folder: (String) -> String = { CrowApp.instance.catOf(it).title }): String {
+    val moved = tr("Теперь в «${folder(l.to)}».", "Now in «${folder(l.to)}».")
+    val named = l.clues.take(3).joinToString(", ") { "«${it.word}»" }
+    return when {
+        l.to == Category.OTHER.name -> moved
+        l.clues.isEmpty() -> moved
+        l.clues.size == 1 && !l.picked -> moved + tr(" Ворон приметил слово $named", " The crow noticed the word $named")
+        else -> moved + tr(" Ворон запомнил: $named", " The crow will remember: $named")
+    }
+}
+
+@Composable
+internal fun LessonWindow(l: Teacher.Learned, onClose: () -> Unit, onMove: () -> Unit, onCorrect: (List<Lessons.Clue>) -> Unit, words: Boolean = false) {
+    var choosing by remember(l) { mutableStateOf(words) }
     var chosen by remember(l) { mutableStateOf(l.clues.map { it.stem }.toSet()) }
     AlertDialog(
         onDismissRequest = onClose,

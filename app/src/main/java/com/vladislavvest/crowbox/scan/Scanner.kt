@@ -348,7 +348,7 @@ class Scanner(private val app: CrowApp) {
                         lastResult = tr("Вижу $seen ${pictureWord(seen)} $period, но не понял, какие из них скриншоты", "I see $seen pictures $period, but can't tell which are screenshots"),
                         askFolder = true,
                     )
-                    else -> Progress(lastResult = tr("Новых картинок $period нет. Можно пересмотреть скрины за больший срок в Меню ☰ → Скриншоты.", "No new pictures $period. You can re-sort screenshots for a longer period in Menu ☰ → Screenshots."), deed = "none")
+                    else -> Progress(lastResult = tr("Новых картинок $period нет. Скрины постарше разберу кнопкой «За период».", "No new pictures $period. For older screenshots tap «By period»."), deed = "none")
                 }
                 return
             }
@@ -391,7 +391,7 @@ class Scanner(private val app: CrowApp) {
             }
             _progress.value = Progress(
                 lastResult = (if (created > 0) tr("Добавлено карточек: $created. ${addedSummary()}", "Cards added: $created. ${addedSummary()}") else tr("Новых карточек нет", "No new cards")) +
-                    if (dupes > 0) tr("\nЕщё $dupes скринов оказались повторами того, что уже есть, их пропустил", "\n$dupes more screenshots were duplicates of existing ones, skipped them") else "",
+                    if (dupes > 0) tr("\nЕщё $dupes ${ruForm(dupes.toLong(), "скрин уже есть", "скрина уже есть", "скринов уже есть")} среди карточек, пропустил", "\nSkipped $dupes, already among your cards") else "",
                 added = created > 0, deed = if (created > 0) "new" else "none",
             )
             if (created > 0) com.vladislavvest.crowbox.ui.Sfx.caw()

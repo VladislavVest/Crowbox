@@ -142,7 +142,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        if (showDone) tr("Здесь появятся карточки, которые ты отметишь кружочком ✓ как сделанные", "Cards you mark as done with the ✓ circle will appear here")
+                        if (showDone) tr("Здесь появятся карточки, отмеченные кружочком ✓", "Cards you mark as done with the ✓ circle will appear here")
                         else tr("Здесь пока пусто. Нажми «Проверить новые скрины» на главном экране.", "Nothing here yet. Tap «Check new screenshots» on the home screen."),
                         style = MaterialTheme.typography.bodyMedium,
                     )

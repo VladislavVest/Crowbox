@@ -76,6 +76,16 @@ class Prefs(ctx: Context) {
         get() = sp.getLong("modelDownloadId", -1L)
         set(v) = sp.edit { putLong("modelDownloadId", v) }
 
+    /** Какая модель качается: выбор могли поменять до того, как она скачалась. */
+    var modelDownloadKind: String
+        get() = sp.getString("modelDownloadKind", "") ?: ""
+        set(v) = sp.edit { putString("modelDownloadKind", v) }
+
+    /** В какой день показали заставку: одного раза в день хватит. */
+    var splashDay: String
+        get() = sp.getString("splashDay", "") ?: ""
+        set(v) = sp.edit { putString("splashDay", v) }
+
     var sound: Boolean
         get() = sp.getBoolean("sound", true)
         set(v) = sp.edit { putBoolean("sound", v) }

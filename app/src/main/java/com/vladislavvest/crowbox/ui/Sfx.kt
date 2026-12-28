@@ -50,6 +50,12 @@ object Sfx {
         introPlayer = runCatching { android.media.MediaPlayer.create(CrowApp.instance, com.vladislavvest.crowbox.R.raw.intro) }.getOrNull()?.apply { setVolume(v, v); start() }
     }
 
+    /** Заставка кончается раньше звука: он затихает вместе с картинкой, [k] от 1 до 0. */
+    fun fadeIntro(k: Float) {
+        val v = (CrowApp.instance.prefs.soundVolume * 6f).coerceIn(0.1f, 0.7f) * k
+        introPlayer?.let { runCatching { it.setVolume(v, v) } }
+    }
+
     fun stopIntro() {
         introPlayer?.let { runCatching { it.release() } }
         introPlayer = null
