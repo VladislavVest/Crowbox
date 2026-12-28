@@ -183,21 +183,30 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLand
     }
     val art = rememberFlyingArt(skin)
     suspend fun shake() {
-        puff.animateTo(1f, tween(140))
-        tilt.animateTo(4f, tween(60)); tilt.animateTo(-4f, tween(90)); tilt.animateTo(2f, tween(80)); tilt.animateTo(0f, tween(80))
+        puff.animateTo(1f, tween(160))
+        for (d in listOf(7f, -7f, 6f, -5f, 3f)) tilt.animateTo(d, tween(75))
+        tilt.animateTo(0f, tween(80))
         puff.animateTo(0f, tween(220))
     }
     suspend fun dropSnow() { snowFall.snapTo(0f); snowFall.animateTo(1f, tween(900, easing = LinearEasing)); snowAmount = 0f; snowFall.snapTo(0f) }
+    // полетел или встал в другую позу: снег на спине лежал бы мимо, поэтому осыпается
+    LaunchedEffect(snowOn) {
+        androidx.compose.runtime.snapshotFlow { stage.pose != null || flying }.collect { if (it && snowAmount > 0f && !snowFall.isRunning) dropSnow() }
+    }
     // говорит — открывает клюв
     LaunchedEffect(stage.saying) {
-        if (stage.saying != null && !still && !stage.busy && !flight.isRunning) stage.act { caw(2) }
+        if (stage.saying != null && !still && !stage.busy && !flight.isRunning && snowAmount < 0.1f) stage.act { caw(2) }
     }
     // всё ниже работает, только пока экран открыт (при свёрнутом приложении ничего не считается)
     LaunchedEffect(snowOn, still) {
         if (!snowOn) { snowAmount = 0f; return@LaunchedEffect }
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            var had = false
             while (true) {
+                // стряхнул — минуту-другую ходит чистый, потом его засыпает снова
+                if (had && snowAmount == 0f) kotlinx.coroutines.delay(60_000L + Random.nextLong(60_000L))
                 kotlinx.coroutines.delay(7000)
+                had = true
                 if (snowAmount < 1f) snowAmount = (snowAmount + 0.12f).coerceAtMost(1f)
             }
         }
@@ -208,23 +217,25 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLand
             // приложение свернули посреди дела — ворон снова на своём месте
             if (!stage.busy) stage.atHome()
             var last = -1
+            var grumbled = false
             while (true) {
                 kotlinx.coroutines.delay(4000L + Random.nextLong(6000L))
                 Cheese.refill(System.currentTimeMillis())
                 // просит поддержать автора: стоит на месте, чтобы облачко с кнопкой не прыгало за ним
                 if (flight.isRunning || stage.busy || (stage.asking && stage.saying != null)) continue
-                // много снега — ворон стряхивает его
-                if (snowAmount > 0.6f && Random.nextInt(3) > 0) {
+                // много снега — ворон стряхивает его и ворчит на погоду, если не занят другим разговором
+                if (snowAmount > 0.7f) {
                     launch { dropSnow() }
-                    shake(); last = 2; continue
+                    shake(); last = 2
+                    if (stage.saying == null && (!grumbled || Random.nextInt(2) == 0)) { grumbled = true; com.vladislavvest.crowbox.data.CrowDeeds.say("snow") }
+                    continue
                 }
-                val all = 5 + CrowStage.KINDS
+                // пока снег копится, ворон только стоит и поглядывает: иначе он стряхивал бы его, не накопив
+                val all = if (snowAmount > 0.1f) 5 else 5 + CrowStage.KINDS
                 var move = Random.nextInt(all)
                 if (move == last) move = (move + 1) % all
                 last = move
                 if (move >= 5) {
-                    // в других позах снег на спине лежал бы мимо: сначала стряхнёт
-                    if (snowAmount > 0.01f) { launch { dropSnow() }; shake(); kotlinx.coroutines.delay(700) }
                     // человек может прервать ворона, это не должно остановить остальную жизнь
                     if (art.poses != null) launch { stage.idle(move - 5) }.join()
                     continue
@@ -239,10 +250,7 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLand
                     1 -> repeat(2) { // переступил с лапы на лапу
                         hop.animateTo(-3f, tween(110)); hop.animateTo(0f, tween(130))
                     }
-                    2 -> {
-                        if (snowAmount > 0.15f) launch { dropSnow() }
-                        shake()
-                    }
+                    2 -> if (snowAmount < 0.1f) shake() // со снегом встряхнётся, когда накопится
                     3 -> { // оглянулся в другую сторону
                         look.animateTo(-1f, tween(180))
                         kotlinx.coroutines.delay(900)
@@ -268,6 +276,19 @@ fun FlyingCrow(size: Dp, stage: CrowStage, modifier: Modifier = Modifier, onLand
                 stage.density = density.density
                 stage.side = c.size.width.toFloat()
                 stage.header?.takeIf { it.isAttached }?.let { stage.home = it.localPositionOf(c, Offset.Zero) }
+            }
+            .drawWithContent {
+                drawContent()
+                val t = snowFall.value
+                if (t <= 0f || snowAmount < 0.3f) return@drawWithContent
+                // комья летят со спины в стороны и падают
+                val s = this.size.width
+                for (n in 0 until 16) {
+                    val from = n / 15f
+                    val x = s * (0.18f + 0.56f * from + (from - 0.5f) * 0.7f * t)
+                    val y = s * (0.72f - 0.3f * from - (0.1f + n % 4 * 0.05f) * sin(PI.toFloat() * t) + 0.35f * t * t)
+                    drawCircle(Color.White, (1.4f + n % 3 * 0.9f) * density.density, Offset(x, y), alpha = (1f - t * t) * 0.95f)
+                }
             }
             .graphicsLayer {
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, CrowStage.PIVOT)

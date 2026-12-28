@@ -490,7 +490,12 @@ private fun HomeHeader(scroll: () -> Float, hint: String?, onCrow: () -> Unit, o
             // видно, что ворону можно дать дело: это кнопка, а не подпись
             if (hint == null) {
                 Spacer(Modifier.height(4.dp))
-                Chip(tr("Задания ворону", "Crow tasks"), Pal.Orange, onClick = onCrow)
+                // с крупным шрифтом кнопка доставала бы до лап ворона
+                val d = LocalDensity.current
+                val cap = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 350) 1f else 1.15f
+                androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(cap))) {
+                    Chip(tr("Задания ворону", "Crow tasks"), Pal.Orange, onClick = onCrow)
+                }
             } else Text(hint, style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
         FlyingCrow(212.dp, stage, Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-14).dp)) { onCrow() }
