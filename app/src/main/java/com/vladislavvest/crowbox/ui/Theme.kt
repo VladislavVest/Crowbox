@@ -44,7 +44,7 @@ enum class Look(
         0xFFF0C46A, 0xFFB93A3A, 0xFF43718A, 0xFFEAF1F3, 0xFFF4F7F7, 0xFFDDE8EC, 0xFFADC3CD, 0xFFFBF6E6, 0xFF93B4C3),
     PUMPKIN("pumpkin", "Хэллоуин", "Halloween", 0xFF1A1020, 0xFF281932, 0xFF40294E, 0xFF55325F, 0xFF3D2449, 0xFF291735, 0xFF22152B, 0xFF4A2B55,
         0xFFF0953A, 0xFFC4511F, 0xFF6A4580, 0xFFF0DDB8, 0xFFF6E8CF, 0xFFE6D5C6, 0xFFBBA6BE, 0xFFF3A94E, 0xFF744A6E),
-    /** Вид до 0.2.4: ночной лес на весь экран, свечение, цветные значки. Включается кнопкой «Вернуть старый стиль». */
+    /** Вид до 0.2.4: ночной лес на весь экран, свечение, цветные значки. Стоит изначально, новый включают в «Вид и звук». */
     OLD("old", "Старый стиль", "Old style", 0xFF070910, 0xFF0B0E17, 0xFF1B243B, 0xFF1B243B, 0xFF0B0E17, 0xFF0B0E17, 0xFF070910, 0xFF1B243B,
         0xFFFF9F43, 0xFFD35400, 0xFF2A3A5E, 0xFFFDE68A, 0xFFF3F4F6, 0xFFE2E8F0, 0xFF94A3B8, 0xFFFDE68A, 0xFF1B243B);
 
@@ -60,7 +60,7 @@ enum class Look(
 
 /** Цвета выбранной темы. Сменили [look] — все экраны сразу перекрасились. */
 object Pal {
-    var look by mutableStateOf(Look.FOREST)
+    var look by mutableStateOf(Look.OLD)
 
     /** Старый стиль: свои шрифты, фон, кнопки и плитки, остальное общее. */
     val old get() = look == Look.OLD

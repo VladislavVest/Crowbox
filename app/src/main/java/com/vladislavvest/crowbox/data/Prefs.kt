@@ -319,9 +319,9 @@ class Prefs(ctx: Context) {
         get() = sp.getStringSet("keepGone", null) ?: emptySet()
         set(v) = sp.edit { putStringSet("keepGone", v) }
 
-    /** Включён старый стиль (вид до 0.2.4). Тема нового стиля при этом не теряется. */
+    /** Старый стиль (вид до 0.2.4), включён у всех изначально; новый включают в «Вид и звук». Тема нового стиля при этом не теряется. */
     var oldStyle: Boolean
-        get() = sp.getBoolean("oldStyle", false)
+        get() = sp.getBoolean("oldStyle", true)
         set(v) = sp.edit { putBoolean("oldStyle", v) }
     val shownLook get() = if (oldStyle) "old" else look
     /** Тема оформления: forest, night, winter, pumpkin (ui/Theme.kt). */
