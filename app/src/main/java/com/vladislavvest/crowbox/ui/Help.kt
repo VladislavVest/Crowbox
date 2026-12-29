@@ -47,8 +47,8 @@ private val pages get() = listOfNotNull(
     ),
     HelpPage(
         "📸", tr("Скрины и документы", "Screenshots and documents"),
-        tr("❓ Как разобрать новые скрины?\nПросто открой Crowbox, я проверю сам. Или нажми «Проверить новые скрины» на главном.\n\n❓ Как разобрать старые?\nНа главном «📅 За период»: неделя, месяц, год или всё время.\n\n❓ Как добавить картинку или ссылку?\nНа главном «＋ Картинка». Или в любом приложении «Поделиться» → Crowbox.\n\n❓ А документы?\n${if (DOCS) "На главном нажми «📄 Найти PDF, Word и Excel»: я загляну в «Загрузки» и дальше буду находить новые сам. Или пришли" else "Пришли"} файл через «Поделиться» → Crowbox. Читаю PDF, Word и Excel (.xlsx).\n\n❓ Я не вижу свои скрины\nМеню ☰ → Скриншоты → «Показать папки на телефоне» и отметь папку со скринами.",
-            "❓ How to sort new screenshots?\nJust open Crowbox, I check by myself. Or tap «Check new screenshots» on the home screen.\n\n❓ How to sort old ones?\nOn the home screen «📅 By period»: a week, a month, a year or all time.\n\n❓ How to add a picture or a link?\nOn the home screen «＋ Picture». Or in any app: «Share» → Crowbox.\n\n❓ And documents?\n${if (DOCS) "On the home screen tap «📄 Find PDF, Word and Excel»: I will look into Downloads and find new ones by myself. Or send" else "Send"} a file with «Share» → Crowbox. I read PDF, Word and Excel (.xlsx).\n\n❓ I don't see my screenshots\nMenu ☰ → Screenshots → «Show folders on the phone» and tick the screenshot folder."),
+        tr("❓ Как разобрать новые скрины?\nПросто открой Crowbox, я проверю сам. Или нажми «Проверить новые скрины» на главном.\n\n❓ Как разобрать старые?\nНа главном «📅 За период»: неделя, месяц, год или всё время.\n\n❓ Как добавить картинку или ссылку?\nНа главном «＋ Картинка». Или в любом приложении «Поделиться» → Crowbox.\n\n❓ А документы?\n${if (DOCS) "На главном нажми «📄 Найти PDF, Word и Excel»: я загляну в «Загрузки» и «Документы» и дальше буду находить новые сам. Файлы лежат в другом месте? Меню ☰ → «📸 Скриншоты» → «Добавить папку». Или пришли" else "Пришли"} файл через «Поделиться» → Crowbox. Читаю PDF, Word и Excel (.xlsx).\n\n❓ Я не вижу свои скрины\nМеню ☰ → Скриншоты → «Показать папки на телефоне» и отметь папку со скринами.",
+            "❓ How to sort new screenshots?\nJust open Crowbox, I check by myself. Or tap «Check new screenshots» on the home screen.\n\n❓ How to sort old ones?\nOn the home screen «📅 By period»: a week, a month, a year or all time.\n\n❓ How to add a picture or a link?\nOn the home screen «＋ Picture». Or in any app: «Share» → Crowbox.\n\n❓ And documents?\n${if (DOCS) "On the home screen tap «📄 Find PDF, Word and Excel»: I will look into Downloads and Documents and find new ones by myself. Files are somewhere else? Menu ☰ → «📸 Screenshots» → «Add a folder». Or send" else "Send"} a file with «Share» → Crowbox. I read PDF, Word and Excel (.xlsx).\n\n❓ I don't see my screenshots\nMenu ☰ → Screenshots → «Show folders on the phone» and tick the screenshot folder."),
     ),
     HelpPage(
         "✏️", tr("Карточки", "Cards"),
@@ -82,23 +82,24 @@ private val pages get() = listOfNotNull(
     ),
     HelpPage(
         "🎨", tr("Вид, звук и сам ворон", "Look, sound and the crow"),
-        tr("❓ Как сменить оформление?\nМеню ☰ → «🎨 Вид и звук» → «Тема»: четыре на выбор. Там же другой ворон, снег, свои обои и звуки.\n\n❓ Ворон слишком много болтает\nТам же выключи «💬 Ворон болтает».\n\n❓ Где язык и размер букв?\nМеню ☰ → «🌐 Язык и текст».\n\n❓ Что ещё можно потрогать?\nЛуну: она показывает настоящую фазу. А вот сыр в названии лучше не трогай. Он мой.",
-            "❓ How to change the look?\nMenu ☰ → «🎨 Look and sound» → «Theme»: four to choose from. Another crow, snow, your own wallpaper and sounds are there too.\n\n❓ The crow talks too much\nTurn off «💬 Chatty crow» in the same place.\n\n❓ Where are the language and text size?\nMenu ☰ → «🌐 Language and text».\n\n❓ What else can I touch?\nThe moon: it shows the real phase. But better leave the cheese in the title alone. It's mine."),
+        tr("❓ Как сменить оформление?\nМеню ☰ → «🎨 Вид и звук» → «Включить новый стиль»: в нём четыре темы. Той же кнопкой вернёшь старый. Там же другой ворон, снег, свои обои и звуки.\n\n❓ Ворон слишком много болтает\nТам же выключи «💬 Ворон болтает».\n\n❓ Где язык и размер букв?\nМеню ☰ → «🌐 Язык и текст».\n\n❓ Что ещё можно потрогать?\nЛуну: она показывает настоящую фазу. А вот сыр в названии лучше не трогай. Он мой.",
+            "❓ How to change the look?\nMenu ☰ → «🎨 Look and sound» → «Use the new style»: it has four themes. The same button brings the old one back. Another crow, snow, your own wallpaper and sounds are there too.\n\n❓ The crow talks too much\nTurn off «💬 Chatty crow» in the same place.\n\n❓ Where are the language and text size?\nMenu ☰ → «🌐 Language and text».\n\n❓ What else can I touch?\nThe moon: it shows the real phase. But better leave the cheese in the title alone. It's mine."),
     ),
 )
 
 /** Что нового в этой версии. Меняешь список — меняй и номер, тогда его покажут один раз. */
-private const val NEWS = "0.2.4 c"
+private const val NEWS = "0.2.5 a"
 
 private class News(val icon: String, val what: String, val where: String)
 
 private val news get() = listOfNotNull(
+    News("🎨", tr("Вернул старый стиль. Новый тоже остался", "The old style is back. The new one is still here"), tr("Меню ☰ → «Вид и звук» → «Включить новый стиль»", "Menu ☰ → «Look and sound» → «Use the new style»")),
+    if (!DOCS) null else News("📁", tr("Ищу документы и в твоих папках", "I look for documents in your own folders too"), tr("Меню ☰ → «Скриншоты» → «Добавить папку»", "Menu ☰ → «Screenshots» → «Add a folder»")),
     News("📄", tr("Нахожу и читаю PDF, Word и Excel", "I find and read PDF, Word and Excel"), if (DOCS) tr("главный экран → «Найти PDF, Word и Excel»", "home screen → «Find PDF, Word and Excel»") else tr("в другом приложении «Поделиться» → Crowbox", "in another app «Share» → Crowbox")),
     if (!WATCH) null else News("⏰", tr("Каркаю, если засидишься в ТикТоке, Ютубе или Инсте", "I caw if you scroll TikTok, YouTube or Instagram too long"), tr("«Задания ворону» → «⏱ Посторожи меня в соцсетях»", "«Crow tasks» → «⏱ Keep an eye on my social media»")),
     News("🎓", tr("Учусь, когда ты перекладываешь карточку: внизу строка, что я запомнил", "I learn when you move a card: a line at the bottom says what I'll remember"), tr("карточка → строчка «📁 Папка»", "card → the «📁 Folder» line")),
     News("🔁", tr("Повторы сначала показываю, а убираю после твоего «да»", "I show duplicates first and remove them only when you say so"), tr("«Задания ворону» → «🔁 Найди повторы»", "«Crow tasks» → «🔁 Find duplicates»")),
     News("🧠", tr("Видно, что ИИ проверяет и что он поменял", "You can see what the AI is checking and what it changed"), tr("главный экран, пока ИИ работает", "home screen, while the AI is working")),
-    News("🎨", tr("Новый вид и четыре темы", "New look and four themes"), tr("Меню ☰ → «Вид и звук»", "Menu ☰ → «Look and sound»")),
     News("🗂", tr("Папки можно таскать пальцем", "Drag folders with your finger"), tr("главный экран: зажми плитку и веди", "home screen: hold a tile and move it")),
     News("🧹", tr("Убираю карточки, если скрин удалён", "I remove cards of deleted screenshots"), tr("само при проверке, вернуть можно там же", "by itself during a check, with an undo")),
     News("🔔", tr("Напомню, когда кончается пробная подписка", "I remind you when a free trial ends"), tr("само, если на скрине есть срок", "by itself if the screenshot has a date")),

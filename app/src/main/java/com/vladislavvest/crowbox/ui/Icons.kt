@@ -52,6 +52,17 @@ private object Icons {
     )
     val AT: Map<String, Int> = ORDER.withIndex().associate { (i, s) -> s to i } + listOf("🗝" to "🔑", "🔎" to "🔍", "📷" to "📸", "📁" to "🗂", "🧽" to "🧹", "✗" to "✕", "▾" to "▼").associate { (a, b) -> a to ORDER.indexOf(b) }
 
+    /** Цветные картинки старого стиля: icons_old.webp, 8 в ряд по 112 точек. Чего там нет, берём из плоских. */
+    const val OLD_CELL = 112
+    const val OLD_COLS = 8
+    private val OLD_ORDER = listOf(
+        "🎬", "📚", "🎧", "🎮", "🍜", "🛍", "💼", "💳", "💡", "✨", "😂", "📦",
+        "🧠", "📸", "🎨", "🌐", "🔔", "🔒", "🔄", "🧡", "❓", "💬", "🔍", "🧹", "🔁", "🎲", "📊",
+        "🪹", "🪺", "💎", "🏰", "🪶", "🔮", "🪙", "🔑", "💍", "👑", "🎃",
+    )
+    /** Номер плоского значка → номер цветной картинки. */
+    val OLD: Map<Int, Int> = OLD_ORDER.withIndex().associate { (i, s) -> ORDER.indexOf(s) to i }
+
     /** Куски строки: обычный текст или номер картинки. */
     fun split(text: String): List<Any> {
         val out = mutableListOf<Any>()
@@ -80,13 +91,17 @@ private object Icons {
 
 @Composable
 private fun Picture(n: Int, modifier: Modifier, color: Color) {
-    val sheet = ImageBitmap.imageResource(R.drawable.icons)
+    val was = if (Pal.old) Icons.OLD[n] else null
+    val sheet = ImageBitmap.imageResource(if (was != null) R.drawable.icons_old else R.drawable.icons)
+    val at = was ?: n
+    val cell = if (was != null) Icons.OLD_CELL else Icons.CELL
+    val cols = if (was != null) Icons.OLD_COLS else Icons.COLS
     Canvas(modifier) {
         val d = min(size.width, size.height)
         drawImage(
-            sheet, IntOffset(n % Icons.COLS * Icons.CELL, n / Icons.COLS * Icons.CELL), IntSize(Icons.CELL, Icons.CELL),
+            sheet, IntOffset(at % cols * cell, at / cols * cell), IntSize(cell, cell),
             IntOffset(((size.width - d) / 2).toInt(), ((size.height - d) / 2).toInt()), IntSize(d.toInt(), d.toInt()),
-            colorFilter = ColorFilter.tint(color), filterQuality = FilterQuality.High,
+            colorFilter = if (was != null) null else ColorFilter.tint(color), filterQuality = FilterQuality.High,
         )
     }
 }

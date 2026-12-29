@@ -297,7 +297,7 @@ internal fun Moon(modifier: Modifier) {
 }
 
 /** Освещённая часть диска: край-полукруг со стороны солнца и терминатор-эллипс. */
-private fun moonLitPath(c: Offset, r: Float, illum: Float, waxing: Boolean): Path {
+internal fun moonLitPath(c: Offset, r: Float, illum: Float, waxing: Boolean): Path {
     val disc = Path().apply { addOval(Rect(c, r)) }
     if (illum > 0.985f) return disc
     // половина диска со стороны света: растущая — справа, убывающая — слева

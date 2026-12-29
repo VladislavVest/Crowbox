@@ -493,8 +493,8 @@ fun CrowCheer(modifier: Modifier = Modifier) {
     ) {
         said?.takeIf { it.deed == "done" }?.let {
             androidx.compose.foundation.layout.Box(
-                Modifier.widthIn(max = 220.dp).clip(Corner).background(Pal.Paper).padding(horizontal = 12.dp, vertical = 8.dp),
-            ) { Text(it.text, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = Pal.Night) }
+                Modifier.widthIn(max = 220.dp).clip(Corner).background(Pal.Say).padding(horizontal = 12.dp, vertical = 8.dp),
+            ) { Text(it.text, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = Pal.SayText) }
         }
         CrowPicture(Modifier.size(64.dp).graphicsLayer { translationY = hop.value * d })
     }

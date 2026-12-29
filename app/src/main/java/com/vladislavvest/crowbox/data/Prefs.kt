@@ -319,6 +319,11 @@ class Prefs(ctx: Context) {
         get() = sp.getStringSet("keepGone", null) ?: emptySet()
         set(v) = sp.edit { putStringSet("keepGone", v) }
 
+    /** Старый стиль (вид до 0.2.4), включён у всех изначально; новый включают в «Вид и звук». Тема нового стиля при этом не теряется. */
+    var oldStyle: Boolean
+        get() = sp.getBoolean("oldStyle", true)
+        set(v) = sp.edit { putBoolean("oldStyle", v) }
+    val shownLook get() = if (oldStyle) "old" else look
     /** Тема оформления: forest, night, winter, pumpkin (ui/Theme.kt). */
     var look: String
         get() = sp.getString("look", "forest") ?: "forest"
@@ -357,6 +362,11 @@ class Prefs(ctx: Context) {
     var docsWaiting: Boolean
         get() = sp.getBoolean("docsWaiting", false)
         set(v) = sp.edit { putBoolean("docsWaiting", v) }
+
+    /** Папки, которые человек добавил к «Загрузкам» и «Документам» (полные пути, по порядку). */
+    var docFolders: List<String>
+        get() = sp.getString("docFolders", "").orEmpty().split('\n').filter { it.isNotEmpty() }
+        set(v) = sp.edit { putString("docFolders", v.joinToString("\n")) }
 
     /** Документы, которые ворон уже смотрел (пути). */
     var docsSeen: Set<String>

@@ -54,6 +54,9 @@ object Cheese {
     private const val CALM = 60_000L
 }
 
+/** Крошка сыра: насколько отлетела вбок от кусочка [from], размер, оттенок. */
+class Crumb(val dx: Float, val r: Float, val tint: Int, val from: Int)
+
 /**
  * Жизнь ворона на главном: где он стоит, в какой позе и что делает сейчас.
  * Смещения считаются от его обычного места и читаются только при рисовании, экран не пересобирается.
@@ -71,6 +74,20 @@ class CrowStage {
     /** Крошки летят от кусочка [crumbsAt], 0..1. */
     var crumbs by mutableFloatStateOf(0f)
     var crumbsAt by mutableIntStateOf(0)
+    /** Крошки, которые сейчас летят, и те, что уже лежат под вывеской. */
+    var falling by mutableStateOf(emptyList<Crumb>())
+    val lying = mutableStateListOf<Crumb>()
+    private var lastCrumb = 0L
+
+    private fun drop(i: Int): List<Crumb> = List(5) { Crumb((Random.nextFloat() - 0.5f) * 46 * density, (1.3f + Random.nextFloat() * 1.5f) * density, Random.nextInt(3), i) }
+    private fun settle(new: List<Crumb>) {
+        lying += new
+        while (lying.size > 40) lying.removeAt(0)
+        lastCrumb = System.currentTimeMillis()
+    }
+    /** Полежали и пропали: ворон подъедает по одной, когда сыр давно не трогали. */
+    fun tidyCrumbs(now: Long) { if (lying.isNotEmpty() && now - lastCrumb > CRUMBS_LIE) lying.removeAt(0) }
+
     /** Что сейчас написано в облачке: ворон открывает клюв, когда говорит. */
     var saying by mutableStateOf<String?>(null)
     /** В облачке просьба поддержать автора: под фразой кнопка. */
@@ -156,9 +173,11 @@ class CrowStage {
         repeat(times) { n ->
             pose = Pose.PECK
             crumbsAt = i
+            falling = drop(i)
             if (bite && n == 0) Cheese.bite(i)
-            animate(0f, 1f, animationSpec = tween(330, easing = LinearEasing)) { t, _ -> crumbs = t }
+            animate(0f, 1f, animationSpec = tween(420, easing = LinearEasing)) { t, _ -> crumbs = t }
             crumbs = 0f
+            settle(falling)
             hold(Pose.CROUCH, 130)
         }
         pose = null
@@ -169,7 +188,7 @@ class CrowStage {
         val anger = Cheese.anger(System.currentTimeMillis())
         CrowDeeds.say("cheese$anger")
         Sfx.cawTap()
-        if (still) { Cheese.bite(i); return }
+        if (still) { Cheese.bite(i); settle(drop(i)); return }
         act(byHand = true) {
             // прыжок могли прервать на полпути
             if (!onSign && y != 0f) atHome()
@@ -216,6 +235,7 @@ class CrowStage {
 
     companion object {
         const val KINDS = 6
+        private const val CRUMBS_LIE = 60_000L
         /** На вывеске ворон чуть меньше, чтобы на ней поместиться. */
         const val SMALL = 0.72f
         /** Вокруг какой высоты он наклоняется, где лапы и где кончик клюва, когда клюёт (доли холста). */

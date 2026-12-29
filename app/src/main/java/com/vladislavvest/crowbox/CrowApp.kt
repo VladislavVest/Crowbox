@@ -133,7 +133,7 @@ class CrowApp : Application() {
         instance = this
         L.apply(prefs.lang)
         textScale.value = prefs.textScale
-        com.vladislavvest.crowbox.ui.Pal.look = com.vladislavvest.crowbox.ui.Look.of(prefs.look)
+        com.vladislavvest.crowbox.ui.Pal.look = com.vladislavvest.crowbox.ui.Look.of(prefs.shownLook)
         bgDim.value = prefs.bgDim
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)

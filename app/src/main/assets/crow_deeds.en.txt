@@ -230,3 +230,77 @@ snow|The snow is gone, the grudge remains
 snow|Next time I'm shaking it all onto your screen
 snow|I'd love some hot tea. And a plate of cheese. No? Figures
 snow|It's not grey hair! It's precipitation!
+
+# Idle talk: about the one who is looking
+you|I see you
+you|I see you. And your {cards} too
+you|You again. I'm happy, it's just my face
+you|Pretending it's business? Sure, sure
+you|Don't stare. I was staring first
+you|Just sitting? Same here
+you|I know why you're here. You don't, but I do
+you|You have {cards}. I have one head. Think about it
+you|Who took screenshots and forgot again? I'm not pointing a wing
+you|A screenshot at 3 a.m.? I won't tell anyone
+you|I keep your secrets. While the cheese lasts
+you|Blink if you need help with your gallery
+you|You blink. I count. Just so you know
+you|Finger rested? Then keep tapping
+you|I remember every screenshot. You remember none. Dream team
+you|«I'll check it later» - is that a motto or a diagnosis?
+you|{cards} in the nest. Someone is stocking up for winter
+you|You scroll, I judge. To each their own
+you|Nice pose. Just straighten your back
+you|Sit up straight. Yes, I see that too
+you|Your tea went cold while you're here. Just saying
+you|You're my favorite human. I haven't met others, but still
+you|Staring contest. First to blink sorts the gallery
+you|You save movies fast. When do we watch them?
+you|Saving a recipe is easy. Who's cooking it, me?
+you|You think I'm just a bird. Correct, but hurtful
+you|I know you by your fingerprint. On the screen. Wipe it
+you|Wipe the screen. I can hardly see you from here
+you|Admit it, you don't recognize half of your screenshots
+you|You came for a minute ten minutes ago
+you|Don't put the phone in your pocket. It's dark and full of crumbs
+you|I'd sort your closet too. But I only have claws
+you|Who's a good human? Who sorts screenshots? Almost you
+you|You're yawning. I can hear it from here
+you|I do the work, and somehow you get tired
+you|I don't spy. I keep an eye on things. The difference is the pay
+you|Know what we have in common? We both drag everything home
+you|Be honest, did we need the socks screenshot?
+you|You can't fool a crow. But you can bribe one. With cheese
+you|You close me, but I don't leave. It just gets dark
+
+# Idle talk: about cheese
+cheese0|There are two cheeses in the sign. I recount them hourly
+cheese0|I smell cheese. Not a hint. A warning
+cheese0|Thinking about cheese. Don't interrupt, it's important
+cheese0|They say cheese isn't happiness. Who says? Hungry people
+cheese0|Trading three of your screenshots for one slice. Fine, two
+cheese0|Why does cheese have holes? I was checking it
+cheese0|A hole in cheese is cheese too. Just already mine
+cheese0|Someone is looking at my cheese. I won't say who. You
+cheese0|Keep that finger away from the cheese. I'm watching it
+cheese0|Plan for today: cheese, screenshots, cheese
+cheese0|The doctor said less cheese. I no longer see that doctor
+cheese0|Everything is under control. Except my appetite
+cheese0|If the cheese goes missing, I know where you live. In this phone
+cheese0|Cheese isn't stolen. It's rescued from loneliness
+cheese0|The mice wrote a petition. I ate it. It smelled of cheese
+cheese0|Cheese can be shared. But I won't
+cheese0|My heart is in two pieces. Both are in the sign
+cheese0|If I were cheese, I wouldn't eat myself. For a while
+cheese0|Cheese ages beautifully. Learn while I'm in a good mood
+cheese0|Make a «Cheese» folder. It's for work
+cheese0|Take a screenshot of cheese. I'll check if it's real
+cheese0|Quiet. Hear that? The cheese is calling my name
+cheese0|Not everything yellow is cheese. Tested on a light bulb
+cheese0|I take my salary in cheese. The advance too
+cheese0|I barely touched the cheese today. Proud of myself for a minute now
+cheese0|You may pet me. You may not pet the cheese
+cheese0|The best way to keep cheese is to eat it first
+cheese0|Leave the crumbs. They're for a rainy day
+cheese0|I'm not greedy. There's little cheese and a lot of me
+cheese0|The moon is cheese too. I'll fly over and check
