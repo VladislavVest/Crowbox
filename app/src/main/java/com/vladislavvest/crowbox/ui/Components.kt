@@ -310,7 +310,8 @@ fun ScrollColumn(
 
 @Composable
 fun ScrollHint(state: androidx.compose.foundation.ScrollState, modifier: Modifier = Modifier) {
-    val more = state.maxValue > 0 && state.value < state.maxValue - 48
+    // пока высоту не посчитали, maxValue огромный: стрелка мелькала бы в каждом окне
+    val more = state.maxValue in 1 until Int.MAX_VALUE && state.value < state.maxValue - 48
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     androidx.compose.animation.AnimatedVisibility(more, modifier, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
         Box(

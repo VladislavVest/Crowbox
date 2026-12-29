@@ -29,4 +29,32 @@ class DocFoldersTest {
             assertTrue(DocFolders.within(got, -1, now).isEmpty())
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun showsWhereElseDocumentsAre() {
+        val phone = Files.createTempDirectory("phone").toFile()
+        try {
+            listOf("Download/a.pdf", "Work/b.pdf", "Work/c.docx", "Android/media/chat/Docs/d.pdf", "Android/data/app/e.pdf", ".hidden/f.pdf", "Pictures/g.jpg", "root.pdf").forEach { phone.put(it) }
+            val base = listOf(File(phone, "Download"))
+            assertEquals(listOf("Work" to 2, "Docs" to 1), DocFolders.elsewhere(emptyList(), phone, base).map { it.first.name to it.second })
+            assertEquals(listOf("Docs"), DocFolders.elsewhere(listOf(File(phone, "Work").path), phone, base).map { it.first.name })
+        } finally { phone.deleteRecursively() }
+    }
+
+    @Test fun pathFromPhonePicker() {
+        val phone = File("/storage/emulated/0")
+        fun path(id: String) = DocFolders.fromPicker(id, phone)?.path
+        assertEquals("/storage/emulated/0/Work/Договоры", path("primary:Work/Договоры"))
+        assertEquals("/storage/1A2B-3C4D/Work", path("1A2B-3C4D:Work"))
+        assertEquals("/storage/emulated/0/Documents/x", path("home:x"))
+        for (bad in listOf("primary:", "downloads", "msd:42", "primary:../../data")) assertEquals(bad, null, path(bad))
+    }
+
+    @Test fun ownFoldersDoNotRepeat() {
+        val base = listOf(File("/s/Download"))
+        assertTrue(DocFolders.covered(File("/s/Download/Telegram"), emptyList(), base))
+        assertTrue(DocFolders.covered(File("/s/Work"), listOf("/s/Work"), base))
+        assertTrue(!DocFolders.covered(File("/s/Work2"), listOf("/s/Work"), base))
+        // папка сверху заменяет те, что внутри неё
+        assertEquals(listOf("/s/A", "/s/Work"), DocFolders.plus(listOf("/s/Work/x", "/s/A"), File("/s/Work")))
+    }
 }

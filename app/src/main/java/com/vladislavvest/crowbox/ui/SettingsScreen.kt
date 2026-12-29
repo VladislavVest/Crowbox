@@ -550,29 +550,30 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                             colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
                         )
                     }
-                    if (com.vladislavvest.crowbox.scan.DocFolders.supported) {
-                        val docsOn by app.scanner.docsOn.collectAsState()
-                        var askDocs by remember { mutableStateOf(false) }
-                        DocsSetup(askDocs) { askDocs = false }
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(tr("Искать документы", "Look for documents"), style = MaterialTheme.typography.bodyMedium)
-                                Text(tr("Новые PDF, Word и Excel в «Загрузках» и «Документах»", "New PDF, Word and Excel files in Downloads and Documents"), style = MaterialTheme.typography.bodySmall)
-                            }
-                            Switch(
-                                checked = docsOn,
-                                onCheckedChange = { if (it) askDocs = true else app.scanner.setDocsOn(false) },
-                                colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
-                            )
-                        }
-                        if (docsOn) {
-                            Spacer(Modifier.height(8.dp))
-                            GhostButton(tr("📄  Разобрать старые документы", "📄  Sort older documents"), Modifier.fillMaxWidth(), color = Pal.Muted) { askDocs = true }
-                        }
-                    }
                     Spacer(Modifier.height(10.dp))
                     Text(tr("Пересмотреть заново за неделю, месяц или всё время можно на главном экране, кнопка «За период».", "To re-sort for a week, a month or all time, tap «By period» on the home screen."), style = MaterialTheme.typography.bodySmall, color = Pal.Muted)
+                }
+                if (section == "shots" && com.vladislavvest.crowbox.scan.DocFolders.supported) Panel(Modifier.fillMaxWidth()) {
+                    val docsOn by app.scanner.docsOn.collectAsState()
+                    var askDocs by remember { mutableStateOf(false) }
+                    DocsSetup(askDocs) { askDocs = false }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(tr("📄 PDF, Word и Excel", "📄 PDF, Word and Excel"), style = MaterialTheme.typography.titleMedium)
+                            Text(tr("Сам нахожу новые документы и раскладываю, как скрины", "I find new documents and sort them like screenshots"), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(
+                            checked = docsOn,
+                            onCheckedChange = { if (it) askDocs = true else app.scanner.setDocsOn(false) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Pal.Orange, checkedThumbColor = Pal.Night),
+                        )
+                    }
+                    if (docsOn) {
+                        Spacer(Modifier.height(12.dp))
+                        DocPlaces()
+                        Spacer(Modifier.height(8.dp))
+                        GhostButton(tr("📄  Разобрать старые документы", "📄  Sort older documents"), Modifier.fillMaxWidth(), color = Pal.Muted) { askDocs = true }
+                    }
                 }
                 if (section == "shots") ScreenshotsPanel(dataPart = false, showFolders = start != null)
 
@@ -877,7 +878,7 @@ private fun ScreenshotsPanel(dataPart: Boolean, showFolders: Boolean = false) {
 @Composable
 private fun menuSections(): List<Triple<String, String, String>> = listOf(
     Triple("ai", tr("🧠 ИИ", "🧠 AI"), tr("Модель, проверка, видеочип, для продвинутых", "Model, test, GPU, advanced")),
-    Triple("shots", tr("📸 Скриншоты", "📸 Screenshots"), tr("Какие папки смотреть, разбор раз в день, повторы", "Which folders, daily sorting, duplicates")),
+    Triple("shots", tr("📸 Скриншоты", "📸 Screenshots"), tr("Папки, PDF и Word, разбор раз в день, повторы", "Folders, PDF and Word, daily sorting, duplicates")),
     Triple("look", tr("🎨 Вид и звук", "🎨 Look and sound"), tr("Темы, ворон, снег, обои, звуки", "Themes, crow, snow, wallpaper, sounds")),
     Triple("lang", tr("🌐 Язык и текст", "🌐 Language and text"), tr("Русский или английский, размер текста", "Russian or English, text size")),
     Triple("remind", tr("🔔 Напоминания", "🔔 Reminders"), tr("Раз в неделю о том, что в планах", "Weekly about your to-dos")),

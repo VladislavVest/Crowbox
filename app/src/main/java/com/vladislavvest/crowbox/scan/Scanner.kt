@@ -80,13 +80,40 @@ class Scanner(private val app: CrowApp) {
         }
     }
 
-    /** Новые PDF, Word и Excel в «Загрузках» и «Документах»: читаем на месте, сам файл не копируем. */
+    /** Свои папки, где ворон ищет документы кроме «Загрузок» и «Документов». */
+    val docFolders = MutableStateFlow(app.prefs.docFolders)
+
+    /** Добавить папку и разобрать в ней документы [files] за выбранный срок. */
+    fun addDocFolder(dir: java.io.File, files: List<java.io.File>, days: Int) {
+        app.refiner.pause()
+        docFolders.value = DocFolders.plus(docFolders.value, dir)
+        val before = job
+        job = app.scope.launch(Dispatchers.IO) {
+            // начатая проверка дочитывает своё; папку запоминаем, даже если остановят следующую
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                before?.join()
+                DocFolders.chooseMore(app.prefs, files, days, app.db.cards().allOnce().map { it.file }.toSet())
+                app.prefs.docFolders = docFolders.value
+            }
+            _progress.value = Progress(lastResult = tr("Добавил папку «${dir.name}»", "Added the folder «${dir.name}»"))
+            scanDocs()
+            app.refiner.startIfAuto()
+        }
+    }
+
+    /** Больше туда не смотреть. Карточки, которые уже есть, остаются. */
+    fun removeDocFolder(path: String) {
+        docFolders.value -= path
+        app.prefs.docFolders = docFolders.value
+    }
+
+    /** Новые PDF, Word и Excel в папках с документами: читаем на месте, сам файл не копируем. */
     private suspend fun scanDocs() {
         if (!docsOn.value || !DocFolders.granted(app)) return
         val before = _progress.value
         var current: java.io.File? = null
         try {
-            val all = DocFolders.list()
+            val all = DocFolders.list(app.prefs.docFolders)
             val seen = app.prefs.docsSeen
             val fresh = all.filter { it.path !in seen }
             if (fresh.isEmpty()) return

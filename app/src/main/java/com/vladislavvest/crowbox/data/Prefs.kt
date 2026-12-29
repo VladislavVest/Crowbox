@@ -363,6 +363,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("docsWaiting", false)
         set(v) = sp.edit { putBoolean("docsWaiting", v) }
 
+    /** Папки, которые человек добавил к «Загрузкам» и «Документам» (полные пути, по порядку). */
+    var docFolders: List<String>
+        get() = sp.getString("docFolders", "").orEmpty().split('\n').filter { it.isNotEmpty() }
+        set(v) = sp.edit { putString("docFolders", v.joinToString("\n")) }
+
     /** Документы, которые ворон уже смотрел (пути). */
     var docsSeen: Set<String>
         get() = sp.getStringSet("docsSeen", emptySet()) ?: emptySet()
