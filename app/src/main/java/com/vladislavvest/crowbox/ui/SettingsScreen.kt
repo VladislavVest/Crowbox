@@ -354,9 +354,17 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                 if (section == "look") Panel(Modifier.fillMaxWidth()) {
                     Text(tr("🎨 Вид и звук", "🎨 Look and sound"), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(10.dp))
-                    Text(tr("Тема", "Theme"), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.height(6.dp))
-                    Look.entries.chunked(2).forEach { pair ->
+                    // одна кнопка туда и обратно; выбранная тема нового стиля запоминается
+                    GhostButton(if (Pal.old) tr("🎨  Включить новый стиль", "🎨  Use the new style") else tr("🎨  Вернуть старый стиль", "🎨  Bring back the old style"), Modifier.fillMaxWidth()) {
+                        app.prefs.oldStyle = !Pal.old
+                        Pal.look = Look.of(app.prefs.shownLook)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(tr("Меняется только вид. Карточки, ворон и всё, что он умеет, остаются.", "Only the look changes. Your cards, the crow and everything it can do stay."), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(12.dp))
+                    if (!Pal.old) Text(tr("Тема", "Theme"), style = MaterialTheme.typography.bodyMedium)
+                    if (!Pal.old) Spacer(Modifier.height(6.dp))
+                    if (!Pal.old) Look.themes.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             pair.forEach { l ->
                                 val sel = l == Pal.look
@@ -373,7 +381,7 @@ fun SettingsScreen(onBack: () -> Unit, openHelp: () -> Unit = {}, start: String?
                             }
                         }
                     }
-                    if (wallpaper > 0) Text(tr("У тебя свои обои, поэтому лес не виден, меняются только цвета.", "You have your own wallpaper, so the forest is hidden and only colors change."), style = MaterialTheme.typography.bodySmall)
+                    if (wallpaper > 0 && !Pal.old) Text(tr("У тебя свои обои, поэтому лес не виден, меняются только цвета.", "You have your own wallpaper, so the forest is hidden and only colors change."), style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

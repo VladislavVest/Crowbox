@@ -214,6 +214,9 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     companion object {
+        /** Строка описания с картинкой: в окне обновления она была бы набором букв. */
+        private fun picture(line: String) = line.startsWith("<") || line.startsWith("![")
+
         /** Из описания релиза — только «Что нового», без разметки, несколько строк. */
         /** Весь раздел «Что нового» целиком: каждый пункт с пояснением, без разметки. */
         fun fullNotes(body: String): String {
@@ -221,7 +224,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
             val start = lines.indexOfFirst { it.contains("Что нового") }
             val section = if (start >= 0) lines.drop(start + 1).takeWhile { l -> !(l.contains("**") && !l.trimStart().startsWith("-")) && !l.startsWith("#") }
             else lines
-            return section.map { it.trim() }.filter { it.isNotBlank() }
+            return section.map { it.trim() }.filter { it.isNotBlank() && !picture(it) }
                 .joinToString("\n\n") { l -> if (l.startsWith("-") || l.startsWith("*")) "• " + l.drop(1).trim().replace("**", "") else l.replace("**", "") }
         }
 
@@ -232,7 +235,7 @@ class Updater(private val ctx: Context, private val scope: CoroutineScope) {
             else lines
             // «- ✏️ **Ворон говорит, что переименовал**: длинное пояснение» → «✏️ Ворон говорит, что переименовал»
             val items = section.map { it.trim().removePrefix("-").removePrefix("*").trim() }
-                .filter { it.isNotBlank() }
+                .filter { it.isNotBlank() && !picture(it) }
                 .map { l -> Regex("^(.*?)\\*\\*(.+?)\\*\\*\\s*:").find(l)?.let { m -> (m.groupValues[1] + m.groupValues[2]).trim() } ?: l.replace("**", "") }
             val shown = items.take(maxLines).joinToString("\n") { "• " + if (it.length > 140) it.take(137).trimEnd() + "…" else it }
             val more = items.size - maxLines

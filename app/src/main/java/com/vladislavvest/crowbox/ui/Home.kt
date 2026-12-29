@@ -200,7 +200,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                 )
             }
             item(span = { GridItemSpan(2) }) {
-                Column(Modifier.fillMaxWidth()) {
+                HomePanel {
                     if (progress.running) {
                         Text(progress.step, style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(10.dp))
@@ -221,7 +221,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             QuickAction("📅", tr("За период", "By period")) { periodAsk = true }
                             QuickAction("＋", tr("Картинка", "Picture")) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                            QuickAction("🔍", tr("Поиск", "Search")) { if (searchOpen) query = ""; searchOpen = !searchOpen }
+                            if (!Pal.old) QuickAction("🔍", tr("Поиск", "Search")) { if (searchOpen) query = ""; searchOpen = !searchOpen }
                         }
                         if (!docsOn && com.vladislavvest.crowbox.scan.DocFolders.supported) {
                             GhostButton(tr("📄  Найти PDF, Word и Excel", "📄  Find PDF, Word and Excel"), Modifier.fillMaxWidth()) { askDocs = true }
@@ -303,8 +303,9 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     }
                 }
             }
-            if (searchOpen || query.isNotEmpty()) item(key = "search", span = { GridItemSpan(2) }) {
-                LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
+            // в старом стиле поиск всегда на виду
+            if (searchOpen || query.isNotEmpty() || Pal.old) item(key = "search", span = { GridItemSpan(2) }) {
+                LaunchedEffect(Unit) { if (query.isEmpty() && !Pal.old) runCatching { focus.requestFocus() } }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -318,13 +319,13 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
                     shape = Corner,
                     textStyle = MaterialTheme.typography.bodyLarge,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Pal.Orange, unfocusedBorderColor = Pal.Panel,
+                        focusedBorderColor = Pal.Orange, unfocusedBorderColor = if (Pal.old) Pal.PanelBorder else Pal.Panel,
                         focusedContainerColor = Pal.Panel, unfocusedContainerColor = Pal.Panel,
                         cursorColor = Pal.Orange,
                     ),
                 )
             }
-            if (searchOpen && query.isBlank() && allCards.isNotEmpty()) {
+            if ((searchOpen || Pal.old) && query.isBlank() && allCards.isNotEmpty()) {
                 item(span = { GridItemSpan(2) }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(tr("Например:", "For example:"), style = MaterialTheme.typography.bodySmall)
@@ -428,6 +429,11 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
     }
 }
 
+/** Кнопки главного: в новом стиле прямо на фоне, в старом в панели. */
+@Composable
+private fun HomePanel(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+    if (Pal.old) Panel(Modifier.fillMaxWidth(), content = content) else Column(Modifier.fillMaxWidth(), content = content)
+
 private val HEADER = 290.dp
 private val SIDE = 20.dp
 
@@ -450,7 +456,10 @@ private fun HomeHeader(scroll: () -> Float, hint: String?, errands: Int, onCrow:
         val p = m.measure(c.copy(minWidth = c.maxWidth + side * 2, maxWidth = c.maxWidth + side * 2))
         layout(c.maxWidth, p.height) { p.place(-side, 0) }
     }.fillMaxWidth().height(HEADER).onGloballyPositioned { stage.header = it }) {
-        if (!ownPicture) ForestHeader(Modifier.fillMaxSize(), scroll) {}
+        // в старом стиле лес уже нарисован во весь экран
+        if (Pal.old) OldBranch(Modifier.fillMaxSize())
+        if (Pal.old) MoonBadge(84.dp, Modifier.align(Alignment.TopCenter).offset(x = 62.dp, y = 28.dp))
+        else if (!ownPicture) ForestHeader(Modifier.fillMaxSize(), scroll) {}
         else Moon(Modifier.align(Alignment.TopCenter).offset(x = 62.dp, y = 32.dp))
         Column(
             Modifier.align(Alignment.BottomEnd).padding(end = SIDE, bottom = 8.dp).clickable(remember { MutableInteractionSource() }, indication = null) { onCrow() },
@@ -471,7 +480,7 @@ private fun HomeHeader(scroll: () -> Float, hint: String?, errands: Int, onCrow:
         }
         FlyingCrow(212.dp, stage, Modifier.align(Alignment.BottomStart).offset(x = 6.dp, y = (-14).dp), errands) { onCrow() }
         IconButton(onClick = openSettings, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 4.dp, end = 8.dp)) {
-            Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = Pal.Text, modifier = Modifier.size(28.dp))
+            Icon(Icons.Filled.Menu, contentDescription = tr("Меню", "Menu"), tint = if (Pal.old) Pal.Amber else Pal.Text, modifier = Modifier.size(28.dp))
         }
         // тронули сыр на прокрученном экране: возвращаемся наверх, иначе ругани не видно
         CheeseTaps(stage) { if (scroll() > 0f) toTop() }
@@ -488,7 +497,7 @@ internal fun Signboard(modifier: Modifier = Modifier, stage: CrowStage? = null) 
     val st = MaterialTheme.typography.displaySmall.let { it.copy(fontSize = it.fontSize * 0.93f / fs, lineHeight = it.lineHeight * 0.93f / fs) }
     // без ворона рядом (в настройках, на снимках) сыр целый
     fun piece(i: Int) = androidx.compose.foundation.text.InlineTextContent(
-        androidx.compose.ui.text.Placeholder(0.5.em, 0.6.em, androidx.compose.ui.text.PlaceholderVerticalAlign.AboveBaseline),
+        androidx.compose.ui.text.Placeholder(if (Pal.old) 0.62.em else 0.5.em, 0.6.em, androidx.compose.ui.text.PlaceholderVerticalAlign.AboveBaseline),
     ) {
         Canvas(Modifier.fillMaxSize().onGloballyPositioned { c ->
             val head = stage?.header?.takeIf { it.isAttached } ?: return@onGloballyPositioned
@@ -558,7 +567,8 @@ private fun QuickAction(icon: String, label: String, onClick: () -> Unit) {
 
 /** Плитка ровного цвета: значок, крупное название, строчка под ним. С крупным шрифтом она выше, чтобы ничего не обрезалось. */
 @Composable
-private fun Tile(ink: Pair<Color, Color>, icon: String, title: String, line: String, badge: String = "", modifier: Modifier = Modifier, drag: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun Tile(ink: Pair<Color, Color>, icon: String, title: String, line: String, badge: String = "", modifier: Modifier = Modifier, drag: Modifier = Modifier, onLongClick: (() -> Unit)? = null, todo: Boolean = false, onClick: () -> Unit) {
+    if (Pal.old) return OldTile(icon, title, line, todo, badge, modifier, drag, onLongClick, onClick)
     val fs = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val back by androidx.compose.animation.animateColorAsState(ink.first, label = "back")
     val front by androidx.compose.animation.animateColorAsState(ink.second, label = "front")
@@ -589,7 +599,7 @@ private fun CategoryTile(cat: Cat, ink: Pair<Color, Color>, todo: Int, total: In
         else -> tr("в планах $todo из $total", "to do: $todo of $total")
     },
     badge = if (locked) "🔒" else if (fresh > 0) "+$fresh" else "",
-    modifier = modifier, drag = drag, onLongClick = onLongClick, onClick = onClick,
+    modifier = modifier, drag = drag, onLongClick = onLongClick, todo = todo > 0 && !locked, onClick = onClick,
 )
 
 /** Итог проверки одной строкой: «Проверил 12, поправил 5». Нажал — видно, что изменилось, и можно вернуть. */
@@ -857,11 +867,11 @@ private fun CrowSaysBubble(stage: CrowStage, neck: androidx.compose.ui.unit.Dp, 
             text?.let { last = it }
             // короткая фраза прижата к клюву, хвостик всегда под облачком; кант отделяет его от луны
             Column(Modifier.width(262.dp).onSizeChanged { tall = it.height.toFloat() }.clickable(remember { MutableInteractionSource() }, indication = null) { text = null }, horizontalAlignment = Alignment.End) {
-                Box(Modifier.widthIn(min = 150.dp).clip(Corner).background(Pal.Paper).border(1.5.dp, Pal.Night, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) { Column {
+                Box(Modifier.widthIn(min = 150.dp).clip(Corner).background(Pal.Say).border(1.5.dp, Pal.SayEdge, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) { Column {
                     // облачку некуда расти над вороном, поэтому крупный шрифт телефона здесь растёт только чуть-чуть
                     val st = MaterialTheme.typography.bodyMedium
                     val k = fs.coerceAtMost(1.1f) / fs
-                    Text(last, style = st.copy(fontSize = st.fontSize * k * 0.95f, lineHeight = st.lineHeight * k * 0.9f), color = Pal.Night)
+                    Text(last, style = st.copy(fontSize = st.fontSize * k * 0.95f, lineHeight = st.lineHeight * k * 0.9f), color = Pal.SayText)
                     if (stage.asking) {
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -876,8 +886,8 @@ private fun CrowSaysBubble(stage: CrowStage, neck: androidx.compose.ui.unit.Dp, 
                     } }
                 }
                 // хвостик показывает на клюв
-                val paper = Pal.Paper
-                val ink = Pal.Night
+                val paper = Pal.Say
+                val ink = Pal.SayEdge
                 val tail = if (!stage.onSign) 150.dp else if (stage.face > 0) 234.dp else 196.dp
                 Canvas(Modifier.align(Alignment.Start).padding(start = tail).offset(y = (-1.5).dp).size(14.dp, 10.dp)) {
                     val a = androidx.compose.ui.geometry.Offset(0f, 1.dp.toPx())

@@ -85,6 +85,22 @@ class Features016Test {
         assertEquals("• ✏️ Ворон говорит, что переименовал\n• 🔳 QR-коды", com.vladislavvest.crowbox.update.Updater.shortNotes(body))
     }
 
+    // картинка в описании релиза не должна показываться текстом
+    @Test fun updateNotesSkipPictures() {
+        val body = "✨ **Что нового**\n<img width=\"1200\" src=\"https://x/y.png\" />\n![скрин](https://x/z.png)\n\n- 🔳 QR"
+        assertEquals("• 🔳 QR", com.vladislavvest.crowbox.update.Updater.shortNotes(body))
+        assertEquals("• 🔳 QR", com.vladislavvest.crowbox.update.Updater.fullNotes(body))
+    }
+
+    // старый стиль включают кнопкой, в списке тем его нет; незнакомая тема не роняет приложение
+    @Test fun oldStyleIsNotATheme() {
+        val look = com.vladislavvest.crowbox.ui.Look
+        assertEquals(com.vladislavvest.crowbox.ui.Look.OLD, look.of("old"))
+        assertEquals(4, look.themes.size)
+        assertFalse(com.vladislavvest.crowbox.ui.Look.OLD in look.themes)
+        assertEquals(com.vladislavvest.crowbox.ui.Look.FOREST, look.of("что-то"))
+    }
+
     @Test fun updateNotes() {
         val body = "## Crowbox 0.1.17\n\n📥 **Как установить**\n1. Скачай\n\n✨ **Что нового**\n- 🔒 Папка закрывается\n- 🐦 **Ворон** умнее\n\n📦 **Также недавно**\n- старое"
         assertEquals("• 🔒 Папка закрывается\n• 🐦 Ворон умнее", com.vladislavvest.crowbox.update.Updater.shortNotes(body))

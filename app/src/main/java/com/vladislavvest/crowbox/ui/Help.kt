@@ -82,17 +82,18 @@ private val pages get() = listOfNotNull(
     ),
     HelpPage(
         "🎨", tr("Вид, звук и сам ворон", "Look, sound and the crow"),
-        tr("❓ Как сменить оформление?\nМеню ☰ → «🎨 Вид и звук» → «Тема»: четыре на выбор. Там же другой ворон, снег, свои обои и звуки.\n\n❓ Ворон слишком много болтает\nТам же выключи «💬 Ворон болтает».\n\n❓ Где язык и размер букв?\nМеню ☰ → «🌐 Язык и текст».\n\n❓ Что ещё можно потрогать?\nЛуну: она показывает настоящую фазу. А вот сыр в названии лучше не трогай. Он мой.",
-            "❓ How to change the look?\nMenu ☰ → «🎨 Look and sound» → «Theme»: four to choose from. Another crow, snow, your own wallpaper and sounds are there too.\n\n❓ The crow talks too much\nTurn off «💬 Chatty crow» in the same place.\n\n❓ Where are the language and text size?\nMenu ☰ → «🌐 Language and text».\n\n❓ What else can I touch?\nThe moon: it shows the real phase. But better leave the cheese in the title alone. It's mine."),
+        tr("❓ Как сменить оформление?\nМеню ☰ → «🎨 Вид и звук» → «Тема»: четыре на выбор. Кнопка «Вернуть старый стиль» там же, как и другой ворон, снег, свои обои и звуки.\n\n❓ Ворон слишком много болтает\nТам же выключи «💬 Ворон болтает».\n\n❓ Где язык и размер букв?\nМеню ☰ → «🌐 Язык и текст».\n\n❓ Что ещё можно потрогать?\nЛуну: она показывает настоящую фазу. А вот сыр в названии лучше не трогай. Он мой.",
+            "❓ How to change the look?\nMenu ☰ → «🎨 Look and sound» → «Theme»: four to choose from, or bring back the old style. Another crow, snow, your own wallpaper and sounds are there too.\n\n❓ The crow talks too much\nTurn off «💬 Chatty crow» in the same place.\n\n❓ Where are the language and text size?\nMenu ☰ → «🌐 Language and text».\n\n❓ What else can I touch?\nThe moon: it shows the real phase. But better leave the cheese in the title alone. It's mine."),
     ),
 )
 
 /** Что нового в этой версии. Меняешь список — меняй и номер, тогда его покажут один раз. */
-private const val NEWS = "0.2.4 c"
+private const val NEWS = "0.2.5 a"
 
 private class News(val icon: String, val what: String, val where: String)
 
 private val news get() = listOfNotNull(
+    News("🎨", tr("Можно вернуть старый стиль, а потом опять новый", "Bring back the old style, and the new one again"), tr("Меню ☰ → «Вид и звук»", "Menu ☰ → «Look and sound»")),
     News("📄", tr("Нахожу и читаю PDF, Word и Excel", "I find and read PDF, Word and Excel"), if (DOCS) tr("главный экран → «Найти PDF, Word и Excel»", "home screen → «Find PDF, Word and Excel»") else tr("в другом приложении «Поделиться» → Crowbox", "in another app «Share» → Crowbox")),
     if (!WATCH) null else News("⏰", tr("Каркаю, если засидишься в ТикТоке, Ютубе или Инсте", "I caw if you scroll TikTok, YouTube or Instagram too long"), tr("«Задания ворону» → «⏱ Посторожи меня в соцсетях»", "«Crow tasks» → «⏱ Keep an eye on my social media»")),
     News("🎓", tr("Учусь, когда ты перекладываешь карточку: внизу строка, что я запомнил", "I learn when you move a card: a line at the bottom says what I'll remember"), tr("карточка → строчка «📁 Папка»", "card → the «📁 Folder» line")),

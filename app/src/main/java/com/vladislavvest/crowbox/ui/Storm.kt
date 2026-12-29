@@ -1,6 +1,7 @@
 package com.vladislavvest.crowbox.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -32,7 +33,7 @@ class Bolt(val start: Float, rnd: Random = Random.Default) {
     val power = rnd.nextFloat()
     /** Гром догоняет свет: яркая молния ближе, гремит раньше. */
     val thunderAfterMs = (120 + (1f - power) * 650 + rnd.nextInt(120)).toLong()
-    private val tint = Color(0xFFF6EBC8)
+    private val tint = if (Pal.old) Color(0xFFDCE8FF) else Color(0xFFF6EBC8)
     /** Повторные разряды: когда и какой силы. Не чаще трёх вспышек в секунду. */
     private val strokes = buildList {
         add(0f to 1f)
@@ -95,6 +96,13 @@ class Bolt(val start: Float, rnd: Random = Random.Default) {
 
     private fun DrawScope.channel(l: Float) {
         val o = Offset(from.x * size.width, from.y * size.height)
+        val old = Pal.old
+        // старый стиль: тучи светятся изнутри там, откуда бьёт
+        fun cloud(x: Float, y: Float, r: Float, a: Float) {
+            val c = Offset(o.x + x * size.width, o.y + y * size.width); val rad = r * size.width
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFDCE6FF).copy(alpha = a * l), Color(0xFF9DB6F2).copy(alpha = a * 0.35f * l), Color.Transparent), c, rad), rad, c, blendMode = BlendMode.Plus)
+        }
+        if (old) { cloud(0f, 0.05f, 0.55f + 0.25f * power, 0.42f); cloud(-0.22f, 0.16f, 0.34f, 0.18f); cloud(0.26f, 0.12f, 0.38f, 0.18f) }
         val w = (1.0f + 1.1f * power) * density
         // сам канал гаснет быстрее, чем зарево
         val core = l * l * (3 - 2 * l)
@@ -106,8 +114,12 @@ class Bolt(val start: Float, rnd: Random = Random.Default) {
                 for (i in n * s / parts..n * (s + 1) / parts) { val p = b.pts[i]; val x = o.x + p.x * size.width; val y = o.y + p.y * size.width; if (i == n * s / parts) path.moveTo(x, y) else path.lineTo(x, y) }
                 val end = 1f - s / parts.toFloat() * (if (b.width == 1f) 0.45f else 0.8f)
                 val ww = w * b.width * (0.4f + 0.6f * end); val a = b.light * end
-                fun line(m: Float, c: Color) = drawPath(path, c, style = Stroke(maxOf(0.8f, ww * m), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                line(1.6f, Color(0xFFF6EBC8).copy(alpha = core * (0.4f + 0.6f * a))) // ровная линия, без ореола
+                fun line(m: Float, c: Color) = drawPath(path, c, style = Stroke(maxOf(0.8f, ww * m), cap = StrokeCap.Round, join = StrokeJoin.Round), blendMode = if (old) BlendMode.Plus else BlendMode.SrcOver)
+                if (old) {
+                    if (b.width > 0.3f) { line(17f, Color(0xFF5F7FE0).copy(alpha = 0.045f * l * a)); line(8f, Color(0xFF86A3FF).copy(alpha = 0.10f * l * a)) }
+                    line(3.4f, Color(0xFFB7C9FF).copy(alpha = 0.30f * core * a)); line(1f, Color.White.copy(alpha = core * (0.25f + 0.75f * a)))
+                } else
+                    line(1.6f, Color(0xFFF6EBC8).copy(alpha = core * (0.4f + 0.6f * a))) // ровная линия, без ореола
             }
         }
     }

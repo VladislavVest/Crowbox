@@ -402,7 +402,7 @@ private fun ViewCard(
 private fun Stamp(label: String, value: String, back: Color, front: Color, modifier: Modifier) {
     Column(modifier.clip(Corner).background(back).padding(horizontal = 14.dp, vertical = 9.dp)) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = front)
-        Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 28.sp, lineHeight = 31.sp), color = front)
+        Text(value, style = MaterialTheme.typography.titleLarge.let { if (Pal.old) it.copy(fontSize = 20.sp, lineHeight = 26.sp) else it.copy(fontSize = 28.sp, lineHeight = 31.sp) }, color = front)
     }
 }
 
