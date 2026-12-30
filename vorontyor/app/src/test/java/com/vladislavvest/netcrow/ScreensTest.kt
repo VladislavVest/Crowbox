@@ -97,12 +97,15 @@ class ScreensTest {
         assertTrue(Engine.consentPending)
         seen = seen.copy(vpnId = "")
         shadowOf(c.get()).receiveResult(ask, Activity.RESULT_OK, null)
-        await("Готово! Интернет работает")
-        assertTrue(has("Мешал VPN"))
+        await("Обычный интернет работает")
+        assertTrue(has("Сломался VPN"))
+        assertTrue(texts().contains("Сообщить помощнику")); shot("51_vpn")
+        press("Открыть Яндекс")
+        assertEquals("https://ya.ru", shadowOf(c.get()).nextStartedActivity.dataString)
         // итог переживает и закрытое окно, и выгрузку
         c.pause().stop().destroy()
         Engine.load(ctx); launch()
-        assertTrue(has("Мешал VPN"))
+        assertTrue(has("Сломался VPN"))
         press("Спасибо")
         assertTrue(has("Нет интернета?"))
         assertTrue(Engine.report().contains("Разрешение на VPN: YES"))
@@ -139,6 +142,30 @@ class ScreensTest {
         assertTrue(has("Сообщение уже готовили"))
         assertTrue(texts().none { it == "Позвать Олю" })
         assertNull(shadowOf(c.get()).nextStartedActivity)
+    }
+
+    @Test fun soundsFollowEventsAndSilence() {
+        launch(); Sounds.last = null
+        fun heard(s: Stage): Snd? { Sounds.last = null; ShadowSystemClock.advanceBy(Duration.ofSeconds(3)); Engine.show(s); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); return Sounds.last?.first }
+        val work = { Stage.Work(Pic.WAIT, "t", "b", 0, 0) }
+        assertEquals(Snd.START, heard(work())); assertEquals(Snd.STEP, heard(work()))
+        assertEquals(Snd.FIXED, heard(Stage.Done(Outcome(true, "t", "b"), 0)))
+        c.pause().resume(); assertEquals("вернулись в окно: второй раз не звучит", Snd.FIXED, Sounds.last?.first)
+        assertEquals(Snd.FAIL, heard(Stage.Done(Outcome(false, "t", "b"), 0)))
+        ctx.getSystemService(android.media.AudioManager::class.java).ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
+        assertNull(heard(Stage.Done(Outcome(true, "t", "b"), 0)))
+        ctx.getSystemService(android.media.AudioManager::class.java).ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
+        Engine.prefs.sounds = false
+        assertNull(heard(Stage.Done(Outcome(true, "t", "b"), 0)))
+    }
+
+    @Test fun soundPicker() {
+        val s = Robolectric.buildActivity(SoundsActivity::class.java).setup()
+        idle()
+        views(s.get().window.decorView).filterIsInstance<Button>().filter { it.text == "3" }[3].performClick()
+        assertEquals(Snd.FIXED to 3, Sounds.last)
+        assertEquals(3, Engine.prefs.sound(Snd.FIXED))
+        idle(); shot("50_sounds", s.get(), whole = true)
     }
 
     @Test fun talkWithoutRepeats() {

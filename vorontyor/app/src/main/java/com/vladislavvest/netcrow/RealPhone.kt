@@ -42,6 +42,9 @@ class RealPhone(private val ctx: Context) : Phone {
             mobileConnected = plain.any {
                 it.second.hasTransport(Cap.TRANSPORT_CELLULAR) && it.second.hasCapability(Cap.NET_CAPABILITY_INTERNET)
             },
+            mobileChecked = plain.any {
+                it.second.hasTransport(Cap.TRANSPORT_CELLULAR) && it.second.hasCapability(Cap.NET_CAPABILITY_VALIDATED)
+            },
             ownDns = Build.VERSION.SDK_INT >= 28 && plain.any { cm.getLinkProperties(it.first)?.privateDnsServerName != null },
         )
     }

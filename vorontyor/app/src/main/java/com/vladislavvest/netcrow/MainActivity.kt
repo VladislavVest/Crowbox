@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var gear: ImageView
     private lateinit var scroll: ScrollView
     private var shown: Stage? = null
+    private var soundAt = 0L
     internal var demo: ShadeDemo? = null
     private var moving: ObjectAnimator? = null
     private var plugging: Runnable? = null
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         Engine.start(this)
+        Sounds.init(this)
         build()
         if (!Engine.prefs.setupDone) {
             Engine.prefs.setupDone = true
@@ -179,6 +181,7 @@ class MainActivity : Activity() {
     private fun draw() {
         val s = Engine.screen
         if (s === shown) return
+        shown?.let { sound(it, s) }
         shown = s
         bubble.visibility = View.GONE
         buttons.removeAllViews()
@@ -202,6 +205,20 @@ class MainActivity : Activity() {
         scroll.scrollTo(0, 0)
     }
 
+    /** После возврата в окно shown пустой, и старый экран второй раз не звучит. */
+    private fun sound(was: Stage, s: Stage) {
+        val now = Engine.now()
+        val what = when (s) {
+            is Stage.Home -> return
+            is Stage.Asking -> Snd.ASK
+            is Stage.Done -> if (s.o.ok) Snd.FIXED else Snd.FAIL
+            is Stage.Work -> if (was is Stage.Home || was is Stage.Done) Snd.START else if (now - soundAt < 2_000) return else Snd.STEP
+        }
+        soundAt = now
+        // чуть позже, чтобы не слиться со звуком нажатия
+        ui.postDelayed({ Sounds.play(what) }, 160)
+    }
+
     private fun home() {
         pic(Pic.HELLO)
         val soon = Engine.payment.soon()
@@ -213,6 +230,7 @@ class MainActivity : Activity() {
             say("Нет интернета?", "Нажми, и я всё проверю.")
             add("Починить", true) { Engine.repair() }
         }
+        if (BuildConfig.TEST_BUILD) add("Послушать звуки", false) { startActivity(Intent(this, SoundsActivity::class.java)) }
     }
 
     private fun done(o: Outcome) {
@@ -220,11 +238,16 @@ class MainActivity : Activity() {
         pic(if (o.ok) Pic.JOY else if (o.helper && p.helperPhone.isNotEmpty()) Pic.CALL else Pic.SAD)
         val contract = if (o.isp && p.contract.isNotEmpty()) "\n\nНомер договора: ${p.contract}" else ""
         val since = System.currentTimeMillis() - p.smsAt
-        val told = !o.ok && since in 0 until HOUR
+        val told = since in 0 until HOUR
         val clock = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(p.smsAt))
-        say(o.title, o.body + contract + if (told) "\n\nСообщение уже готовили в $clock, подождём ответа." else "")
+        say(o.title, o.body + contract + if (told && (!o.ok || o.tell)) "\n\nСообщение уже готовили в $clock, подождём ответа." else "")
 
-        if (o.ok) add("Спасибо", true) { Engine.home() }
+        if (o.ok) {
+            add("Спасибо", true) { Engine.home() }
+            // чтобы человек сам убедился; Яндекс открывается и без VPN
+            add("Открыть Яндекс", false) { go(Intent(Intent.ACTION_VIEW, Uri.parse("https://ya.ru"))) }
+            if (o.tell && !told) add("Сообщить помощнику", false) { message(o.sms) }
+        }
         if (o.isp && p.ispPhone.isNotEmpty()) add("Позвонить провайдеру", !o.ok) { dial(p.ispPhone) }
         if (o.helper && o.sms.isNotEmpty()) {
             val who = p.helper.ifEmpty { "на помощь" }
@@ -256,7 +279,7 @@ class MainActivity : Activity() {
     private fun add(name: String, main: Boolean, press: () -> Unit) {
         val since = Engine.now()
         // экран только что сменился под пальцем: это нажатие было не ему
-        buttons.addView(button(look, name, main) { if (Engine.now() - since > 600) press() }, full(10))
+        buttons.addView(button(look, name, main) { if (Engine.now() - since > 600) { Sounds.play(Snd.TAP); press() } }, full(10))
     }
 
     private fun pic(p: Pic) {
@@ -326,6 +349,7 @@ class MainActivity : Activity() {
     private fun poke() {
         val s = Engine.screen
         if (s !is Stage.Home && s !is Stage.Done) return
+        Sounds.play(Snd.CROW)
         bubble.text = talk.next()
         bubble.visibility = View.VISIBLE
         val side = if (Math.random() < .5) -9f else 9f

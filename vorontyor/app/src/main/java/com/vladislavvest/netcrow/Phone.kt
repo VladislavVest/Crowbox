@@ -15,10 +15,14 @@ data class Seen(
     val roaming: Boolean = false,
     val mobileData: Boolean = false,
     val mobileConnected: Boolean = false,
+    /** То же про мобильный: Android проверил, что через него есть интернет. */
+    val mobileChecked: Boolean = false,
     /** Личный DNS, вписанный в телефон руками. */
     val ownDns: Boolean = false,
 ) {
     val vpn get() = vpnId.isNotEmpty()
+    /** Под VPN сам интернет есть, значит, подвёл именно VPN. Отметка бывает старой, поэтому «похоже». */
+    val vpnToBlame get() = vpn && (wifiChecked || mobileChecked)
     val anyNetwork get() = wifiConnected || mobileConnected
 }
 

@@ -31,6 +31,8 @@ data class Outcome(
     val helper: Boolean = !ok,
     /** Похоже на провайдера: предложить ему позвонить. */
     val isp: Boolean = false,
+    /** Интернет есть, но помощнику стоит знать: лёг VPN, он может поднять сервер. */
+    val tell: Boolean = false,
 )
 
 /** Оплата домашнего интернета. Мобильный оплачивается отдельно, сюда не относится. */
@@ -88,7 +90,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         if (c.link == Link.FULL) return working()
         if (c.link == Link.LIMITED && !s.vpn && !phone.look().ownDns) return limited()
 
-        return plane() ?: wifiOn() ?: vpn() ?: portal() ?: wifiRestart() ?: dns() ?: portal() ?: atHome() ?: mobile() ?: failed()
+        return plane() ?: vpnFirst() ?: wifiOn() ?: vpn() ?: portal() ?: wifiRestart() ?: dns() ?: portal() ?: atHome() ?: mobile() ?: failed()
     }
 
     // ---------- шаги ----------
@@ -133,6 +135,13 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         return after("Был выключен вайфай.")
     }
 
+    /** Самый частый случай: интернет есть, а сервер VPN лёг. Тогда с него и начинаем, остальное трогать незачем. */
+    private fun vpnFirst(): Outcome? {
+        if (!phone.look().vpnToBlame) return null
+        vpn()?.let { return it }
+        return if (vpnKept && phone.look().vpnToBlame) failed() else null
+    }
+
     private fun vpn(slow: Boolean = false): Outcome? {
         val s = phone.look()
         // без самой сети толку от отключения VPN нет, вернёмся к нему, когда сеть появится
@@ -140,8 +149,9 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         vpnAsked = true
         val a = face.ask(
             Question(
-                Ask.VPN, Pic.ASK, "Можно выключить VPN?",
-                (if (slow) "Через него интернет идёт очень медленно. " else "Похоже, он мешает интернету. ") +
+                Ask.VPN, Pic.ASK, if (s.vpnToBlame && !slow) "Интернет есть, сломался VPN" else "Можно выключить VPN?",
+                (if (slow) "Через него интернет идёт очень медленно. " else if (s.vpnToBlame) "Похоже, VPN не отвечает и никуда не пускает. Выключить его? "
+                else "Похоже, он мешает интернету. ") +
                     "Если телефон спросит про подключение, нажми «ОК».",
                 yes = "Да", no = "Нет",
             ),
@@ -163,10 +173,24 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
                 vpnKept = true
                 return null
             }
-            return after("Мешал VPN.")
+            return vpnResult(check(12_000), slow)
         }
-        if (c.link != Link.FULL) notes += "VPN я выключил. Если он нужен, включи его снова."
-        return result(c, if (slow) "VPN работал слишком медленно, я его выключил." else "Мешал VPN, я его выключил.")
+        return vpnResult(c, slow)
+    }
+
+    /** Виноват VPN или нет, видно только после отключения. */
+    private fun vpnResult(c: Check, slow: Boolean): Outcome? {
+        if (c.link == Link.NONE) {
+            notes += "VPN я выключил. $NO_VPN"
+            return null
+        }
+        val what = if (slow) "VPN работал слишком медленно, я его выключил." else "Сломался VPN, я его выключил."
+        val sms = if (slow) "VPN работал очень медленно, отключили. Обычный интернет есть." else "VPN не отвечает, отключили. Обычный интернет есть."
+        if (c.link == Link.LIMITED) return limited().let { it.copy(body = "$what $NO_VPN\n\n${it.body}") }
+        return Outcome(
+            true, "Обычный интернет работает", (listOf("$what $NO_VPN") + notes).joinToString("\n\n"),
+            sms, helper = false, tell = true,
+        )
     }
 
     private fun dropVpn(id: String): Boolean {
@@ -453,6 +477,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
             notPaid != null -> "Похоже, интернет отключили за неуплату: платить надо было $notPaid." to "Нет интернета. Похоже, не оплачен, срок был $notPaid."
             red && routerDone -> "Выключили и включили, но красная лампочка горит. Похоже, авария у провайдера или повреждён провод." to "Нет интернета. Роутер перезагружали, горит красная лампочка."
             portalStays && s.wifiConnected -> "Сеть показывает свою страницу вместо интернета. Похоже, просит оплатить или войти." to "Нет интернета. Сеть просит оплатить или войти."
+            vpnKept && s.vpnToBlame -> "Похоже, интернет есть, а сломался VPN. Но он остался включённым, поэтому ничего не открывается." to "VPN не отвечает, но остался включённым. Интернет, похоже, есть."
             vpnKept && s.vpn -> "Возможно, мешает VPN, но он остался включённым." to "Нет интернета. Возможно, мешает VPN, он включён."
             routerDone && s.wifiConnected -> "Выключили и включили, не помогло. Похоже, авария у провайдера." to "Нет интернета. Вайфай есть, роутер перезагружали."
             routerDone -> "Выключили и включили, но вайфай так и не появился." to "Нет интернета. Роутер перезагружали, вайфая всё равно нет."
@@ -506,5 +531,8 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
 
     private fun onOff(b: Boolean) = if (b) "включён" else "выключен"
 
-    private companion object { const val REBOOT = "Всё зависло, но мы выключили и включили, и помогло." }
+    private companion object {
+        const val REBOOT = "Всё зависло, но мы выключили и включили, и помогло."
+        const val NO_VPN = "То, что открывалось через него, пока не откроется."
+    }
 }

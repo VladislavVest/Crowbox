@@ -30,6 +30,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         Engine.start(this)
+        Sounds.init(this)
         build()
     }
 
@@ -83,6 +84,14 @@ class SettingsActivity : Activity() {
                 },
                 full(8),
             )
+        }, full(12))
+
+        col.addView(card("Звуки").apply {
+            lateinit var b: android.widget.Button
+            fun name() = if (p.sounds) "Включены" else "Выключены"
+            b = button(look, name(), false) { p.sounds = !p.sounds; b.text = name(); Sounds.play(Snd.TAP) }
+            addView(b, full(8))
+            hint("Они тихие. Когда телефон в беззвучном режиме, ворон молчит.")
         }, full(12))
 
         col.addView(button(look, "Готово", true) { finish() }, full(16))

@@ -25,6 +25,16 @@ class Prefs(val p: SharedPreferences) {
         get() = p.getLong("sms_at", 0)
         set(v) = p.edit().putLong("sms_at", v).apply()
 
+    var sounds: Boolean
+        get() = p.getBoolean("sounds", true)
+        set(v) = p.edit().putBoolean("sounds", v).apply()
+    /** Номер в Sounds.LOUD. */
+    var loud: Int
+        get() = p.getInt("loud", 1).coerceIn(Sounds.LOUD.indices)
+        set(v) = p.edit().putInt("loud", v).apply()
+    fun sound(s: Snd) = p.getInt("snd_${s.name}", 1).coerceIn(1, 3)
+    fun sound(s: Snd, n: Int) = p.edit().putInt("snd_${s.name}", n).apply()
+
     private fun text(key: String) = object : kotlin.properties.ReadWriteProperty<Prefs, String> {
         override fun getValue(thisRef: Prefs, property: kotlin.reflect.KProperty<*>) = p.getString(key, "")!!
         override fun setValue(thisRef: Prefs, property: kotlin.reflect.KProperty<*>, value: String) = p.edit().putString(key, value.trim()).apply()

@@ -107,8 +107,29 @@ class DoctorTest {
         val w = World(Seen(sim = true, mobileData = true, mobileConnected = true, vpnId = "7")) { full(!s.vpn) }.on(Ask.VPN) { Act.YES }
         w.wifiJoins = false
         val o = w.run()
-        assertTrue(o.ok && o.body.contains("Мешал VPN"))
+        assertTrue(o.ok && o.tell && o.body.contains("Сломался VPN"))
         assertEquals(listOf(Ask.VPN), w.asked)
+    }
+
+    /** Мама звонит «не работает инет», а у VPN лёг сервер. */
+    @Test fun vpnServerDied() {
+        val w = World(home.copy(vpnId = "7", sim = true)) { full(!s.vpn) }.on(Ask.VPN) { Act.YES }
+        val o = w.run()
+        assertTrue(o.ok && o.tell && o.title == "Обычный интернет работает" && o.body.contains("пока не откроется"))
+        assertTrue("вайфай не трогаем", w.calls.none { it.startsWith("wifi") })
+        val mobile = World(Seen(sim = true, mobileData = true, mobileConnected = true, mobileChecked = true, vpnId = "7")) { full(!s.vpn) }.on(Ask.VPN) { Act.YES }
+        assertTrue(mobile.run().tell && mobile.calls.isEmpty())
+        val no = World(home.copy(vpnId = "7")) { full(!s.vpn) }.on(Ask.VPN) { Act.NO }
+        val kept = no.run()
+        assertTrue(!kept.ok && kept.body.contains("сломался VPN"))
+        assertEquals(listOf(Ask.VPN), no.asked)
+    }
+
+    /** Отметка Android оказалась старой: VPN ни при чём, чиним дальше и не врём. */
+    @Test fun vpnWasNotGuilty() {
+        val w = World(home.copy(vpnId = "7")) { Link.NONE }.on(Ask.VPN) { s = s.copy(wifiChecked = false); Act.YES }.on(Ask.AT_HOME) { Act.NO }
+        val o = w.run()
+        assertTrue(!o.ok && !o.tell && o.body.contains("VPN я выключил") && !o.body.contains("Сломался"))
     }
 
     @Test fun vpnNotTouchedWithoutYes() {
@@ -266,7 +287,7 @@ class DoctorTest {
             val b = { r.nextBoolean() }
             val on = b(); val con = on && b()
             val w = World(
-                Seen(on, con, con && b(), con && b(), if (b()) "7" else "", r.nextInt(5) == 0, b(), r.nextInt(5) == 0, b(), b(), r.nextInt(5) == 0),
+                Seen(on, con, con && b(), con && b(), if (b()) "7" else "", r.nextInt(5) == 0, b(), r.nextInt(5) == 0, b(), b(), b(), r.nextInt(5) == 0),
                 if (b()) "10 декабря" else null,
             ) { if (r.nextInt(12) == 0) Link.entries[r.nextInt(3)] else Link.NONE }
             w.wifiAllowed = b(); w.wifiJoins = b(); w.vpnDrops = b(); w.slow = b()

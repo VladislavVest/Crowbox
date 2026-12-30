@@ -21,6 +21,7 @@ android {
         versionCode = build
         versionName = (findProperty("versionName") as String? ?: "0.1.0") + if (test) " (тест $build)" else ""
         if (test) applicationIdSuffix = ".test"
+        buildConfigField("boolean", "TEST_BUILD", "$test")
         resValue("string", "app_name", appTitle)
     }
     signingConfigs {
@@ -42,6 +43,7 @@ android {
             signingConfig = if (rel.storeFile != null) rel else signingConfigs.getByName("debug")
         }
     }
+    buildFeatures.buildConfig = true
     lint { checkReleaseBuilds = false } // ругается на старый targetSdk
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

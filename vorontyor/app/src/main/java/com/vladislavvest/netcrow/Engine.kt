@@ -192,9 +192,9 @@ object Engine {
     fun report() = synchronized(log) { log.joinToString("\n") }.ifEmpty { "Пока пусто: ворон ещё ничего не чинил." }
 
     private fun toJson(o: Outcome) = JSONObject().put("ok", o.ok).put("title", o.title).put("body", o.body)
-        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).toString()
+        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).toString()
 
     private fun fromJson(s: String) = JSONObject(s).let {
-        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"))
+        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"))
     }
 }
