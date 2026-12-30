@@ -18,7 +18,7 @@ These parts do not belong to Vestimo Studio and remain under their own licenses.
 | Tesseract OCR и его языковые файлы | Apache 2.0 |
 | Leptonica, libjpeg, libpng (внутри Tesseract4Android) | [Leptonica](https://github.com/DanBloomberg/leptonica), [libjpeg](http://libjpeg.sourceforge.net/), [libpng](http://www.libpng.org/pub/png/libpng.html): свои свободные лицензии |
 | LiteRT-LM (Google) | Apache 2.0 |
-| Модель Gemma 4 E2B (Google), скачивается отдельно по желанию | Apache 2.0 |
+| Модели Gemma 4 E2B (Google), Qwen3 0.6B и Qwen3.5 0.8B (Alibaba), скачиваются отдельно по желанию | Apache 2.0 |
 
 This software is based in part on the work of the Independent JPEG Group.
 
