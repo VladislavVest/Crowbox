@@ -36,19 +36,21 @@ enum class Link { FULL, LIMITED, NONE }
 /** Что сказать сразу, как открыли приложение. net = проверка сайтов через вайфай, null = ещё не знаем. */
 data class Hello(val title: String, val body: String, val wifi: Boolean = false, val fine: Boolean = false)
 
+private const val GO = "Один раз коротко коснись большой кнопки"
+
 fun hello(s: Seen, net: Boolean?): Hello {
     val dead = s.wifiConnected && net == false
     val mobile = s.mobileChecked && (dead || !s.wifiConnected)
     val words = s.copy(wifiChecked = !dead && s.wifiChecked).wifiWords
     return when {
-        s.vpn -> Hello("Нет интернета?", (if (mobile) "Сейчас интернет мобильный. $words " else "") + "Нажми, и я всё проверю.")
-        mobile -> Hello("Сейчас интернет мобильный", "$words Если ты дома, могу его починить.", wifi = true)
-        s.airplane -> Hello("Включён режим полёта", "Нажми, и я подскажу, что делать.")
-        dead -> Hello("Вайфай есть, интернета нет", "Нажми, и я найду, что сломалось.")
-        s.wifiConnected && net == true -> Hello("Интернет есть", "Вайфай работает. Если что-то не открывается, нажми «Починить».", fine = true)
+        s.vpn -> Hello("Нет интернета?", (if (mobile) "Сейчас интернет мобильный. $words " else "") + "$GO, и я всё проверю.")
+        mobile -> Hello("Сейчас интернет мобильный", "$words Если ты дома, могу его починить. $GO.", wifi = true)
+        s.airplane -> Hello("Включён режим полёта", "$GO, и я подскажу, что делать.")
+        dead -> Hello("Вайфай есть, интернета нет", "$GO, и я найду, что сломалось.")
+        s.wifiConnected && net == true -> Hello("Интернет есть", "Вайфай работает, всё в порядке.", fine = true)
         s.wifiConnected -> Hello("Нет интернета?", "Смотрю, как там вайфай…")
-        !s.wifiOn -> Hello("Вайфай выключен", "Нажми, и я сам его включу.")
-        else -> Hello("Вайфай не подключён", "Нажми, и я всё проверю.")
+        !s.wifiOn -> Hello("Вайфай выключен", "$GO, и я сам его включу.")
+        else -> Hello("Вайфай не подключён", "$GO, и я всё проверю.")
     }
 }
 
@@ -65,6 +67,12 @@ interface Phone {
     fun sites(): Check
     /** Есть ли интернет именно через вайфай, даже если телефон ушёл на мобильный. До 5 секунд, null = не понять. */
     fun wifiAlive(): Boolean? = null
+    /** Верны ли часы: спрашиваем точное время, до 3 секунд. true = сбиты. */
+    fun findClock(): Boolean = false
+    /** То же, но сразу, по уже известному точному времени. */
+    fun clockWrong(): Boolean = false
+    /** Сегодняшнее число и время словами, если точное время известно. */
+    fun today(): String = ""
     /** Отвечает ли сам роутер. null = не понять. */
     fun router(): Boolean?
     /** Включить на секунду свой пустой VPN. "ok" или причина. */

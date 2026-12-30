@@ -92,7 +92,7 @@ class ScreensTest {
         val ask = Intent("consent"); ShadowVpnService.setPrepareResult(ask)
         launch(); press("Починить")
         await("Можно выключить VPN?")
-        press("Да")
+        press("Да, выключи")
         val end = System.currentTimeMillis() + 5_000
         while (!Engine.consentPending && System.currentTimeMillis() < end) { idle(); Thread.sleep(20) }
         assertTrue(Engine.consentPending)
@@ -131,15 +131,16 @@ class ScreensTest {
         Engine.prefs.helper = "Ира"; Engine.prefs.helperPhone = "+70000000000"
         Engine.prefs.ispPhone = "88000000000"; Engine.prefs.contract = "12345"
         launch()
-        Engine.show(Stage.Done(Outcome(false, "Сам не справился", "Выключили и включили, но красная лампочка горит. Похоже, авария у провайдера или повреждён провод.\n\nПровайдеру скажи так: «Интернета нет, роутер перезагружали, горит красная лампочка».", "Нет интернета. Роутер перезагружали, горит красная лампочка.", isp = true), Engine.now()))
+        Engine.show(Stage.Done(Outcome(false, "Сам не справился", "Выключили и включили, но красная лампочка горит. Похоже, авария у провайдера или повреждён провод.\n\nПровайдеру скажи так: «Интернета нет, роутер перезагружали, горит красная лампочка».", "Нет интернета. Роутер перезагружали, горит красная лампочка.", isp = true, say = "Интернета нет, роутер перезагружали, горит красная лампочка"), Engine.now()))
         shot("20_fail")
-        press("Позвонить провайдеру")
+        press("Позвонить провайдеру"); assertTrue(has("зелёной трубки") && has("Оператор")); shot("24_call")
+        press("Набрать номер")
         assertEquals(Intent.ACTION_DIAL, shadowOf(c.get()).nextStartedActivity.action)
-        press("Написать: Ира")
+        press("Назад"); press("Написать: Ира"); shot("25_sms"); press("Открыть сообщение")
         val sms = shadowOf(c.get()).nextStartedActivity
         assertEquals(Intent.ACTION_SENDTO, sms.action)
         assertEquals("Нет интернета. Роутер перезагружали, горит красная лампочка.", sms.getStringExtra("sms_body"))
-        press("Позвонить: Ира")
+        press("Назад"); press("Позвонить: Ира"); press("Набрать номер")
         assertEquals("tel:%2B70000000000", shadowOf(c.get()).nextStartedActivity.dataString)
         c.pause().resume(); idle()
         assertTrue("кнопка никуда не девается", texts().contains("Написать: Ира"))
@@ -207,6 +208,118 @@ class ScreensTest {
         await("Готово! Вайфай работает", 30)
     }
 
+    /** Гриб и ёлка отзываются, а кнопка и подложка поверх них нет. */
+    @Test fun mushroomAndFirReact() {
+        for ((t, y) in listOf(Theme.FOREST to 695, Theme.WINTER to 640, Theme.SPRING to 121, Theme.SUMMER to 680)) {
+            Engine.prefs.theme = t; Engine.show(Stage.Home(Engine.now())); launch()
+            val d = views(c.get().window.decorView).filterIsInstance<Drift>().first()
+            fun touch(px: Int, py: Int) {
+                val at = android.os.SystemClock.uptimeMillis()
+                for (a in listOf(0, 1)) c.get().window.decorView.dispatchTouchEvent(android.view.MotionEvent.obtain(at, at + a * 60, a, px * 2f, py * 2f, 0))
+                idle()
+            }
+            d.frozen = 5f; Sounds.last = null
+            touch(180, 690); assertNull("пустое место молчит", Sounds.last)
+            // шляпка гриба: сверху экрана вычтена полоска состояния
+            touch(when (t) { Theme.FOREST -> 33; Theme.WINTER -> 20; Theme.SPRING -> 28; else -> 23 }, y); assertEquals(Snd.TAP, Sounds.last?.first)
+            for ((i, f) in listOf(5.1f, 5.4f, 6f, 6.9f, 7.8f).withIndex()) { d.frozen = f; d.invalidate(); shot("7${t.ordinal}_$i") }
+        }
+    }
+
+    /** Мелких рывков нет: за кадр точка фона сдвигается чуть-чуть, а края куска и конец движения стоят на месте. */
+    @Test fun springIsSmooth() {
+        for (s in Air.entries.flatMap { it.spots }) {
+            val o = FloatArray(2); val top = s.from(.5f, .1f)
+            var px = 0f; var py = 0f; var k = 0f
+            while (k <= Spot.LONG + .1f) {
+                s.shift(top.first, top.second, k, o)
+                assertTrue("рывок ${o[0] - px} ${o[1] - py} на $k", Math.hypot((o[0] - px).toDouble(), (o[1] - py).toDouble()) < 9)
+                px = o[0]; py = o[1]; k += .016f
+            }
+            assertEquals(0f, px, .01f); assertEquals(0f, py, .01f)
+        }
+    }
+
+    /** Маленький экран и самый крупный шрифт: слова не рвутся, до каждой кнопки можно докрутить. */
+    @Config(qualifiers = "w320dp-h533dp-xhdpi", sdk = [33])
+    @Test fun hugeFontSmallScreen() {
+        val bad = ArrayList<String>()
+        fun check(name: String) {
+            if (!name.startsWith("83_")) shot(name, whole = true)
+            for (v in views(c.get().window.decorView).filterIsInstance<TextView>().filter { it.isShown }) {
+                val l = v.layout ?: continue
+                for (i in 0 until l.lineCount - 1) { val e = l.getLineEnd(i); if (!v.text[e - 1].isWhitespace() && v.text[e - 1] != '-') bad += "$name: «${v.text}» рвётся" }
+                if (l.height > v.height - v.totalPaddingTop - v.totalPaddingBottom + 1) bad += "$name: «${v.text}» обрезано"
+            }
+        }
+        for (f in listOf(1.3f, 2f)) {
+            RuntimeEnvironment.setFontScale(f)
+            Engine.prefs.theme = Theme.FOREST
+            Engine.prefs.ispPhone = "88000000000"; Engine.prefs.helperPhone = "1"
+            Engine.show(Stage.Home(Engine.now())); launch(); check("80_home_$f")
+            Engine.show(Stage.Done(Outcome(false, "Сам не справился", "Выключили и включили, но красная лампочка горит.", "Нет интернета.", isp = true), Engine.now())); idle(); check("81_fail_$f")
+            Engine.show(Stage.Done(Outcome(true, "Обычный интернет работает", "Сломался VPN.", "Сломался VPN.", tell = true, wifi = true), Engine.now())); idle(); check("82_ok_$f")
+            for ((id, q) in QUESTIONS) for (n in (if (q.help != null) listOf(Engine.HELP) else emptyList()) + (0 until maxOf(1, q.steps.size))) {
+                Engine.show(Stage.Asking(q, Engine.now())); Engine.page = n; c.pause().resume(); idle(); check("83_${id}_$n")
+            }
+            Engine.show(Stage.Asking(Question(Ask.RED_LAMP, Pic.LAMP, "Горит красная лампочка?", "Посмотри на коробочку с рожками.", yes = "Да, красная", no = "Нет", third = "Вообще ничего не горит"), Engine.now())); idle(); check("83_ask_$f")
+        }
+        assertEquals(emptyList<String>(), bad)
+    }
+
+    /** Все настоящие вопросы Doctor, все шаги и запасные пути: видно кнопку, шаги листаются, на узком экране ничего не рвётся. */
+    @Test fun everyQuestionStepByStep() {
+        val all = QUESTIONS
+        assertTrue("собрали не все: ${Ask.entries - all.keys}", all.size >= Ask.entries.size)
+        launch()
+        for ((id, q) in all) {
+            Engine.show(Stage.Asking(q, Engine.now())); idle()
+            shot("90_${id.ordinal}_0")
+            for (i in 1 until q.steps.size) { assertTrue(has("Шаг $i из ${q.steps.size}")); press(q.steps[i - 1].next); if (id == Ask.ROUTER || id == Ask.PLUG) shot("90_${id.ordinal}_$i") }
+            if (q.steps.size > 1) { press("Шаг назад"); assertTrue(has("Шаг ${q.steps.size - 1} из")); press(q.steps[q.steps.size - 2].next) }
+            if (q.help != null) {
+                press("Не получается"); assertTrue(has(q.help!!.take(20))); shot("90_${id.ordinal}_help")
+                assertTrue(texts().contains(q.open!!.first)); press("Вернуться назад"); assertTrue(has(q.title))
+            }
+        }
+    }
+
+    @Test fun prepare() {
+        seen = Seen(wifiOn = true, wifiConnected = true)
+        val a = Robolectric.buildActivity(PrepareActivity::class.java).setup()
+        fun tap(t: String) { views(a.get().window.decorView).filterIsInstance<Button>().first { it.text == t }.performClick(); idle() }
+        idle(); shot("95_prepare", a.get()); tap("Проверить вайфай")
+        val end = System.currentTimeMillis() + 8_000
+        while (texts(a.get()).none { it.contains("Ответ: можно") } && System.currentTimeMillis() < end) { ShadowSystemClock.advanceBy(Duration.ofMillis(300)); Thread.sleep(30); idle() }
+        assertTrue(seen.wifiOn); tap("Дальше"); tap("Дать разрешение"); tap("Дальше")
+        assertTrue(texts(a.get()).any { it.startsWith("Напоминание") }); tap("Пропустить")
+        assertTrue(texts(a.get()).contains("Телефон готов")); assertTrue(Engine.prefs.prepared); shot("96_ready", a.get())
+    }
+
+    @Test fun tapOnCrowCaws() {
+        launch(); Sounds.last = null
+        views(c.get().window.decorView).first { it.contentDescription == "Ворон" }.performClick()
+        assertEquals(Snd.CROW, Sounds.last?.first)
+        assertEquals("и говорит фразу", 1, views(c.get().window.decorView).filterIsInstance<TextView>().count { it.isShown && it.text.toString() !in listOf("Вайфай выключен", "Починить") && !it.text.startsWith("Один раз") })
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    @Test fun updates() {
+        assertTrue(Update.newer("0.2.0", "0.1.9") && Update.newer("0.1.10", "0.1.9") && !Update.newer("0.1.0", "0.1.0") && !Update.newer("test", "0.1.0"))
+        val j = """{"tag_name":"v0.2.0","assets":[{"browser_download_url":"https://github.com/a/b.apk"}]}"""
+        assertEquals("0.2.0", Update.parse(j, "0.1.0 (тест 5)")?.version); assertNull(Update.parse(j, "0.2.0"))
+        assertNull(Update.parse(j.replace("github.com", "example.com"), "0.1.0"))
+    }
+
+    @Test fun tellsWhySilent() {
+        launch()
+        val a = ctx.getSystemService(android.media.AudioManager::class.java)
+        a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 5, 0); assertNull(Sounds.why())
+        a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0); assertTrue(Sounds.why()!!.contains("на нуле"))
+        a.ringerMode = android.media.AudioManager.RINGER_MODE_SILENT; assertTrue(Sounds.why()!!.contains("беззвучном"))
+        a.ringerMode = android.media.AudioManager.RINGER_MODE_NORMAL
+    }
+
     @Test fun crowNeverRepeatsItself() {
         launch()
         var before = 0
@@ -233,14 +346,14 @@ class ScreensTest {
     }
 
     @Test fun pictures() {
-        for ((i, t) in listOf(Theme.DAY, Theme.NIGHT, Theme.WINTER, Theme.FOREST).withIndex()) {
+        for ((i, t) in listOf(Theme.DAY, Theme.NIGHT, Theme.WINTER, Theme.FOREST, Theme.SPRING, Theme.SUMMER).withIndex()) {
             Engine.prefs.theme = t
             Engine.show(Stage.Home(Engine.now()))
             launch()
             views(c.get().window.decorView).filterIsInstance<Drift>().forEach { it.frozen = 5f }
             shot("0${i}_home")
             Engine.show(Stage.Asking(Question(Ask.WIFI_ON, Pic.SHADE_WIFI, "Включи вайфай", "Телефон не даёт мне самому. Проведи пальцем с самого верха экрана вниз и нажми на значок вайфая.", no = "Не получается", open = "Открыть вайфай" to Open.WIFI), Engine.now()))
-            c.get().demo!!.frozen = listOf(.3f, .45f, .75f, .62f)[i]
+            c.get().demo!!.frozen = listOf(.3f, .45f, .75f, .62f, .3f, .75f)[i]
             shot("1${i}_shade")
         }
         Engine.prefs.theme = Theme.DAY

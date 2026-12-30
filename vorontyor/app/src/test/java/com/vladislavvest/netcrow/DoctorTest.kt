@@ -5,6 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/** Все вопросы, какие задал Doctor: по ним проверяются экраны. */
+internal val QUESTIONS: MutableMap<Ask, Question> by lazy { sortedMapOf<Ask, Question>().also { q -> collecting = q; DoctorTest().anyAnswersEndWell() } }
+private var collecting: MutableMap<Ask, Question>? = null
+
 /** Поддельный телефон с человеком: время идёт само, сайты открываются по правилу net. */
 private class World(var s: Seen, var overdue: String? = null, var net: World.() -> Link) : Phone, Face, Bill {
     var t = 0L
@@ -33,11 +37,18 @@ private class World(var s: Seen, var overdue: String? = null, var net: World.() 
     }
     override fun sites(): Check { sleep(1_000); return Check(net(), slow) }
     override fun router() = true
+    var clockBad = false
+    override fun findClock() = clockBad
+    override fun clockWrong() = clockBad
+    override fun today() = "30 декабря 2026 года, 17:00"
     override fun ownVpn(): String { calls += "own vpn"; return "ok" }
     override fun work(pic: Pic, title: String, body: String, ms: Long) { mom(title + body) }
     override fun ask(q: Question, done: () -> Boolean): Act {
         asked += q.id
-        mom(q.title + q.body)
+        mom(q.words.joinToString(" "))
+        for (x in q.words) assertFalse("«нажми» вместо «коротко коснись»: $x", x.contains("ажми"))
+        if (q.steps.size > 1) assertTrue(q.steps.all { it.text.length < 330 })
+        collecting?.putIfAbsent(q.id, q)
         val a = (human[q.id] ?: error("ворон спросил лишнее: ${q.id}")).invoke(this)
         if (a == Act.AUTO) assertTrue("${q.id}: условие не выполнено", done())
         if (a == Act.YES) assertTrue(q.yes != null)
@@ -59,8 +70,8 @@ private class World(var s: Seen, var overdue: String? = null, var net: World.() 
     override fun overdue() = overdue
     override fun paid() { paid = true; overdue = null }
 
-    fun run(wifi: Boolean = false): Outcome {
-        val o = Doctor(this, this, this).run(wifi)
+    fun run(wifi: Boolean = false, one: Boolean = false): Outcome {
+        val o = Doctor(this, this, this).let { if (one) it.one() else it.run(wifi) }
         mom(o.title + o.body)
         assertTrue("СМС длиннее 70: ${o.sms}", o.sms.length <= 70)
         if (!o.ok) assertTrue("нет текста СМС", o.sms.isNotEmpty())
@@ -296,6 +307,26 @@ class DoctorTest {
         assertTrue(w.run().body.contains("DNS"))
     }
 
+    @Test fun wrongDate() {
+        val w = World(home) { full(!clockBad) }.on(Ask.CLOCK) { clockBad = false; Act.AUTO }
+        w.clockBad = true
+        assertTrue(w.run().let { it.ok && it.body.contains("дата и время") })
+        val no = World(home.copy(vpnId = "7")) { Link.NONE }.on(Ask.CLOCK) { Act.NO }
+        no.clockBad = true
+        assertTrue(no.run().let { !it.ok && it.body.contains("дата и время") && !it.isp })
+    }
+
+    @Test fun onlyOneThingIsBroken() {
+        fun w() = World(home) { Link.FULL }
+        assertTrue(w().run().one)
+        assertTrue(w().on(Ask.ONE_KIND) { Act.YES }.on(Ask.ONE_APP) { Act.YES }.run(one = true).let { it.ok && !it.tell })
+        assertTrue(w().on(Ask.ONE_KIND) { Act.THIRD }.on(Ask.ONE_SITE) { Act.NO }.run(one = true).let { it.tell && it.sms.contains("один сайт") })
+        val vpn = World(home.copy(vpnId = "7")) { Link.FULL }.on(Ask.VPN) { Act.YES }.on(Ask.ONE_KIND) { Act.NO }
+        vpn.run(one = true); assertFalse(vpn.s.vpn)
+        val off = World(Seen()) { full(s.wifiConnected) }
+        assertTrue("интернета на деле нет: чиним", off.run(one = true).body.contains("вайфай"))
+    }
+
     /** Любые ответы в любом сочетании: всегда есть итог, без повторов вопросов и лишних минут. */
     @Test fun anyAnswersEndWell() {
         val r = java.util.Random(7)
@@ -307,12 +338,14 @@ class DoctorTest {
                 if (b()) "10 декабря" else null,
             ) { if (r.nextInt(12) == 0) Link.entries[r.nextInt(3)] else Link.NONE }
             w.wifiAllowed = b(); w.wifiJoins = b(); w.vpnDrops = b(); w.slow = b()
-            w.consent = Consent.entries[r.nextInt(3)]
+            w.consent = Consent.entries[r.nextInt(3)]; w.clockBad = r.nextInt(6) == 0
+            val one = r.nextInt(5) == 0; if (one && b()) w.net = { Link.FULL }
             for (a in Ask.entries) w.on(a) {
                 when (a) {
-                    Ask.RED_LAMP -> listOf(Act.YES, Act.NO, Act.THIRD)[r.nextInt(3)]
-                    Ask.PLANE, Ask.WIFI_ON, Ask.VPN_BY_HAND, Ask.DNS, Ask.PORTAL, Ask.PICK_WIFI, Ask.MOBILE -> if (b()) Act.NO else {
+                    Ask.RED_LAMP, Ask.ONE_KIND -> listOf(Act.YES, Act.NO, Act.THIRD)[r.nextInt(3)]
+                    Ask.CLOCK, Ask.PLANE, Ask.WIFI_ON, Ask.VPN_BY_HAND, Ask.DNS, Ask.PORTAL, Ask.PICK_WIFI, Ask.MOBILE -> if (b()) Act.NO else {
                         s = when (a) {
+                            Ask.CLOCK -> { clockBad = false; s }
                             Ask.PLANE -> s.copy(airplane = false)
                             Ask.WIFI_ON -> s.copy(wifiOn = true)
                             Ask.VPN_BY_HAND -> s.copy(vpnId = "")
@@ -327,7 +360,7 @@ class DoctorTest {
                 }
             }
             val before = w.s.wifiOn
-            val o = try { w.run() } catch (e: Throwable) { throw AssertionError("прогон $it, спросил ${w.asked}: ${e.message}", e) }
+            val o = try { w.run(one = one) } catch (e: Throwable) { throw AssertionError("прогон $it, спросил ${w.asked}: ${e.message}", e) }
             if (o.isp) assertTrue(Ask.ROUTER in w.asked)
             // сами выключили вайфай и не вернули: только если мобильный от этого заработал
             if (before && !w.s.wifiOn && w.wifiAllowed) assertTrue(o.body.contains("Вайфай я пока выключил"))

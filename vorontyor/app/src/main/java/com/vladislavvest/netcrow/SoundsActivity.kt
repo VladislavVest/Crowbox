@@ -12,8 +12,15 @@ class SoundsActivity : Activity() {
         super.onCreate(state)
         Engine.start(this)
         Sounds.init(this)
-        build(0)
     }
+
+    /** Сходили включить звук и вернулись: надпись должна это заметить. */
+    override fun onResume() {
+        super.onResume()
+        build(again())
+    }
+
+    private var again: () -> Int = { 0 }
 
     private fun build(scrollTo: Int) {
         val p = Engine.prefs
@@ -45,10 +52,8 @@ class SoundsActivity : Activity() {
         )
         col.addView(label(look, 28f, true).apply { text = "Выбрать звуки" })
         col.addView(label(look, 18f).apply {
-            text = if (Sounds.silent) "Телефон в беззвучном режиме, поэтому тишина. Включи звук и вернись."
-            else "Нажимай 1, 2, 3 и слушай. Какой нажат последним, тот и выбран."
+            text = Sounds.why() ?: "Нажимай 1, 2, 3 и слушай. Какой нажат последним, тот и выбран."
         }, full(6))
-        var again: () -> Int = { 0 }
         card("Громкость", Sounds.LOUD.map { it.first }, p.loud) { p.loud = it; Sounds.play(Snd.FIXED); build(again()) }
         for (s in Snd.entries) if (s != Snd.CROW) card(s.title, listOf("1", "2", "3"), p.sound(s) - 1) {
             p.sound(s, it + 1)

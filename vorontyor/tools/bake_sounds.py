@@ -57,14 +57,14 @@ S = {
             bent(.88, 1.2, 1900), caw(1.2, 1700, .4), mix((0, caw(1.05, 1700, .4), .8), (.17, caw(1.1, 1700, .4), .9), (.34, caw(.95, 1800, .8), 1)),
             bent(.86, .66, 1300), bent(1.15, .85, 1900)],
 }
-# громкость: самые громкие 50 мс каждого звука ровно на своём уровне, пик не выше -14 дБ
-LEVEL = dict(tap=-36, start=-31, step=-31, fixed=-29, fail=-31, ask=-31, crow=-31)
+# громкость: самые громкие 50 мс каждого звука ровно на своём уровне, пик не выше -14 дБ, у карканья -8
+LEVEL = dict(tap=-36, start=-31, step=-31, fixed=-29, fail=-31, ask=-31, crow=-24)
 for name, xs in S.items():
     for i, x in enumerate(xs, 1):
         w = int(.05*SR); y = np.pad(x, (0, max(0, w-len(x))))
         rms = np.sqrt(np.convolve(y**2, np.ones(w)/w, "valid").max())
         x = x/rms*10**(LEVEL[name]/20)
-        x *= min(1, 10**(-14/20)/abs(x).max())
+        x *= min(1, 10**((-8 if name == "crow" else -14)/20)/abs(x).max())
         f = tempfile.mktemp(".wav"); wavfile.write(f, SR, (x*32767).astype(np.int16))
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f, "-c:a", "libvorbis", "-q:a", "4", f"{sys.argv[2]}/s_{name}_{i}.ogg"], check=True); os.remove(f)
         print(f"{name}{i} {len(x)/SR:.2f}с пик {20*np.log10(abs(x).max()):.0f} дБ")

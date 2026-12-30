@@ -5,18 +5,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
-import android.net.VpnService
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import kotlin.concurrent.thread
 
 /** Для того, кто ставит приложение родителям. Всё необязательно. */
 class SettingsActivity : Activity() {
@@ -27,7 +24,6 @@ class SettingsActivity : Activity() {
     private lateinit var payDay: EditText
     private lateinit var ispPhone: EditText
     private lateinit var contract: EditText
-    private lateinit var allowed: TextView
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -78,11 +74,9 @@ class SettingsActivity : Activity() {
             hint("Накануне оплаты ворон один раз напомнит. Мобильный интернет оплачивается отдельно, сюда его не надо.")
         }, full(12))
 
-        col.addView(card("Разрешения заранее").apply {
-            hint("Чтобы потом телефон не задавал пугающих вопросов. Вайфай моргнёт, а включённый VPN отключится.")
-            addView(button(look, "Дать разрешения", false, ::prepare), full(10))
-            allowed = label(look, 18f).apply { visibility = View.GONE }
-            addView(allowed, full(8))
+        col.addView(card("Подготовить телефон").apply {
+            hint("Пройди это один раз сам, на телефоне того, кому помогаешь. Потом телефон не будет задавать пугающих вопросов, и останется одна кнопка «Починить».")
+            addView(button(look, if (p.prepared) "Пройти ещё раз" else "Подготовить", !p.prepared) { save(); startActivity(Intent(this@SettingsActivity, PrepareActivity::class.java)) }, full(10))
         }, full(12))
 
         col.addView(card("Как выглядит").apply {
@@ -107,6 +101,11 @@ class SettingsActivity : Activity() {
         }, full(12))
 
         col.addView(button(look, "Готово", true) { finish() }, full(16))
+        if (Update.on) col.addView(card("Обновления").apply {
+            val word = label(look, 18f).apply { gravity = Gravity.START; text = "Проверю и поставлю сам, телефон только спросит разрешение." }
+            addView(word, full(6))
+            addView(button(look, "Проверить обновления", false) { Update.check(this@SettingsActivity) { word.text = it } }, full(8))
+        }, full(12))
 
         col.addView(card("О программе").apply {
             val v = packageManager.getPackageInfo(packageName, 0).versionName
@@ -147,44 +146,6 @@ class SettingsActivity : Activity() {
             PayReminder.schedule(this)
         }
     }
-
-    /** Один раз моргнуть вайфаем и спросить про VPN, пока рядом тот, кто понимает. */
-    private fun prepare() {
-        tell("Моргаю вайфаем. Если телефон спросит, нажми «Разрешить».")
-        thread {
-            val ph = Engine.phone!!
-            val was = ph.look().wifiOn
-            fun turn(on: Boolean): Boolean {
-                val ok = ph.setWifi(on)
-                val end = Engine.now() + if (ok) 25_000 else 3_000
-                while (ph.look().wifiOn != on && Engine.now() < end) Thread.sleep(200)
-                return ph.look().wifiOn == on
-            }
-            val wifi = turn(!was)
-            Thread.sleep(500)
-            turn(was)
-            Engine.note("Разрешения заранее: вайфай ${if (wifi) "можно" else "нельзя"}")
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                tell("Вайфай: ${if (wifi) "можно" else "телефон не дал"}. Теперь VPN, нажми «ОК».")
-                wifiWord = if (wifi) "можно" else "телефон не дал"
-                try {
-                    val ask = VpnService.prepare(this)
-                    if (ask == null) vpn(true) else @Suppress("DEPRECATION") startActivityForResult(ask, 1)
-                } catch (_: Exception) {
-                    vpn(false)
-                }
-            }
-        }
-    }
-
-    private var wifiWord = ""
-    private fun vpn(ok: Boolean) = tell("Вайфай: $wifiWord. VPN: ${if (ok) "можно" else "телефон не дал"}.")
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(request: Int, result: Int, data: Intent?) = vpn(result == RESULT_OK)
-
-    private fun tell(s: String) { allowed.text = s; allowed.visibility = View.VISIBLE }
 
     private fun link(url: String) = try {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

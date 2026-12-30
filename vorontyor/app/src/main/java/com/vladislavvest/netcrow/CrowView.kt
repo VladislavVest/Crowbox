@@ -203,7 +203,7 @@ class CrowView(context: Context) : View(context) {
         // дыханию хватает 30 кадров в секунду, полная плавность нужна только быстрым движениям
         val quick = old != null || lid > 0 || clock - pokeAt < 900 || ms < DOWN + RISE || steps[at].act != Play.IDLE || (a.pose == Pose.JOY && ms % JOY_LOOP < 1400)
         removeCallbacks(next)
-        if (quick) postInvalidateOnAnimation() else postDelayed(next, 33)
+        if (quick) postInvalidateOnAnimation() else postOnAnimationDelayed(next, 20)
         // следующий кадр готовим заранее, пока ворон стоит
         if (old == null) (steps.getOrNull(at + 1) ?: steps[loopFrom]).pose.let { if (it !in arts) post { get(it) } }
     }

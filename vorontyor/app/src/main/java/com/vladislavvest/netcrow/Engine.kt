@@ -51,6 +51,12 @@ object Engine {
             if (v != null) waitingIntent?.let { waitingIntent = null; askedAt = now(); v(it) }
         }
 
+    /** Номер шага внутри вопроса, HELP = запасной путь. Новый экран начинает сначала. */
+    var page = 0
+    const val HELP = -1
+    /** Человек ушёл в настройки по нашей кнопке: когда всё сделано, позовём его обратно. */
+    var awaySince = 0L
+
     private class Stopped : RuntimeException()
 
     @Volatile private var run = 0
@@ -83,13 +89,18 @@ object Engine {
         else if (prefs.p.getBoolean("busy", false)) {
             note("Телефон закрыл приложение посреди работы")
             prefs.p.edit().putBoolean("busy", false).apply()
-            screen = Stage.Done(Outcome(false, "Меня прервали", "Телефон закрыл приложение, пока я чинил. Давай попробуем ещё раз.", "Нет интернета. Ворон не смог закончить проверку."), now())
+            screen = Stage.Done(Outcome(false, "Меня прервали", "Телефон закрыл приложение, пока я чинил. Один раз коротко коснись кнопки «Проверить ещё раз», и я начну заново.", "Нет интернета. Ворон не смог закончить проверку."), now())
         }
         PayReminder.schedule(ctx)
     }
 
     /** wifi = интернет уже есть через мобильный, но просят оживить и домашний вайфай. */
-    fun repair(wifi: Boolean = false) {
+    fun repair(wifi: Boolean = false) = work { it.run(wifi) }
+
+    /** Интернет есть, не открывается что-то одно. */
+    fun one() = work { it.one() }
+
+    private fun work(job: (Doctor) -> Outcome) {
         val id = ++run
         answers.clear(); consents.clear(); askedAt = 0; waitingIntent = null
         prefs.p.edit().remove("result").putBoolean("busy", true).commit()
@@ -97,7 +108,7 @@ object Engine {
         note("--- Починка. ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.VERSION.INCREMENTAL}, ${pi.versionName}")
         thread(name = "crow") {
             val o = try {
-                Doctor(phone!!, Hands(id), payment).run(wifi)
+                job(Doctor(phone!!, Hands(id), payment))
             } catch (_: Stopped) {
                 return@thread
             } catch (e: Exception) {
@@ -139,7 +150,16 @@ object Engine {
     fun consentAnswer(ok: Boolean) { consents.offer(ok) }
 
     /** internal ради снимков экранов в тестах. */
-    internal fun show(v: Stage) { screen = v; onChange?.invoke() }
+    internal fun show(v: Stage) { screen = v; page = 0; onChange?.invoke() }
+
+    /** Телефон может и не пустить, тогда человек вернётся сам, как написано на экране. */
+    private fun comeBack() {
+        if (awaySince == 0L || onChange != null || now() - awaySince > 3 * 60_000) return
+        awaySince = 0
+        try {
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        } catch (_: Exception) { }
+    }
 
     private class Hands(private val id: Int) : Face {
         private fun alive() { if (id != run) throw Stopped() }
@@ -158,6 +178,7 @@ object Engine {
                 alive()
                 val a = answers.poll(300, TimeUnit.MILLISECONDS) ?: if (done()) Act.AUTO else continue
                 note("${q.title}: ${when (a) { Act.YES -> q.yes; Act.NO -> q.no; Act.THIRD -> q.third; Act.AUTO -> "вижу сам, что сделано" }}")
+                if (a == Act.AUTO) ui.post { if (id == run) comeBack() }
                 return a
             }
         }
@@ -204,9 +225,9 @@ object Engine {
     fun report() = synchronized(log) { log.joinToString("\n") }.ifEmpty { "Пока пусто: ворон ещё ничего не чинил." }
 
     private fun toJson(o: Outcome) = JSONObject().put("ok", o.ok).put("title", o.title).put("body", o.body)
-        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).put("wifi", o.wifi).put("needWifi", o.needWifi).toString()
+        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).put("wifi", o.wifi).put("needWifi", o.needWifi).put("one", o.one).put("say", o.say).toString()
 
     private fun fromJson(s: String) = JSONObject(s).let {
-        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"), it.optBoolean("wifi"), it.optBoolean("needWifi"))
+        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"), it.optBoolean("wifi"), it.optBoolean("needWifi"), it.optBoolean("one"), it.optString("say"))
     }
 }

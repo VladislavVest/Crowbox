@@ -31,6 +31,10 @@
             android:name=".SoundsActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:screenOrientation="portrait" />
+        <activity
+            android:name=".PrepareActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:screenOrientation="portrait" />
         <receiver
             android:name=".PayReminder"
             android:exported="false">

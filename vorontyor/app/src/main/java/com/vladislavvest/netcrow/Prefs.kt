@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import java.time.LocalDate
 
-enum class Theme(val title: String) { AUTO("Как на телефоне"), DAY("Дневная"), NIGHT("Ночная"), WINTER("Зимняя"), FOREST("Лесная") }
+enum class Theme(val title: String) { AUTO("Как на телефоне"), DAY("Дневная"), NIGHT("Ночная"), WINTER("Зимняя"), SPRING("Весенняя"), SUMMER("Летняя"), FOREST("Осенняя") }
 
 class Prefs(val p: SharedPreferences) {
     constructor(c: Context) : this(c.getSharedPreferences("crow", Context.MODE_PRIVATE))
@@ -20,6 +20,10 @@ class Prefs(val p: SharedPreferences) {
     var setupDone: Boolean
         get() = p.getBoolean("setup_done", false)
         set(v) = p.edit().putBoolean("setup_done", v).apply()
+    /** Подготовку телефона прошли до конца. */
+    var prepared: Boolean
+        get() = p.getBoolean("prepared", false)
+        set(v) = p.edit().putBoolean("prepared", v).apply()
     var sounds: Boolean
         get() = p.getBoolean("sounds", true)
         set(v) = p.edit().putBoolean("sounds", v).apply()

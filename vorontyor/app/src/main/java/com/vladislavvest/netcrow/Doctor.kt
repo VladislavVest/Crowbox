@@ -6,9 +6,12 @@ enum class Pic { HELLO, SEARCH, FIX, WAIT, JOY, SAD, ASK, CALL, LIGHT, BOX, LAMP
 /** AUTO нажимает не человек: ворон сам увидел, что нужное сделано. */
 enum class Act { YES, NO, THIRD, AUTO }
 
-enum class Open { AIRPLANE, WIFI, WIFI_LIST, VPN, DNS, PORTAL, MOBILE }
+enum class Open { CLOCK, AIRPLANE, WIFI, WIFI_LIST, VPN, DNS, PORTAL, MOBILE }
 
-enum class Ask { PLANE, WIFI_ON, VPN, VPN_BY_HAND, DNS, PORTAL, AT_HOME, LIGHT, RED_LAMP, CABLES, PLUG, ROUTER, RED_AGAIN, PICK_WIFI, MONEY, MOBILE }
+enum class Ask { CLOCK, ONE_KIND, ONE_APP, ONE_SITE, PLANE, WIFI_ON, VPN, VPN_BY_HAND, DNS, PORTAL, AT_HOME, LIGHT, RED_LAMP, CABLES, PLUG, ROUTER, RED_AGAIN, PICK_WIFI, MONEY, MOBILE }
+
+/** Одно действие на один экран. next = надпись на кнопке, которая ведёт к следующему. */
+data class Tip(val text: String, val pic: Pic? = null, val next: String = "Готово, дальше")
 
 data class Question(
     val id: Ask,
@@ -20,7 +23,16 @@ data class Question(
     val third: String? = null,
     /** Кнопка, которая открывает нужное окно телефона и сама на вопрос не отвечает. */
     val open: Pair<String, Open>? = null,
-)
+    /** Если не пусто, показываем по одному, а ответы только под последним. */
+    val steps: List<Tip> = emptyList(),
+    /** Запасной путь: его видит тот, кто коснулся «Не получается». */
+    val help: String? = null,
+    /** «Да» видно под каждым шагом: дальше можно и не идти. */
+    val early: Boolean = false,
+) {
+    /** Всё, что может увидеть человек, для проверки слов. */
+    val words get() = (listOf(title, body, yes, no, third, open?.first, help) + steps.flatMap { listOf(it.text, it.next) }).filterNotNull()
+}
 
 /** @param helper можно ли предложить позвать помощника; sms влезает в одну СМС, это 70 букв. */
 data class Outcome(
@@ -37,6 +49,10 @@ data class Outcome(
     val wifi: Boolean = false,
     /** Мобильный работает, ждём именно вайфай: сами по себе сайты ничего не доказывают. */
     val needWifi: Boolean = false,
+    /** Интернет в порядке, предложить разобраться с одним сайтом или программой. */
+    val one: Boolean = false,
+    /** Что сказать провайдеру по телефону. */
+    val say: String = "",
 )
 
 /** Оплата домашнего интернета. Мобильный оплачивается отдельно, сюда не относится. */
@@ -75,6 +91,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
     private var portalAsked = false
     private var portalStays = false
     private var planeStays = false
+    private var clockStays = false
     private var signalSeen = false
     /** Мобильный работает, чиним только вайфай: открывшиеся сайты сами по себе ничего не доказывают. */
     private var wifiOnly = false
@@ -104,18 +121,100 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         if (c.link == Link.FULL) return working()
         if (c.link == Link.LIMITED && !s.vpn && !phone.look().ownDns) return limited()
 
-        return plane() ?: vpnFirst() ?: wifiOn() ?: vpn() ?: portal() ?: wifiRestart() ?: dns() ?: portal() ?: atHome() ?: mobile() ?: failed()
+        return plane() ?: clock() ?: vpnFirst() ?: wifiOn() ?: vpn() ?: portal() ?: wifiRestart() ?: dns() ?: portal() ?: atHome() ?: mobile() ?: failed()
     }
 
+    /** Интернет есть, а что-то одно не открывается. */
+    fun one(): Outcome {
+        face.work(Pic.SEARCH, "Проверяю интернет…", "Это недолго, я быстро.", 9_000)
+        val c = check(3_000)
+        if (c.link == Link.NONE) return run()
+        if (c.link == Link.LIMITED && !phone.look().vpn) return limited()
+        if (phone.look().vpn) {
+            val a = face.ask(
+                Question(
+                    Ask.VPN, Pic.ASK, "Можно выключить VPN?",
+                    "Интернет работает. Но банки, Госуслуги и некоторые другие программы не открываются, пока включён VPN. $NO_FEAR\n\n$VPN_WINDOW",
+                    yes = "Да, выключи", no = "Нет, оставь",
+                ),
+            ) { !phone.look().vpn }
+            vpnAsked = true
+            if (a == Act.YES && !dropVpn(phone.look().vpnId)) vpnByHand("Сам я его выключить не смог.")
+        }
+        val kind = face.ask(
+            Question(
+                Ask.ONE_KIND, Pic.ASK, "Что не открывается?", "Остальной интернет работает, я проверил. $TOUCH нужной кнопки.",
+                yes = "Программа", third = "Сайт", no = "Не знаю",
+            ),
+        ) { false }
+        if (kind == Act.NO) return sorry("Что-то одно")
+        val a = if (kind == Act.YES) face.ask(
+            Question(
+                Ask.ONE_APP, Pic.FIX, "Откроем программу заново", "", yes = "Открылась!", no = "Не открывается",
+                steps = listOf(
+                    Tip("Сейчас выйдем на главный экран телефона, где все значки. Внизу экрана найди кружок или домик и $touch его. Если внизу только тонкая полоска, проведи по ней пальцем снизу вверх.\n\nПотом найди значок ворона, открой меня снова и коснись кнопки «Готово, дальше»."),
+                    Tip("Теперь опять выйди на главный экран и найди значок той программы. $TOUCH его и подожди полминуты. Потом вернись ко мне и скажи, что вышло."),
+                ),
+            ),
+        ) { false } else face.ask(
+            Question(
+                Ask.ONE_SITE, Pic.FIX, "Загрузим сайт заново", "", yes = "Открылся!", no = "Не открывается",
+                steps = listOf(
+                    Tip("Открой страницу, которая не работает. Поставь палец на середину экрана, проведи вниз и отпусти. Наверху покажется кружок, и страница загрузится заново.\n\nПотом вернись ко мне."),
+                    Tip("Если не помогло, проверь адрес сайта в строчке наверху: одна лишняя буква, и сайт уже другой. Открылся?"),
+                ),
+            ),
+        ) { false }
+        if (a == Act.YES) return Outcome(true, "Вот и славно!", "Просто нужно было открыть заново. Так бывает, ты тут ни при чём.")
+        return sorry(if (kind == Act.YES) "Программа" else "Сайт")
+    }
+
+    private fun sorry(what: String) = Outcome(
+        true, "Телефон исправен",
+        "Интернет в порядке. ${if (what == "Сайт") "Похоже, сломался сам сайт" else "Похоже, дело в самой программе или сайте"}, и чинить это будут его хозяева. Подожди час и попробуй снова.\n\n" +
+            "Если и завтра не откроется, выключи и включи телефон. Держи боковую кнопку, пока на экране не появится слово «Перезагрузка». Потом $touch этого слова и подожди две минуты.",
+        "Интернет есть, но не открывается ${if (what == "Сайт") "один сайт" else if (what == "Программа") "одна программа" else "что-то одно"}. Помоги, пожалуйста", helper = false, tell = true,
+    )
+
     // ---------- шаги ----------
+
+    /** С чужой датой сайты не открываются: телефон считает их пропуска просроченными. */
+    private fun clock(): Outcome? {
+        if (!phone.findClock()) return null
+        face.note("На телефоне сбиты дата и время")
+        val today = phone.today()
+        val a = face.ask(
+            Question(
+                Ask.CLOCK, Pic.ASK, "Сбились дата и время",
+                "Из-за этого сайты не открываются. Прочитай до конца, потом делай:\n\n" +
+                    "1. $TOUCH большой кнопки ниже. Откроются настройки времени.\n" +
+                    "2. Найди строчку «Автоматически», «Время сети» или похожую. Справа от неё ползунок.\n" +
+                    "3. Если ползунок серый, $touch его, и он станет цветным. Если он уже цветной, коснись его, подожди немного и коснись ещё раз.",
+                no = "Не получается", open = "Открыть время" to Open.CLOCK,
+                help = "Поставим вручную. ${if (today.isEmpty()) "Посмотри сегодняшнее число на календаре." else "Сейчас на самом деле $today."}\n\n" +
+                    "1. $TOUCH большой кнопки ниже.\n" +
+                    "2. Ползунок у слова «Автоматически» сделай серым.\n" +
+                    "3. Коснись строчки «Дата», выбери нужное число и год, коснись «ОК». Так же поправь время.",
+            ),
+        ) { !phone.clockWrong() }
+        if (a != Act.AUTO) {
+            clockStays = true
+            return failed()
+        }
+        face.work(Pic.WAIT, "Время верное!", "Проверяю интернет.", 14_000)
+        return after("Сбились дата и время.")
+    }
 
     private fun plane(): Outcome? {
         if (!phone.look().airplane) return null
         val a = face.ask(
             Question(
                 Ask.PLANE, Pic.SHADE_PLANE, "Включён режим полёта",
-                "Из-за него нет связи. Проведи пальцем с самого верха экрана вниз и нажми на самолётик, как на картинке.",
+                "Из-за него телефон ни с чем не связан. Выключим его:\n\n$SHADE\n3. Найди там самолётик, сейчас он яркий. $TOUCH его. Самолётик станет серым, и я сразу это увижу.",
                 no = "Не получается", open = "Открыть настройки" to Open.AIRPLANE,
+                help = "1. $TOUCH большой кнопки ниже. Откроются настройки телефона.\n" +
+                    "2. Найди строчку «Режим полёта» или «Авиарежим». Справа от неё цветной ползунок.\n" +
+                    "3. $TOUCH ползунка. Он станет серым.",
             ),
         ) { !phone.look().airplane }
         if (a != Act.AUTO) {
@@ -129,14 +228,14 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
 
     private fun wifiOn(): Outcome? {
         if (phone.look().wifiOn) return null
-        face.work(Pic.FIX, "Включаю вайфай…", "Если телефон спросит, нажми «Разрешить».", 8_000)
+        face.work(Pic.FIX, "Включаю вайфай…", "Если появится окошко с вопросом, $touch слова «Разрешить».", 8_000)
         wifiTouched = true
         if (!switchWifi(true)) {
             val a = face.ask(
                 Question(
                     Ask.WIFI_ON, Pic.SHADE_WIFI, "Включи вайфай",
-                    "Телефон не даёт мне самому. Проведи пальцем с самого верха экрана вниз и нажми на значок вайфая.",
-                    no = "Не получается", open = "Открыть вайфай" to Open.WIFI,
+                    "Телефон не даёт мне самому, поможешь?\n\n$WIFI_SHADE",
+                    no = "Не получается", open = "Открыть вайфай" to Open.WIFI, help = WIFI_HELP,
                 ),
             ) { phone.look().wifiOn }
             if (a != Act.AUTO) return null
@@ -166,8 +265,8 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
                 Ask.VPN, Pic.ASK, if (s.vpnToBlame && !slow) "Интернет есть, сломался VPN" else "Можно выключить VPN?",
                 (if (slow) "Через него интернет идёт очень медленно. " else if (s.vpnToBlame) "Похоже, VPN не отвечает и никуда не пускает. Выключить его? "
                 else "Похоже, он мешает интернету. ") +
-                    "Если телефон спросит про подключение, нажми «ОК».",
-                yes = "Да", no = "Нет",
+                    "$NO_FEAR\n\n$VPN_WINDOW",
+                yes = "Да, выключи", no = "Нет, оставь",
             ),
         ) { !phone.look().vpn }
         if (a == Act.NO) {
@@ -208,7 +307,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
     }
 
     private fun dropVpn(id: String): Boolean {
-        face.work(Pic.FIX, "Выключаю VPN…", "Если телефон спросит, нажми «ОК».", 8_000)
+        face.work(Pic.FIX, "Выключаю VPN…", VPN_WINDOW, 8_000)
         val c = face.consent()
         face.note("Разрешение на VPN: $c")
         if (c != Consent.YES) return false
@@ -221,8 +320,12 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
     private fun vpnByHand(why: String): Boolean = face.ask(
         Question(
             Ask.VPN_BY_HAND, Pic.ASK, "Выключи VPN",
-            "$why Нажми кнопку, потом выключи переключатель рядом с VPN.",
+            "$why Прочитай до конца, потом делай:\n\n" +
+                "1. $TOUCH большой кнопки ниже. Откроется список VPN.\n" +
+                "2. Там будет название и цветной ползунок справа. $TOUCH ползунка, он станет серым.\n" +
+                "3. Ползунка нет? Тогда коснись самого названия, а потом слова «Отключить».",
             no = "Не получается", open = "Открыть VPN" to Open.VPN,
+            help = "Можно выключить и в самой программе VPN. Найди её значок среди других программ и открой. Обычно там одна большая круглая кнопка. $TOUCH её, и появится слово «Отключено». Потом вернись ко мне.",
         ),
     ) { !phone.look().vpn } == Act.AUTO
 
@@ -236,8 +339,8 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
             val a = face.ask(
                 Question(
                     Ask.WIFI_ON, Pic.SHADE_WIFI, "Включи вайфай",
-                    "Проведи пальцем с самого верха экрана вниз и нажми на значок вайфая.",
-                    no = "Не получается", open = "Открыть вайфай" to Open.WIFI,
+                    WIFI_SHADE,
+                    no = "Не получается", open = "Открыть вайфай" to Open.WIFI, help = WIFI_HELP,
                 ),
             ) { phone.look().wifiOn }
             if (a != Act.AUTO) return null
@@ -252,8 +355,12 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val a = face.ask(
             Question(
                 Ask.DNS, Pic.ASK, "Мешает личный DNS",
-                "Нажми кнопку, найди «Личный DNS» и выбери «Автоматически» или «Выключено».",
+                "Это настройка телефона, из-за неё не открываются сайты. Прочитай до конца, потом делай:\n\n" +
+                    "1. $TOUCH большой кнопки ниже. Откроются настройки связи.\n" +
+                    "2. Найди строчку «Личный DNS» или «Частный DNS» и $touch её.\n" +
+                    "3. В окошке коснись слова «Автоматически», потом «Сохранить».",
                 no = "Не получается", open = "Открыть настройки" to Open.DNS,
+                help = "Строчка бывает спрятана. $TOUCH большой кнопки ниже и проведи пальцем снизу вверх, чтобы увидеть конец списка. Если есть строчка «Дополнительно» или «Ещё», коснись её: «Личный DNS» там.",
             ),
         ) { !phone.look().ownDns }
         if (a != Act.AUTO) return null
@@ -267,7 +374,9 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val a = face.ask(
             Question(
                 Ask.PORTAL, Pic.ASK, "Сеть просит оплатить или войти",
-                "Дома это обычно страница провайдера, в кафе страница входа. Нажми кнопку и посмотри, что там написано.",
+                "1. $TOUCH большой кнопки ниже. Откроется страница.\n" +
+                    "2. Прочитай, что там написано. В кафе или поликлинике найди слово «Войти» или «Подключиться» и $touch его. Дома это обычно просьба оплатить интернет.\n" +
+                    "3. Потом вернись ко мне.\n\nНомер карты не вписывай, сначала позвони помощнику.",
                 no = "Не помогло", open = "Открыть страницу" to Open.PORTAL,
             ),
         ) { phone.look().let { !it.portal && it.wifiChecked } }
@@ -287,7 +396,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
     private fun atHome(): Outcome? {
         if (!phone.look().wifiOn) return null
         val a = face.ask(
-            Question(Ask.AT_HOME, Pic.BOX, "Мы сейчас дома?", "Рядом с коробочкой с рожками, от которой идёт вайфай.", yes = "Да", no = "Нет"),
+            Question(Ask.AT_HOME, Pic.BOX, "Мы сейчас дома?", "Дома стоит коробочка с рожками, от неё идёт вайфай. Получится к ней подойти?", yes = "Да", no = "Нет"),
         ) { alive() }
         if (a == Act.AUTO) return after("Вайфай ожил сам.")
         if (a == Act.NO) return null
@@ -296,7 +405,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         // вайфай ловится, значит, роутер под током и про свет спрашивать незачем
         if (!phone.look().wifiConnected) {
             val light = face.ask(
-                Question(Ask.LIGHT, Pic.LIGHT, "Свет дома есть?", "Без света вайфай не работает.", yes = "Да", no = "Нет"),
+                Question(Ask.LIGHT, Pic.LIGHT, "Свет дома есть?", "Подойди к выключателю на стене и щёлкни им. Лампа загорелась?", yes = "Да, горит", no = "Нет, темно"),
             ) { phone.look().wifiConnected }
             if (light == Act.NO) {
                 noLight = true
@@ -317,7 +426,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val a = face.ask(
             Question(
                 Ask.RED_LAMP, Pic.LAMP, "Горит красная лампочка?",
-                "Посмотри на коробочку с рожками. И на вторую коробочку с лампочками, если она есть.",
+                "Подойди к коробочке с рожками и посмотри на её маленькие лампочки. Зелёные, синие и белые это хорошо. Мы ищем красную.\n\nЕсли рядом стоит вторая коробочка с лампочками, посмотри и на неё.",
                 yes = "Да, красная", no = "Нет", third = "Вообще ничего не горит",
             ),
         ) { alive() }
@@ -328,8 +437,12 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
             val c = face.ask(
                 Question(
                     Ask.CABLES, Pic.CABLE, "Проверь шнуры",
-                    "Все ли вставлены до конца? Тонкий провод не дёргай и не перегибай, он хрупкий.",
-                    yes = "Готово", no = "Не могу",
+                    "", yes = "Готово", no = "Не могу",
+                    steps = listOf(
+                        Tip("Подойди к коробочке, где горит красная лампочка. Посмотри, куда в неё воткнуты провода, обычно это сзади. Ничего пока не выдёргивай.", next = "Вижу провода, дальше"),
+                        Tip("Возьми толстый провод за его кончик у самой коробочки. Мягко надави внутрь, пока не щёлкнет или не упрётся. Так же проверь остальные толстые провода."),
+                        Tip("Может быть ещё один провод, совсем тонкий, как леска. Он хрупкий. Не дёргай его и не сгибай, только посмотри, не выпал ли он."),
+                    ),
                 ),
             ) { alive() }
             if (c == Act.NO) return null
@@ -340,8 +453,13 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val p = face.ask(
             Question(
                 Ask.PLUG, Pic.PLUG, "Проверь розетку",
-                "Воткнут ли шнур коробочки с рожками в розетку и в неё саму? Можно попробовать другую розетку.",
-                yes = "Загорелась!", no = "Так и не горит",
+                "", yes = "Загорелась!", no = "Не могу", early = true,
+                steps = listOf(
+                    Tip("От коробочки с рожками идёт провод к розетке. Найди вилку на его конце. Вынь её и воткни обратно, до самого конца. Подожди немного: лампочка загорелась?", next = "Не горит, дальше"),
+                    Tip("Теперь посмотри, где этот же провод входит в саму коробочку. Там круглый кончик. Надави на него, чтобы вошёл до конца. Лампочка загорелась?", next = "Не горит, дальше"),
+                    Tip("Иногда на коробочке сзади есть кнопка включения, размером с ноготь. Если она есть, надави на неё один раз. Совсем крошечную дырочку с кнопкой внутри не трогай! Лампочка загорелась?", next = "Не горит, дальше"),
+                    Tip("Последнее. Воткни вилку в другую розетку, где точно есть ток, например где стоит лампа или чайник. Подожди минуту. Если не горит и там, коснись «Не могу», и я подскажу, что дальше."),
+                ),
             ),
         ) { alive() }
         if (p == Act.NO) {
@@ -356,9 +474,15 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val a = face.ask(
             Question(
                 Ask.ROUTER, Pic.UNPLUG, "Выключим и включим",
-                "Выдерни из розетки коробочку с рожками. И вторую, с лампочками, если она есть. Сосчитай до десяти. " +
-                    "Включи сначала ту, что с лампочками, потом с рожками.",
-                yes = "Готово", no = "Не могу",
+                "", yes = "Готово, всё включено", no = "Не могу",
+                steps = listOf(
+                    Tip("Коробочка могла зависнуть. Дадим ей отдохнуть, это безопасно.\n\nПодойди к коробочке с рожками. Найди провод, который идёт от неё к розетке. На его конце вилка.", Pic.BOX, "Вижу вилку, дальше"),
+                    Tip("Вынь эту вилку из розетки. Держись за вилку, а не за провод. Лампочки на коробочке погаснут. Остальные провода не трогай."),
+                    Tip("Рядом есть вторая коробочка с лампочками? Вынь из розетки и её вилку. Если второй коробочки нет, просто иди дальше."),
+                    Tip("Теперь медленно сосчитай вслух до десяти: один, два, три… Спешить не надо.", Pic.WAIT, "Десять! Дальше"),
+                    Tip("Если вторая коробочка есть, сначала воткни обратно её вилку. Если нет, просто иди дальше.", Pic.PLUG),
+                    Tip("Воткни обратно вилку от коробочки с рожками, до самого конца. На коробочке загорятся лампочки. Загорелись?", Pic.PLUG),
+                ),
             ),
         ) { false }
         if (a != Act.YES) return null
@@ -367,7 +491,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         after(REBOOT)?.let { return it }
         if (red) {
             red = face.ask(
-                Question(Ask.RED_AGAIN, Pic.LAMP, "Красная лампочка ещё горит?", "Посмотри ещё раз, это важно для мастера.", yes = "Да", no = "Нет"),
+                Question(Ask.RED_AGAIN, Pic.LAMP, "Красная лампочка ещё горит?", "Подойди к коробочке и посмотри ещё раз. Это важно для мастера.", yes = "Да, горит", no = "Нет"),
             ) { alive() } == Act.YES
             if (alive()) return after(REBOOT)
         }
@@ -375,7 +499,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
     }
 
     private fun boot() {
-        face.work(Pic.WAIT, "Коробочка просыпается…", "Это до трёх минут. Можно пока попить чаю.", 180_000)
+        face.work(Pic.WAIT, "Коробочка просыпается…", "Это до трёх минут. Лампочки будут мигать, так и надо. Ничего не трогай, можно пока попить чаю.", 180_000)
         // сразу после «Готово» телефон ещё может показывать старую сеть
         face.sleep(10_000)
         waitFor(165_000) { phone.look().let { it.wifiConnected && (it.wifiChecked || it.vpn) } }
@@ -386,8 +510,14 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val a = face.ask(
             Question(
                 Ask.PICK_WIFI, Pic.ASK, "Выбери свой вайфай",
-                "Нажми кнопку и найди в списке название своей сети. Нажми на него и вернись сюда.",
-                no = "Его там нет", open = "Открыть список" to Open.WIFI_LIST,
+                "Прочитай до конца, потом делай:\n\n" +
+                    "1. $TOUCH большой кнопки ниже. Откроется список названий.\n" +
+                    "2. Найди там своё. Оно написано на наклейке снизу коробочки с рожками, рядом со словом SSID или Wi-Fi.\n" +
+                    "3. $TOUCH этого названия.\n" +
+                    "4. Телефон спросит пароль? Он на той же наклейке, рядом со словом «Пароль», Password или Key.",
+                no = "Не получается", open = "Открыть список" to Open.WIFI_LIST,
+                help = "Пароль пиши точь-в-точь как на наклейке: большие буквы большими, маленькие маленькими.\n\n" +
+                    "Названия нет в списке? Подойди ближе к коробочке и подожди минуту. Наклейки нет или пароль не подходит? Тогда коснись «Всё равно не получается», позовём помощь.",
             ),
         ) { phone.look().wifiConnected }
         if (a != Act.AUTO) return null
@@ -401,7 +531,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val a = face.ask(
             Question(
                 Ask.MONEY, Pic.BILL, "Интернет оплачен?",
-                "Платить надо было $day. Похоже, дело может быть в оплате.",
+                "Платить надо было $day. Найди последнюю квитанцию или спроси того, кто платит.",
                 yes = "Уже оплатили", no = "Не оплачен",
             ),
         ) { false }
@@ -424,8 +554,11 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
             val a = face.ask(
                 Question(
                     Ask.MOBILE, Pic.SHADE_MOBILE, "Включи мобильный интернет",
-                    "Вайфай пока не ожил. Проведи пальцем с самого верха экрана вниз и нажми на две стрелки.",
+                    "Вайфай пока не ожил, а мобильный может выручить. Он тратит гигабайты с телефона.\n\n$SHADE\n3. Найди там две стрелки, вверх и вниз. $TOUCH их. Значок станет ярким, и я сразу это увижу.",
                     no = "Не надо", open = "Открыть настройки" to Open.MOBILE,
+                    help = "1. $TOUCH большой кнопки ниже. Откроется окошко или настройки.\n" +
+                        "2. Найди строчку «Мобильный интернет» или «Передача данных». Справа от неё серый ползунок.\n" +
+                        "3. $TOUCH ползунка. Он станет цветным.",
                 ),
             ) { phone.look().mobileData }
             if (a != Act.AUTO) return null
@@ -439,12 +572,12 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
                 waitFor(10_000) { phone.look().mobileConnected }
                 c = check(8_000)
                 if (c.link == Link.NONE) switchWifi(true)
-                else notes += "Вайфай я пока выключил. Когда он оживёт, нажми «Починить» или включи вайфай."
+                else notes += "Вайфай я пока выключил. Когда он оживёт, коснись кнопки «Починить», и я включу его снова."
             }
         }
         if (c.link == Link.NONE) return vpn()
         val o = result(c, "Интернет сейчас мобильный." + if (atHome == null) " Вайфай не работает." else "\n\nА вот дома: " + atHome.body.replaceFirstChar { it.lowercase() })
-        return if (o == null) null else if (atHome == null) o.copy(needWifi = true) else o.copy(needWifi = true, sms = atHome.sms, helper = true, isp = atHome.isp)
+        return if (o == null) null else if (atHome == null) o.copy(needWifi = true) else o.copy(needWifi = true, sms = atHome.sms, helper = true, isp = atHome.isp, say = atHome.say)
     }
 
     // ---------- итоги ----------
@@ -468,8 +601,8 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         return Outcome(
             true, "Интернет работает!",
             if (mobile) "Он идёт через мобильный. ${s.wifiWords} Если ты дома, могу починить и вайфай."
-            else "Сайты открываются. Если не открывается что-то одно, дело в нём самом, телефон ни при чём.",
-            "Интернет есть, но что-то не открывается. Позвони мне.", helper = true, wifi = mobile, needWifi = mobile,
+            else "Сайты открываются. А если не открывается что-то одно, коснись кнопки ниже, разберёмся.",
+            "Интернет есть, но что-то не открывается. Позвони мне.", helper = true, wifi = mobile, needWifi = mobile, one = true,
         )
     }
 
@@ -491,6 +624,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val isp = home && routerDone && (s.wifiConnected || red)
         val (body, sms) = when {
             planeStays -> "Включён режим полёта, без него никак." to "Нет интернета. Не могу выключить режим полёта."
+            clockStays -> "На телефоне сбиты дата и время, поэтому сайты не открываются." to "Нет интернета. На телефоне сбиты дата и время."
             wifiOnly && !home -> "Вайфай здесь не ожил, но интернет идёт через мобильный. Будешь дома, попробуем ещё раз." to "Вайфай не работает, пока сижу через мобильный интернет."
             noLight -> "Дома нет света, поэтому молчит и вайфай. Дадут свет, и он вернётся сам." to "Нет интернета. Дома нет света."
             dark -> "Коробочка с рожками не включается: ни одна лампочка не горит. Похоже, сломалась она или её шнур." to "Нет интернета. Роутер не включается, лампочки не горят."
@@ -506,10 +640,9 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
                 "Мобильный интернет включён, но не идёт. Связь слабая, её ограничили или кончились деньги на счёте." to "Нет интернета. Мобильный включён, но не работает."
             else -> "Телефон не нашёл ни вайфая, ни мобильного интернета." to "Нет интернета: ни вайфая, ни мобильного."
         }
-        val tell = if (!isp || notPaid != null) emptyList() else listOf(
-            "Провайдеру скажи так: «Интернета нет, роутер перезагружали${if (red) ", горит красная лампочка" else ""}».",
-        )
-        return Outcome(false, "Сам не справился", (listOf(body) + tell + notes).joinToString("\n\n"), sms, isp = isp, needWifi = wifiOnly)
+        val words = if (!isp) "" else if (notPaid != null) "Интернета нет. Проверьте, пожалуйста, оплату" else "Интернета нет, роутер перезагружали${if (red) ", горит красная лампочка" else ""}"
+        val tell = if (!isp || notPaid != null) emptyList() else listOf("Провайдеру скажи так: «$words».")
+        return Outcome(false, "Сам не справился", (listOf(body) + tell + notes).joinToString("\n\n"), sms, isp = isp, needWifi = wifiOnly, say = words)
     }
 
     // ---------- мелочи ----------
@@ -553,6 +686,16 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
     private fun onOff(b: Boolean) = if (b) "включён" else "выключен"
 
     private companion object {
+        /** Как именно трогать экран, одними и теми же словами везде. */
+        const val TOUCH = "Один раз коротко коснись"
+        const val touch = "один раз коротко коснись"
+        const val SHADE = "1. Поставь палец на самый верх экрана, туда, где часы.\n2. Не отрывая палец, проведи вниз. Выедет шторка со значками."
+        const val WIFI_SHADE = "$SHADE\n3. Найди там значок вайфая, это три дужки веером. $TOUCH его. Значок станет ярким, и я сразу это увижу."
+        const val WIFI_HELP = "1. $TOUCH большой кнопки ниже. Откроется вайфай.\n" +
+            "2. Наверху будет слово Wi-Fi, а справа от него серый ползунок.\n" +
+            "3. $TOUCH ползунка. Он станет цветным."
+        const val NO_FEAR = "Фотографии и сообщения никуда не денутся."
+        const val VPN_WINDOW = "Если появится окошко про подключение, не пугайся, это я прошу. $TOUCH слова «ОК»."
         const val REBOOT = "Всё зависло, но мы выключили и включили, и помогло."
         const val NO_VPN = "То, что открывалось через него, пока не откроется."
     }

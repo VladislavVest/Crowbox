@@ -22,6 +22,10 @@ android {
         versionName = (findProperty("versionName") as String? ?: "0.1.0") + if (test) " (тест $build)" else ""
         if (test) applicationIdSuffix = ".test"
         buildConfigField("boolean", "TEST_BUILD", "$test")
+        // день сборки: если часы телефона раньше, они точно сбиты
+        buildConfigField("long", "BUILT", "${System.currentTimeMillis() / 86_400_000 * 86_400_000}L")
+        // откуда брать обновления, например "VladislavVest/vorontyor". Пусто = обновления выключены.
+        buildConfigField("String", "UPDATE_REPO", "\"\"")
         resValue("string", "app_name", appTitle)
     }
     signingConfigs {
