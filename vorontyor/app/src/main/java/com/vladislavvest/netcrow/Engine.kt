@@ -1,0 +1,200 @@
+package com.vladislavvest.netcrow
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** Что сейчас на экране. */
+sealed class Stage {
+    abstract val at: Long
+    data class Home(override val at: Long) : Stage()
+    data class Work(val pic: Pic, val title: String, val body: String, val until: Long, override val at: Long) : Stage()
+    data class Asking(val q: Question, override val at: Long) : Stage()
+    data class Done(val o: Outcome, override val at: Long) : Stage()
+}
+
+/**
+ * Починка живёт отдельно от окна: окно можно закрыть или повернуть, а работа дойдёт до конца.
+ * Итог хранится, пока человек сам его не закроет, даже если телефон выгрузил приложение.
+ */
+@SuppressLint("StaticFieldLeak") // хранит только applicationContext
+object Engine {
+    private lateinit var ctx: Context
+    lateinit var prefs: Prefs
+        private set
+    lateinit var payment: Payment
+        private set
+    var phone: Phone? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private val log = ArrayList<String>()
+
+    var screen: Stage = Stage.Home(0)
+        private set
+    var onChange: (() -> Unit)? = null
+    /** Окно, которое может показать вопрос Android про VPN. */
+    var askSystem: ((Intent) -> Unit)? = null
+        set(v) {
+            field = v
+            if (v != null) waitingIntent?.let { waitingIntent = null; askedAt = now(); v(it) }
+        }
+
+    private class Stopped : RuntimeException()
+
+    @Volatile private var run = 0
+    private val answers = LinkedBlockingQueue<Act>()
+    private val consents = LinkedBlockingQueue<Boolean>()
+    private var waitingIntent: Intent? = null
+    @Volatile private var askedAt = 0L
+
+    val consentPending get() = askedAt > 0
+
+    fun start(c: Context) {
+        if (::ctx.isInitialized) return
+        load(c)
+    }
+
+    /** Отдельно от start ради тестов: как будто приложение открыли заново. */
+    fun load(c: Context) {
+        run++
+        ctx = c.applicationContext
+        prefs = Prefs(ctx)
+        payment = Payment(prefs.p)
+        phone = phone ?: RealPhone(ctx)
+        synchronized(log) {
+            log.clear()
+            prefs.p.getString("log", null)?.let { a -> JSONArray(a).let { j -> for (i in 0 until j.length()) log += j.getString(i) } }
+        }
+        screen = Stage.Home(now())
+        val saved = prefs.p.getString("result", null)
+        if (saved != null) screen = Stage.Done(fromJson(saved), now())
+        else if (prefs.p.getBoolean("busy", false)) {
+            note("Телефон закрыл приложение посреди работы")
+            prefs.p.edit().putBoolean("busy", false).apply()
+            screen = Stage.Done(Outcome(false, "Меня прервали", "Телефон закрыл приложение, пока я чинил. Давай попробуем ещё раз.", "Нет интернета. Ворон не смог закончить проверку."), now())
+        }
+        PayReminder.schedule(ctx)
+    }
+
+    fun repair() {
+        val id = ++run
+        answers.clear(); consents.clear(); askedAt = 0; waitingIntent = null
+        prefs.p.edit().remove("result").putBoolean("busy", true).commit()
+        val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        note("--- Починка. ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.VERSION.INCREMENTAL}, ${pi.versionName}")
+        thread(name = "crow") {
+            val o = try {
+                Doctor(phone!!, Hands(id), payment).run()
+            } catch (_: Stopped) {
+                return@thread
+            } catch (e: Exception) {
+                note("Ошибка: ${e.javaClass.simpleName}: ${e.message}")
+                Outcome(false, "Не получилось", "Я споткнулся на ровном месте. Попробуй ещё раз.", "Нет интернета. Ворон не смог разобраться.")
+            }
+            ui.post {
+                if (id != run) return@post
+                note("Итог: ${o.title}. ${o.body.replace("\n\n", " ")}")
+                prefs.p.edit().putString("result", toJson(o)).putBoolean("busy", false).commit()
+                show(Stage.Done(o, now()))
+            }
+        }
+    }
+
+    fun answer(a: Act) { if (screen is Stage.Asking) answers.offer(a) }
+
+    fun home() {
+        if (screen !is Stage.Done && screen !is Stage.Home) note("Остановили на полпути")
+        run++
+        prefs.p.edit().remove("result").putBoolean("busy", false).apply()
+        show(Stage.Home(now()))
+    }
+
+    /** Вопрос, на который не ответили полчаса, уже никому не нужен. */
+    fun dropStale() { if (screen is Stage.Asking && now() - screen.at > 30 * 60_000) home() }
+
+    fun consentAnswer(ok: Boolean) { consents.offer(ok) }
+
+    /** internal ради снимков экранов в тестах. */
+    internal fun show(v: Stage) { screen = v; onChange?.invoke() }
+
+    private class Hands(private val id: Int) : Face {
+        private fun alive() { if (id != run) throw Stopped() }
+
+        override fun work(pic: Pic, title: String, body: String, ms: Long) {
+            alive()
+            val at = now()
+            ui.post { if (id == run) show(Stage.Work(pic, title, body, at + ms, at)) }
+        }
+
+        override fun ask(q: Question, done: () -> Boolean): Act {
+            alive()
+            answers.clear()
+            ui.post { if (id == run) show(Stage.Asking(q, now())) }
+            while (true) {
+                alive()
+                val a = answers.poll(300, TimeUnit.MILLISECONDS) ?: if (done()) Act.AUTO else continue
+                note("${q.title}: ${when (a) { Act.YES -> q.yes; Act.NO -> q.no; Act.THIRD -> q.third; Act.AUTO -> "вижу сам, что сделано" }}")
+                return a
+            }
+        }
+
+        override fun consent(): Consent {
+            alive()
+            // Сам вызов prepare может сразу отключить чужой VPN, сюда попадаем только после «Да».
+            val ask = try { VpnService.prepare(ctx) } catch (e: Exception) {
+                note("Запрос VPN: ошибка ${e.javaClass.simpleName}")
+                return Consent.REFUSED_BY_PHONE
+            } ?: return Consent.YES
+            consents.clear()
+            ui.post {
+                val f = askSystem
+                if (f == null) waitingIntent = ask else { askedAt = now(); f(ask) }
+            }
+            while (true) {
+                alive()
+                val ok = consents.poll(300, TimeUnit.MILLISECONDS) ?: continue
+                val took = now() - askedAt
+                askedAt = 0
+                // отказ быстрее, чем человек успел бы прочитать: вопроса не было, стоит «Постоянная VPN»
+                return if (ok) Consent.YES else if (took < 700) Consent.REFUSED_BY_PHONE else Consent.NO
+            }
+        }
+
+        override fun now() = Engine.now()
+        override fun sleep(ms: Long) { alive(); Thread.sleep(ms); alive() }
+        override fun note(s: String) = Engine.note(s)
+    }
+
+    fun now() = SystemClock.elapsedRealtime()
+
+    fun note(s: String) {
+        val line = SimpleDateFormat("dd.MM HH:mm:ss", Locale.ROOT).format(Date()) + " " + s
+        val all = synchronized(log) {
+            log += line
+            while (log.size > 120) log.removeAt(0)
+            JSONArray(log).toString()
+        }
+        prefs.p.edit().putString("log", all).apply()
+    }
+
+    fun report() = synchronized(log) { log.joinToString("\n") }.ifEmpty { "Пока пусто: ворон ещё ничего не чинил." }
+
+    private fun toJson(o: Outcome) = JSONObject().put("ok", o.ok).put("title", o.title).put("body", o.body)
+        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).toString()
+
+    private fun fromJson(s: String) = JSONObject(s).let {
+        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"))
+    }
+}

@@ -1,0 +1,50 @@
+name: Воронтёр, тест
+
+# Отдельное приложение (папка vorontyor), живёт здесь, пока у него нет своего репозитория; в main не вливается.
+# Пре-релиз vorontyor-N не становится «Latest», автообновление Crowbox его не видит.
+on:
+  push:
+    branches: [claude/project-thread-15dlr8]
+    paths: ['vorontyor/**', '.github/workflows/vorontyor.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.CROWBOX_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Нет ключа подписи"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
+          echo "CROWBOX_KEYSTORE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+
+      - name: Tests and APK
+        env:
+          CROWBOX_KEYSTORE_PASSWORD: ${{ secrets.CROWBOX_KEYSTORE_PASSWORD }}
+          CROWBOX_KEY_ALIAS: ${{ secrets.CROWBOX_KEY_ALIAS }}
+          CROWBOX_KEY_PASSWORD: ${{ secrets.CROWBOX_KEY_PASSWORD }}
+        run: |
+          ./gradlew -p vorontyor testDebugUnitTest assembleRelease -PtestBuild=true -PbuildNumber=${{ github.run_number }} --parallel --no-daemon
+          mkdir -p dist
+          cp vorontyor/app/build/outputs/apk/release/app-release.apk "dist/vorontyor-test-${{ github.run_number }}.apk"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vorontyor-test-${{ github.run_number }}
+          name: Воронтёр, тест ${{ github.run_number }}
+          body: Тестовая сборка для автора, к Crowbox не относится. Ворон ищет, почему нет интернета, и чинит, что может.
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          files: dist/*.apk
