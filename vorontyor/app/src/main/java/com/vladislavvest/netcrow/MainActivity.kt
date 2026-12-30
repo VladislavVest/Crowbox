@@ -22,8 +22,6 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -57,7 +55,7 @@ class MainActivity : Activity() {
         override fun run() {
             time()
             // сеть на главном экране сменилась, значит, и слова должны смениться
-            if (ticks++ % 2 == 0 && Engine.screen is Stage.Home) watch()
+            if (ticks++ % 2 == 0) when (val s = Engine.screen) { is Stage.Home -> watch(); is Stage.Done -> guard(s); else -> {} }
             ui.postDelayed(this, 500)
         }
     }
@@ -237,6 +235,17 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Итог уже на экране, а интернет вернулся: говорим об этом сами, без «Проверить ещё раз». */
+    private fun guard(s: Stage.Done) {
+        if (s.o.ok && !s.o.needWifi || asking || Engine.now() < maxOf(askAt, s.at + 3_000)) return
+        asking = true
+        val phone = Engine.phone!!
+        thread(name = "guard") {
+            val back = try { if (s.o.needWifi) phone.wifiAlive() == true else phone.sites().link == Link.FULL } catch (_: Exception) { false }
+            runOnUiThread { asking = false; askAt = Engine.now() + 5_000; if (back) Engine.cameBack(s) }
+        }
+    }
+
     private fun home() {
         pic(Pic.HELLO)
         val s = Engine.phone!!.look()
@@ -249,6 +258,7 @@ class MainActivity : Activity() {
             return
         }
         say(h.title, h.body)
+        if (h.fine) { add("Открыть Яндекс", true) { yandex() }; add("Починить", false) { Engine.repair() }; return }
         if (h.wifi) add("Починить вайфай", true) { Engine.repair(wifi = true) }
         add(if (h.wifi) "Проверить интернет" else "Починить", !h.wifi) { Engine.repair() }
     }
@@ -257,17 +267,14 @@ class MainActivity : Activity() {
         val p = Engine.prefs
         pic(if (o.ok) Pic.JOY else if (o.helper && p.helperPhone.isNotEmpty()) Pic.CALL else Pic.SAD)
         val contract = if (o.isp && p.contract.isNotEmpty()) "\n\nНомер договора: ${p.contract}" else ""
-        val since = System.currentTimeMillis() - p.smsAt
-        val told = since in 0 until HOUR
-        val clock = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(p.smsAt))
-        say(o.title, o.body + contract + if (told && (!o.ok || o.tell)) "\n\nСообщение уже готовили в $clock, подождём ответа." else "")
+        say(o.title, o.body + contract + if (o.ok || o.isp) "" else "\n\nЯ слежу: появится интернет, сразу скажу.")
 
         if (o.ok) {
-            add("Спасибо", true) { Engine.home() }
             // чтобы человек сам убедился; Яндекс открывается и без VPN
-            add("Открыть Яндекс", false) { go(Intent(Intent.ACTION_VIEW, Uri.parse("https://ya.ru"))) }
+            add("Открыть Яндекс", true) { yandex() }
+            add("Спасибо", false) { Engine.home() }
             if (o.wifi) add("Починить вайфай", false) { Engine.repair(wifi = true) }
-            if (o.tell && !told) add(if (p.helper.isBlank()) "Сообщить помощнику" else callName(), false) { message(o.sms) }
+            if (o.tell) add(if (p.helper.isBlank()) "Сообщить помощнику" else callName(), false) { message(o.sms) }
         }
         if (o.isp && p.ispPhone.isNotEmpty()) add("Позвонить провайдеру", !o.ok) { dial(p.ispPhone) }
         if (o.helper && o.sms.isNotEmpty()) {
@@ -275,8 +282,8 @@ class MainActivity : Activity() {
             val main = !o.ok && buttons.childCount == 0
             if (o.ok) add("Всё равно не работает", false) { help(o) }
             else {
-                if (!told) add(who, main) { message(o.sms) }
-                if (p.helperPhone.isNotEmpty()) add("Позвонить", main && told) { dial(p.helperPhone) }
+                add(who, main) { message(o.sms) }
+                if (p.helperPhone.isNotEmpty()) add(dialName(), false) { dial(p.helperPhone) }
             }
         }
         if (!o.ok) {
@@ -288,13 +295,17 @@ class MainActivity : Activity() {
     /** Имя вписано как есть, поэтому без падежей. */
     private fun callName() = Engine.prefs.helper.trim().let { if (it.isEmpty()) "Позвать на помощь" else "Написать: $it" }
 
+    private fun dialName() = Engine.prefs.helper.trim().let { if (it.isEmpty()) "Позвонить помощнику" else "Позвонить: $it" }
+
+    private fun yandex() { go(Intent(Intent.ACTION_VIEW, Uri.parse("https://ya.ru"))) }
+
     /** Интернет есть, но человек недоволен: просто даём позвать помощника. */
     private fun help(o: Outcome) {
         pic(Pic.CALL)
         say("Позовём помощь?", "Сайты у меня открываются, а что не так, лучше посмотреть вдвоём.")
         buttons.removeAllViews()
         add(callName(), true) { message(o.sms) }
-        if (Engine.prefs.helperPhone.isNotEmpty()) add("Позвонить", false) { dial(Engine.prefs.helperPhone) }
+        if (Engine.prefs.helperPhone.isNotEmpty()) add(dialName(), false) { dial(Engine.prefs.helperPhone) }
         add("Закрыть", false) { Engine.home() }
     }
 
@@ -383,10 +394,7 @@ class MainActivity : Activity() {
     /** Только готовит сообщение. Отправляет человек сам, поэтому лишних СМС не бывает. */
     private fun message(text: String) {
         val to = Engine.prefs.helperPhone
-        if (go(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(to))).putExtra("sms_body", text), share(text))) {
-            Engine.prefs.smsAt = System.currentTimeMillis()
-            Engine.note("Открыли готовое сообщение")
-        }
+        if (go(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(to))).putExtra("sms_body", text), share(text))) Engine.note("Открыли готовое сообщение")
     }
 
     private fun share(text: String) =
@@ -403,6 +411,5 @@ class MainActivity : Activity() {
 
     private companion object {
         const val ASK_VPN = 7
-        const val HOUR = 3_600_000L
     }
 }

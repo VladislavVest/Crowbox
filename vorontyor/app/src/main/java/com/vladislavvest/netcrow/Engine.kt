@@ -113,6 +113,17 @@ object Engine {
         }
     }
 
+    /** Пока висел итог, интернет вернулся. */
+    fun cameBack(was: Stage.Done) {
+        if (screen !== was) return
+        val o = Outcome(
+            true, if (was.o.needWifi) "Готово! Вайфай работает" else "Готово! Интернет работает", "Интернет вернулся, можно пользоваться.",
+        )
+        note("Вернулся, пока показывали итог")
+        prefs.p.edit().putString("result", toJson(o)).commit()
+        show(Stage.Done(o, now()))
+    }
+
     fun answer(a: Act) { if (screen is Stage.Asking) answers.offer(a) }
 
     fun home() {
@@ -193,9 +204,9 @@ object Engine {
     fun report() = synchronized(log) { log.joinToString("\n") }.ifEmpty { "Пока пусто: ворон ещё ничего не чинил." }
 
     private fun toJson(o: Outcome) = JSONObject().put("ok", o.ok).put("title", o.title).put("body", o.body)
-        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).put("wifi", o.wifi).toString()
+        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).put("wifi", o.wifi).put("needWifi", o.needWifi).toString()
 
     private fun fromJson(s: String) = JSONObject(s).let {
-        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"), it.optBoolean("wifi"))
+        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"), it.optBoolean("wifi"), it.optBoolean("needWifi"))
     }
 }

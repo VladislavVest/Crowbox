@@ -35,6 +35,8 @@ data class Outcome(
     val tell: Boolean = false,
     /** Интернет идёт через мобильный, можно предложить починить вайфай. */
     val wifi: Boolean = false,
+    /** Мобильный работает, ждём именно вайфай: сами по себе сайты ничего не доказывают. */
+    val needWifi: Boolean = false,
 )
 
 /** Оплата домашнего интернета. Мобильный оплачивается отдельно, сюда не относится. */
@@ -442,7 +444,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         }
         if (c.link == Link.NONE) return vpn()
         val o = result(c, "Интернет сейчас мобильный." + if (atHome == null) " Вайфай не работает." else "\n\nА вот дома: " + atHome.body.replaceFirstChar { it.lowercase() })
-        return if (o == null || atHome == null) o else o.copy(sms = atHome.sms, helper = true, isp = atHome.isp)
+        return if (o == null) null else if (atHome == null) o.copy(needWifi = true) else o.copy(needWifi = true, sms = atHome.sms, helper = true, isp = atHome.isp)
     }
 
     // ---------- итоги ----------
@@ -467,7 +469,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
             true, "Интернет работает!",
             if (mobile) "Он идёт через мобильный. ${s.wifiWords} Если ты дома, могу починить и вайфай."
             else "Сайты открываются. Если не открывается что-то одно, дело в нём самом, телефон ни при чём.",
-            "Интернет есть, но что-то не открывается. Позвони мне.", helper = true, wifi = mobile,
+            "Интернет есть, но что-то не открывается. Позвони мне.", helper = true, wifi = mobile, needWifi = mobile,
         )
     }
 
@@ -507,7 +509,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val tell = if (!isp || notPaid != null) emptyList() else listOf(
             "Провайдеру скажи так: «Интернета нет, роутер перезагружали${if (red) ", горит красная лампочка" else ""}».",
         )
-        return Outcome(false, "Сам не справился", (listOf(body) + tell + notes).joinToString("\n\n"), sms, isp = isp)
+        return Outcome(false, "Сам не справился", (listOf(body) + tell + notes).joinToString("\n\n"), sms, isp = isp, needWifi = wifiOnly)
     }
 
     // ---------- мелочи ----------

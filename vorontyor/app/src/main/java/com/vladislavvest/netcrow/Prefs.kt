@@ -20,11 +20,6 @@ class Prefs(val p: SharedPreferences) {
     var setupDone: Boolean
         get() = p.getBoolean("setup_done", false)
         set(v) = p.edit().putBoolean("setup_done", v).apply()
-    /** Когда готовили СМС в последний раз: чаще раза в час не предлагаем. */
-    var smsAt: Long
-        get() = p.getLong("sms_at", 0)
-        set(v) = p.edit().putLong("sms_at", v).apply()
-
     var sounds: Boolean
         get() = p.getBoolean("sounds", true)
         set(v) = p.edit().putBoolean("sounds", v).apply()

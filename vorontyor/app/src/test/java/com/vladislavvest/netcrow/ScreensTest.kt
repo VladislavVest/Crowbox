@@ -139,10 +139,10 @@ class ScreensTest {
         val sms = shadowOf(c.get()).nextStartedActivity
         assertEquals(Intent.ACTION_SENDTO, sms.action)
         assertEquals("Нет интернета. Роутер перезагружали, горит красная лампочка.", sms.getStringExtra("sms_body"))
+        press("Позвонить: Ира")
+        assertEquals("tel:%2B70000000000", shadowOf(c.get()).nextStartedActivity.dataString)
         c.pause().resume(); idle()
-        assertTrue(has("Сообщение уже готовили"))
-        assertTrue(texts().none { it == "Написать: Ира" })
-        assertNull(shadowOf(c.get()).nextStartedActivity)
+        assertTrue("кнопка никуда не девается", texts().contains("Написать: Ира"))
     }
 
     @Test fun soundsFollowEventsAndSilence() {
@@ -185,6 +185,26 @@ class ScreensTest {
         seen = lte; await("Сейчас интернет мобильный")
         press("Починить вайфай"); await("Мы сейчас дома?", 90)
         Engine.home()
+    }
+
+    /** Роутер включили, пока на экране висел итог: ворон замечает сам. */
+    @Test fun noticesInternetIsBack() {
+        seen = Seen(wifiOn = true, wifiConnected = true)
+        launch()
+        Engine.show(Stage.Done(Outcome(false, "Сам не справился", "Не помогло.", "Нет интернета."), Engine.now()))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(9)); idle(); Thread.sleep(100); idle()
+        assertTrue("интернета ещё нет", has("Сам не справился"))
+        net = { Link.FULL }
+        await("Готово! Интернет работает", 30)
+        assertEquals("Открыть Яндекс", views(c.get().window.decorView).filterIsInstance<Button>().first { it.isShown }.text)
+        shot("62_back")
+        // чиним вайфай, а сайты и так открываются через мобильный: рано радоваться
+        seen = Seen(wifiOn = true, sim = true, mobileConnected = true, mobileChecked = true)
+        Engine.show(Stage.Done(Outcome(false, "Сам не справился", "Не помогло.", "Нет интернета.", needWifi = true), Engine.now()))
+        repeat(40) { ShadowSystemClock.advanceBy(Duration.ofMillis(500)); idle(); Thread.sleep(10) }
+        assertTrue(has("Сам не справился"))
+        seen = seen.copy(wifiConnected = true)
+        await("Готово! Вайфай работает", 30)
     }
 
     @Test fun crowNeverRepeatsItself() {

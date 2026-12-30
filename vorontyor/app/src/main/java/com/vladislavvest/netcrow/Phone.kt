@@ -34,7 +34,7 @@ data class Seen(
 enum class Link { FULL, LIMITED, NONE }
 
 /** Что сказать сразу, как открыли приложение. net = проверка сайтов через вайфай, null = ещё не знаем. */
-data class Hello(val title: String, val body: String, val wifi: Boolean = false)
+data class Hello(val title: String, val body: String, val wifi: Boolean = false, val fine: Boolean = false)
 
 fun hello(s: Seen, net: Boolean?): Hello {
     val dead = s.wifiConnected && net == false
@@ -45,7 +45,7 @@ fun hello(s: Seen, net: Boolean?): Hello {
         mobile -> Hello("Сейчас интернет мобильный", "$words Если ты дома, могу его починить.", wifi = true)
         s.airplane -> Hello("Включён режим полёта", "Нажми, и я подскажу, что делать.")
         dead -> Hello("Вайфай есть, интернета нет", "Нажми, и я найду, что сломалось.")
-        s.wifiConnected && net == true -> Hello("Интернет есть", "Вайфай работает. Если что-то не открывается, нажми.")
+        s.wifiConnected && net == true -> Hello("Интернет есть", "Вайфай работает. Если что-то не открывается, нажми «Починить».", fine = true)
         s.wifiConnected -> Hello("Нет интернета?", "Смотрю, как там вайфай…")
         !s.wifiOn -> Hello("Вайфай выключен", "Нажми, и я сам его включу.")
         else -> Hello("Вайфай не подключён", "Нажми, и я всё проверю.")
