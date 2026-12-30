@@ -27,13 +27,11 @@ jobs:
         run: |
           if [ -z "$KEYSTORE_B64" ]; then echo "::error::Нет ключа подписи"; exit 1; fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
-          echo "CROWBOX_KEYSTORE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
 
       - name: Tests and APK
         env:
-          CROWBOX_KEYSTORE_PASSWORD: ${{ secrets.CROWBOX_KEYSTORE_PASSWORD }}
-          CROWBOX_KEY_ALIAS: ${{ secrets.CROWBOX_KEY_ALIAS }}
-          CROWBOX_KEY_PASSWORD: ${{ secrets.CROWBOX_KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.CROWBOX_KEYSTORE_PASSWORD }}
         run: |
           ./gradlew -p vorontyor testDebugUnitTest assembleRelease -PtestBuild=true -PbuildNumber=${{ github.run_number }} --parallel --no-daemon
           mkdir -p dist
