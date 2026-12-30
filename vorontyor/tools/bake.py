@@ -42,7 +42,7 @@ def save(n, c, tight):
     o.save(f"{res}/drawable-nodpi/crow_{n}.webp", quality=88)
 for n, b in boxes.items():
     save(n, cut(im.crop([min(int(v*k), m) for v, m in zip(b, (W,H,W,H))]), n == "search"), True)
-# значок: рисунок vlad уменьшен, чтобы вайфай не срезало кругом, фон продолжен тем же жёлтым
+# значок: рисунок уменьшен, чтобы вайфай не срезало кругом, фон продолжен тем же жёлтым
 c = Image.open(sys.argv[3]).convert("RGB").resize((292, 292), Image.LANCZOS)
 m = Image.new("L", c.size, 0); m.paste(255, (3, 3, 289, 289)); m = m.filter(ImageFilter.GaussianBlur(1.5))
 o = Image.new("RGB", (432, 432), (253, 181, 1)); o.paste(c, (70, 70), m)
@@ -50,7 +50,7 @@ o.save(f"{res}/drawable-nodpi/icon_fg.webp", quality=92)
 # картинки к шагам: второй лист, тоже 4 на 2
 if len(sys.argv) > 6:
     im = Image.open(sys.argv[6]).convert("RGB")
-    steps = {"box": (0,0,435,405), "red": (0,440,435,870), "cable": (440,440,885,870), "light": (900,425,1300,870), "bill": (1340,440,1774,870)}
+    steps = {"box": (0,0,435,405), "lamps": (440,0,887,405), "red": (0,440,435,870), "cable": (440,440,885,870), "light": (900,425,1300,870), "bill": (1340,440,1774,870)}
     for n, b in steps.items(): save(n, cut(im.crop(b), n == "light"), True)
     # вилка: два кадра одного размера и на одном месте, чтобы ворон не прыгал
     save("unplug", cut(im.crop((897,21,1327,401))), False)

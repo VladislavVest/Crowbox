@@ -48,6 +48,7 @@ enum class Pose(
     ASK(R.drawable.crow_ask, R.drawable.blink_ask, 124, 210, 180f, 130f, 130f, 170f, 150f, Wing(315f, 235f, 380f, 325f, 45f, 7f)),
     LIGHT(R.drawable.crow_light, R.drawable.blink_light, 182, 270, 160f, 220f, 95f, 175f, 130f),
     BOX(R.drawable.crow_box, R.drawable.blink_box, 134, 229, 140f, 160f, 110f, 140f, 120f, Wing(250f, 270f, 365f, 255f, 45f, -5f)),
+    LAMPS(R.drawable.crow_lamps, R.drawable.blink_lamps, 127, 222, 134f, 160f, 110f, 138f, 120f, Wing(240f, 270f, 355f, 285f, 45f, -5f)),
     LAMP(R.drawable.crow_red, R.drawable.blink_red, 176, 254, 155f, 170f, 110f, 150f, 120f),
     CABLE(R.drawable.crow_cable, R.drawable.blink_cable, 197, 266, 175f, 190f, 105f, 130f, 100f),
     BILL(R.drawable.crow_bill, R.drawable.blink_bill, 85, 190, 170f, 130f, 115f, 160f, 110f),
@@ -77,7 +78,7 @@ enum class Scene(val still: Pose, val intro: List<Step>, val loop: List<Step>) {
     CALL(Pose.PHONE, listOf(Pose.PHONE of 1800), listOf(Pose.RING of 4500, Pose.PHONE of 2200)),
     PLUG(Pose.PLUG, emptyList(), listOf(Pose.PLUG of 1900, Pose.UNPLUG of 900)),
     UNPLUG(Pose.UNPLUG, emptyList(), listOf(Pose.UNPLUG of 1900, Pose.PLUG of 900)),
-    WAIT(Pose.WAIT), JOY(Pose.JOY), ASK(Pose.ASK), LIGHT(Pose.LIGHT), BOX(Pose.BOX), LAMP(Pose.LAMP), CABLE(Pose.CABLE), BILL(Pose.BILL);
+    WAIT(Pose.WAIT), JOY(Pose.JOY), ASK(Pose.ASK), LIGHT(Pose.LIGHT), BOX(Pose.BOX), LAMPS(Pose.LAMPS), LAMP(Pose.LAMP), CABLE(Pose.CABLE), BILL(Pose.BILL);
 
     constructor(one: Pose) : this(one, emptyList(), listOf(Step(one, Long.MAX_VALUE)))
 }
@@ -395,7 +396,7 @@ class CrowView(context: Context) : View(context) {
             Pose.DOWN -> droop = smooth(t / .9f) * (1f + .25f * breath)
             Pose.SHRUG -> { wing += burst(t, .2f, 1.6f); hop = .12f * burst(t, .2f, 1.4f) }
             // тянется к кнопке и показывает на неё
-            Pose.ASK, Pose.BOX -> { val k = burst(t % 3.2f, .5f, 1.3f); wing += k * abs(sin((t % 3.2f - .5f) / 1.3f * 2 * PI.toFloat())); head += 1.6f * k }
+            Pose.ASK, Pose.BOX, Pose.LAMPS -> { val k = burst(t % 3.2f, .5f, 1.3f); wing += k * abs(sin((t % 3.2f - .5f) / 1.3f * 2 * PI.toFloat())); head += 1.6f * k }
             Pose.RING -> head += burst(t % 4f, .4f, 1.8f) * sin(t * 2 * PI.toFloat() * 1.3f) * 2.2f
             else -> {}
         }

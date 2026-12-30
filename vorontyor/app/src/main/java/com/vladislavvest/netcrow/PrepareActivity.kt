@@ -35,6 +35,10 @@ class PrepareActivity : Activity() {
                 "Дать разрешение", ::vpn,
             ),
             Part("Напоминание об оплате", "Одно уведомление накануне срока, если в настройках вписано число. Телефон спросит, можно ли показывать уведомления.", "Разрешить уведомления", ::askNotify),
+            if (!Update.on) null else Part(
+                "Обновления", "Чтобы новые версии ставились прямо из ворона, включи ползунок «Разрешить установку из этого источника» и вернись сюда.",
+                "Разрешить обновления", ::updates,
+            ),
             if (!xiaomi) null else Part(
                 "Автозапуск", "На Xiaomi, Redmi и POCO без этого напоминание не придёт. Найди в списке «${getString(R.string.app_name)}» и включи ползунок. Проверить сам ворон это не может.",
                 "Открыть автозапуск", ::autostart,
@@ -51,6 +55,7 @@ class PrepareActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (parts.getOrNull(at)?.title == "Обновления" && said.isNotEmpty()) done(if (Update.allowed(this)) "можно" else "пока нельзя")
         if (parts.getOrNull(at)?.title == "Напоминание об оплате" && said.isNotEmpty()) done(if (allowed()) "можно" else "пока нельзя")
     }
 
@@ -74,7 +79,7 @@ class PrepareActivity : Activity() {
             text("Телефон готов", 28f, true, 0)
             for ((k, v) in results) text("$k: $v")
             val p = Engine.prefs
-            if (p.helperPhone.isEmpty()) text("Не вписан телефон помощника. Это в настройках, раздел «Кого звать на помощь».")
+            if (p.helperPhone.isEmpty()) text("Не вписан телефон друга, который поможет. Это в настройках, раздел «Кого звать на помощь».")
             if (p.ispPhone.isEmpty()) text("Не вписан телефон провайдера, это раздел «Домашний интернет».")
             text("Перенеси значок ворона на первый экран, чтобы его было видно сразу. И один раз вместе коснитесь «Починить», чтобы было не страшно.")
             col.addView(button(look, "Готово", true) { finish() }, full(14))
@@ -148,6 +153,12 @@ class PrepareActivity : Activity() {
         if (code != 2) return
         // окно могло и не показаться: тогда ведём в настройки
         if (allowed()) done("можно") else { said = "пока нельзя"; notifySettings() }
+    }
+
+    private fun updates() {
+        if (Update.allowed(this)) return done("можно")
+        said = "пока нельзя"
+        open(Update.permission(this))
     }
 
     @SuppressLint("BatteryLife")

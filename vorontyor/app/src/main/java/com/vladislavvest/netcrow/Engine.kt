@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -65,6 +66,7 @@ object Engine {
     private var waitingIntent: Intent? = null
     @Volatile private var askedAt = 0L
 
+    private const val START = "--- Починка."
     val consentPending get() = askedAt > 0
 
     fun start(c: Context) {
@@ -82,14 +84,24 @@ object Engine {
         synchronized(log) {
             log.clear()
             prefs.p.getString("log", null)?.let { a -> JSONArray(a).let { j -> for (i in 0 until j.length()) log += j.getString(i) } }
+            // записи старых сборок были без времени в начале
+            log.replaceAll { if (it.substringBefore('|').toLongOrNull() == null) "${System.currentTimeMillis()}|$it" else it }
+            tidy()
         }
         screen = Stage.Home(now())
+        // имя из старой сборки, где его склоняли
+        if (prefs.helper.lowercase() in listOf("друга", "другу")) prefs.helper = ""
+        val again = prefs.p.getString("reboot", "")!!
+        val boots = prefs.p.getInt("boots", 0)
+        val vpnOff = prefs.p.getBoolean("reboot_vpn", false)
+        prefs.p.edit().remove("reboot").apply()
         val saved = prefs.p.getString("result", null)
         if (saved != null) screen = Stage.Done(fromJson(saved), now())
+        else if (again.isNotEmpty() && bootCount() != boots) work { it.afterReboot(again == "site", vpnOff) }
         else if (prefs.p.getBoolean("busy", false)) {
             note("Телефон закрыл приложение посреди работы")
             prefs.p.edit().putBoolean("busy", false).apply()
-            screen = Stage.Done(Outcome(false, "Меня прервали", "Телефон закрыл приложение, пока я чинил. Один раз коротко коснись кнопки «Проверить ещё раз», и я начну заново.", "Нет интернета. Ворон не смог закончить проверку."), now())
+            screen = Stage.Done(Outcome(false, "Меня прервали", "Телефон закрыл приложение, пока я чинил. Один раз коротко коснись кнопки «Проверить ещё раз», и я начну заново.", "Нет интернета? Ворон не успел проверить."), now())
         }
         PayReminder.schedule(ctx)
     }
@@ -105,7 +117,7 @@ object Engine {
         answers.clear(); consents.clear(); askedAt = 0; waitingIntent = null
         prefs.p.edit().remove("result").putBoolean("busy", true).commit()
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-        note("--- Починка. ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.VERSION.INCREMENTAL}, ${pi.versionName}")
+        note("$START ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.VERSION.INCREMENTAL}, ${pi.versionName}")
         thread(name = "crow") {
             val o = try {
                 job(Doctor(phone!!, Hands(id), payment))
@@ -113,7 +125,7 @@ object Engine {
                 return@thread
             } catch (e: Exception) {
                 note("Ошибка: ${e.javaClass.simpleName}: ${e.message}")
-                Outcome(false, "Не получилось", "Я споткнулся на ровном месте. Попробуй ещё раз.", "Нет интернета. Ворон не смог разобраться.")
+                Outcome(false, "Не получилось", "Я споткнулся на ровном месте. Попробуй ещё раз.", "Интернет не работает, ворон не смог разобраться.")
             }
             ui.post {
                 if (id != run) return@post
@@ -140,7 +152,7 @@ object Engine {
     fun home() {
         if (screen !is Stage.Done && screen !is Stage.Home) note("Остановили на полпути")
         run++
-        prefs.p.edit().remove("result").putBoolean("busy", false).apply()
+        prefs.p.edit().remove("result").remove("reboot").putBoolean("busy", false).apply()
         show(Stage.Home(now()))
     }
 
@@ -208,26 +220,48 @@ object Engine {
         override fun now() = Engine.now()
         override fun sleep(ms: Long) { alive(); Thread.sleep(ms); alive() }
         override fun note(s: String) = Engine.note(s)
+        override fun beforeReboot(what: String, vpnOff: Boolean) {
+            alive()
+            prefs.p.edit().putString("reboot", what).putBoolean("reboot_vpn", vpnOff).putInt("boots", bootCount()).commit()
+        }
     }
+
+    /** Сколько раз телефон включали: так отличаем перезагрузку от простого закрытия приложения. */
+    private fun bootCount() = Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     fun now() = SystemClock.elapsedRealtime()
 
     fun note(s: String) {
-        val line = SimpleDateFormat("dd.MM HH:mm:ss", Locale.ROOT).format(Date()) + " " + s
         val all = synchronized(log) {
-            log += line
-            while (log.size > 120) log.removeAt(0)
+            log += "${System.currentTimeMillis()}|$s"
+            tidy()
             JSONArray(log).toString()
         }
         prefs.p.edit().putString("log", all).apply()
     }
 
-    fun report() = synchronized(log) { log.joinToString("\n") }.ifEmpty { "Пока пусто: ворон ещё ничего не чинил." }
+    /** Старое убирается само: храним 30 дней и не больше 50 последних проверок. */
+    private fun tidy() {
+        val old = System.currentTimeMillis() - 30 * 86_400_000L
+        log.removeAll { it.substringBefore('|').toLong() < old }
+        val starts = log.indices.filter { START in log[it] }
+        if (starts.size > 50) log.subList(0, starts[starts.size - 50]).clear()
+        while (log.size > 800) log.removeAt(0)
+    }
+
+    /** Записи уходят в публичный чат, поэтому имён, телефонов, договора и сроков оплаты в них нет. */
+    fun report(): String {
+        val day = SimpleDateFormat("dd.MM HH:mm:ss", Locale.ROOT)
+        var all = synchronized(log) { log.joinToString("\n") { day.format(Date(it.substringBefore('|').toLong())) + " " + it.substringAfter('|') } }
+        for (x in listOf(prefs.helper, prefs.helperPhone, prefs.ispPhone, prefs.contract)) if (x.length > 1) all = all.replace(x, "***")
+        all = all.replace(Regex("(надо было|срок был) \\d+ [а-я]+"), "$1 ***").replace(Regex("\\+?\\d[\\d ()-]{8,}\\d"), "***")
+        return all.ifEmpty { "Пока пусто: ворон ещё ничего не чинил." }
+    }
 
     private fun toJson(o: Outcome) = JSONObject().put("ok", o.ok).put("title", o.title).put("body", o.body)
-        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).put("wifi", o.wifi).put("needWifi", o.needWifi).put("one", o.one).put("say", o.say).toString()
+        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).put("wifi", o.wifi).put("needWifi", o.needWifi).put("one", o.one).put("say", o.say).put("still", o.still).toString()
 
     private fun fromJson(s: String) = JSONObject(s).let {
-        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"), it.optBoolean("wifi"), it.optBoolean("needWifi"), it.optBoolean("one"), it.optString("say"))
+        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"), it.optBoolean("wifi"), it.optBoolean("needWifi"), it.optBoolean("one"), it.optString("say"), it.optBoolean("still"))
     }
 }

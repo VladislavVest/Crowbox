@@ -65,7 +65,7 @@ class ShadeDemo(context: Context, private val target: Pic, private val look: Loo
                 p.color = 0xFFB84E08.toInt()
                 if (open > .95f) c.drawCircle(x, y, size * (1.22f + .1f * kotlin.math.sin(t * 40)), p)
             }
-            icon(c, pic, x, y, size * .56f, if (on) 0xFFFFFFFF.toInt() else 0xFF5B4A3A.toInt())
+            sign(c, p, pic, x, y, size * .56f, if (on) 0xFFFFFFFF.toInt() else 0xFF5B4A3A.toInt())
         }
 
         // палец: тянет, потом идёт к значку и нажимает
@@ -97,43 +97,51 @@ class ShadeDemo(context: Context, private val target: Pic, private val look: Loo
         p.alpha = 255
     }
 
-    private fun icon(c: Canvas, pic: Pic, x: Float, y: Float, s: Float, color: Int) {
-        p.color = color
-        p.strokeCap = Paint.Cap.ROUND
-        p.strokeJoin = Paint.Join.ROUND
-        p.strokeWidth = s * .24f
-        when (pic) {
-            Pic.SHADE_WIFI -> {
-                p.style = Paint.Style.STROKE
-                val by = y + s * .62f
-                for (k in 1..2) { val q = s * .62f * k; c.drawArc(RectF(x - q, by - q, x + q, by + q), 225f, 90f, false, p) }
-                p.style = Paint.Style.FILL
-                c.drawCircle(x, by, s * .19f, p)
-            }
-            Pic.SHADE_MOBILE -> {
-                p.style = Paint.Style.STROKE
-                for (d in listOf(-1, 1)) {
-                    val ax = x + d * s * .4f
-                    val tip = y + d * s * .7f
-                    c.drawLine(ax, y - s * .7f, ax, y + s * .7f, p)
-                    c.drawLine(ax, tip, ax - s * .3f, tip - d * s * .32f, p)
-                    c.drawLine(ax, tip, ax + s * .3f, tip - d * s * .32f, p)
-                }
-            }
-            else -> {
-                p.style = Paint.Style.FILL
-                c.save(); c.rotate(45f, x, y)
-                c.drawRoundRect(RectF(x - s * .15f, y - s, x + s * .15f, y + s * .85f), s * .15f, s * .15f, p)
-                c.drawPath(Path().apply {
-                    moveTo(x, y - s * .35f); lineTo(x + s, y + s * .3f); lineTo(x + s, y + s * .5f); lineTo(x, y + s * .2f)
-                    lineTo(x - s, y + s * .5f); lineTo(x - s, y + s * .3f); close()
-                    moveTo(x, y + s * .5f); lineTo(x + s * .42f, y + s * .85f); lineTo(x + s * .42f, y + s); lineTo(x, y + s * .85f)
-                    lineTo(x - s * .42f, y + s); lineTo(x - s * .42f, y + s * .85f); close()
-                }, p)
-                c.restore()
+    private companion object { const val LOOP = 5200L }
+}
+
+/** Знаки шторки: вайфай, мобильный, самолётик, а для остального ключик VPN. */
+internal fun sign(c: Canvas, p: Paint, pic: Pic, x: Float, y: Float, s: Float, color: Int) {
+    p.color = color
+    p.strokeCap = Paint.Cap.ROUND
+    p.strokeJoin = Paint.Join.ROUND
+    p.strokeWidth = s * .24f
+    when (pic) {
+        Pic.SHADE_WIFI -> {
+            p.style = Paint.Style.STROKE
+            val by = y + s * .62f
+            for (k in 1..2) { val q = s * .62f * k; c.drawArc(RectF(x - q, by - q, x + q, by + q), 225f, 90f, false, p) }
+            p.style = Paint.Style.FILL
+            c.drawCircle(x, by, s * .19f, p)
+        }
+        Pic.SHADE_MOBILE -> {
+            p.style = Paint.Style.STROKE
+            for (d in listOf(-1, 1)) {
+                val ax = x + d * s * .4f
+                val tip = y + d * s * .7f
+                c.drawLine(ax, y - s * .7f, ax, y + s * .7f, p)
+                c.drawLine(ax, tip, ax - s * .3f, tip - d * s * .32f, p)
+                c.drawLine(ax, tip, ax + s * .3f, tip - d * s * .32f, p)
             }
         }
+        Pic.SHADE_PLANE -> {
+            p.style = Paint.Style.FILL
+            c.save(); c.rotate(45f, x, y)
+            c.drawRoundRect(RectF(x - s * .15f, y - s, x + s * .15f, y + s * .85f), s * .15f, s * .15f, p)
+            c.drawPath(Path().apply {
+                moveTo(x, y - s * .35f); lineTo(x + s, y + s * .3f); lineTo(x + s, y + s * .5f); lineTo(x, y + s * .2f)
+                lineTo(x - s, y + s * .5f); lineTo(x - s, y + s * .3f); close()
+                moveTo(x, y + s * .5f); lineTo(x + s * .42f, y + s * .85f); lineTo(x + s * .42f, y + s); lineTo(x, y + s * .85f)
+                lineTo(x - s * .42f, y + s); lineTo(x - s * .42f, y + s * .85f); close()
+            }, p)
+            c.restore()
+        }
+        else -> {
+            p.style = Paint.Style.STROKE
+            c.drawCircle(x - s * .55f, y, s * .4f, p)
+            c.drawLine(x - s * .15f, y, x + s, y, p)
+            c.drawLine(x + s * .9f, y, x + s * .9f, y + s * .4f, p)
+            c.drawLine(x + s * .5f, y, x + s * .5f, y + s * .32f, p)
+        }
     }
-
-    private companion object { const val LOOP = 5200L }
 }

@@ -67,6 +67,8 @@ private class World(var s: Seen, var overdue: String? = null, var net: World.() 
         due.forEach { it.second(this) }
     }
     override fun note(s: String) {}
+    var remembered = ""
+    override fun beforeReboot(what: String, vpnOff: Boolean) { if (what.isNotEmpty()) remembered = what }
     override fun overdue() = overdue
     override fun paid() { paid = true; overdue = null }
 
@@ -89,7 +91,7 @@ class DoctorTest {
     @Test fun nothingBroken() {
         val w = World(home) { Link.FULL }
         val o = w.run()
-        assertTrue(o.ok && o.helper)
+        assertTrue(o.ok && o.one)
         assertTrue(w.asked.isEmpty() && w.calls.isEmpty())
     }
 
@@ -129,7 +131,7 @@ class DoctorTest {
         assertEquals(listOf(Ask.PLANE), stays.asked)
     }
 
-    /** Случай vlad: вайфай выключен, мобильный включён, палочки есть, VPN не пускает. */
+    /** Настоящий случай: вайфай выключен, мобильный включён, палочки есть, VPN не пускает. */
     @Test fun vpnOverMobile() {
         val w = World(Seen(sim = true, mobileData = true, mobileConnected = true, vpnId = "7")) { full(!s.vpn) }.on(Ask.VPN) { Act.YES }
         w.wifiJoins = false
@@ -214,7 +216,7 @@ class DoctorTest {
         .on(Ask.AT_HOME) { Act.YES }.on(Ask.RED_LAMP) { red }.on(Ask.CABLES) { Act.YES }
         .on(Ask.ROUTER) { Act.YES }.on(Ask.RED_AGAIN) { Act.YES }.on(Ask.MONEY) { Act.NO }
 
-    @Test fun orderByVlad() {
+    @Test fun approvedOrder() {
         val w = broken(Act.YES, "10 декабря")
         val o = w.run()
         assertEquals(listOf(Ask.AT_HOME, Ask.RED_LAMP, Ask.CABLES, Ask.ROUTER, Ask.RED_AGAIN, Ask.MONEY), w.asked)
@@ -224,7 +226,7 @@ class DoctorTest {
     @Test fun redLampStays() {
         val o = broken(Act.YES).run()
         assertTrue(o.isp && o.body.contains("роутер перезагружали, горит красная лампочка"))
-        assertTrue(o.sms.contains("красная лампочка"))
+        assertEquals("Нет интернета, горит красная лампочка. Надо звонить провайдеру.", o.sms)
     }
 
     @Test fun paidSoItIsProvider() {
@@ -320,9 +322,16 @@ class DoctorTest {
         fun w() = World(home) { Link.FULL }
         assertTrue(w().run().one)
         assertTrue(w().on(Ask.ONE_KIND) { Act.YES }.on(Ask.ONE_APP) { Act.YES }.run(one = true).let { it.ok && !it.tell })
-        assertTrue(w().on(Ask.ONE_KIND) { Act.THIRD }.on(Ask.ONE_SITE) { Act.NO }.run(one = true).let { it.tell && it.sms.contains("один сайт") })
-        val vpn = World(home.copy(vpnId = "7")) { Link.FULL }.on(Ask.VPN) { Act.YES }.on(Ask.ONE_KIND) { Act.NO }
-        vpn.run(one = true); assertFalse(vpn.s.vpn)
+        assertTrue(w().on(Ask.ONE_KIND) { Act.THIRD }.on(Ask.ONE_SITE) { Act.NO }.on(Ask.ONE_REBOOT) { Act.NO }.run(one = true).let { it.tell && it.still && it.sms == "Интернет есть, сайт не открывается. Открывали заново." })
+        val vpn = World(home.copy(vpnId = "7")) { Link.FULL }.on(Ask.VPN) { Act.YES }.on(Ask.ONE_KIND) { Act.THIRD }
+            .on(Ask.ONE_AFTER_VPN) { Act.NO }.on(Ask.ONE_SITE) { Act.NO }.on(Ask.ONE_REBOOT) { Act.NO }
+        assertTrue(vpn.run(one = true).sms.contains("VPN выключили")); assertFalse(vpn.s.vpn); assertEquals("site", vpn.remembered)
+        val helped = World(home.copy(vpnId = "7")) { Link.FULL }.on(Ask.VPN) { Act.YES }.on(Ask.ONE_KIND) { Act.YES }.on(Ask.ONE_AFTER_VPN) { Act.YES }
+        assertTrue(helped.run(one = true).body.contains("Мешал VPN"))
+        val back = w().on(Ask.ONE_AFTER_REBOOT) { Act.NO }
+        assertEquals("Интернет есть, сайт не открывается. Телефон перезагрузили.", Doctor(back, back, back).afterReboot(true, false).sms)
+        val kept = World(home.copy(vpnId = "7")) { Link.FULL }.on(Ask.VPN) { Act.NO }.on(Ask.ONE_KIND) { Act.YES }.on(Ask.ONE_APP) { Act.NO }.on(Ask.ONE_REBOOT) { Act.NO }
+        assertFalse("чего не делали, о том не пишем", kept.run(one = true).sms.contains("VPN"))
         val off = World(Seen()) { full(s.wifiConnected) }
         assertTrue("интернета на деле нет: чиним", off.run(one = true).body.contains("вайфай"))
     }
@@ -356,11 +365,12 @@ class DoctorTest {
                         }
                         Act.AUTO
                     }
+                    Ask.ONE_REBOOT -> Act.NO
                     else -> if (b()) Act.YES else Act.NO
                 }
             }
             val before = w.s.wifiOn
-            val o = try { w.run(one = one) } catch (e: Throwable) { throw AssertionError("прогон $it, спросил ${w.asked}: ${e.message}", e) }
+            val o = try { if (one && r.nextInt(6) == 0) Doctor(w, w, w).afterReboot(b(), b()) else w.run(one = one) } catch (e: Throwable) { throw AssertionError("прогон $it, спросил ${w.asked}: ${e.message}", e) }
             if (o.isp) assertTrue(Ask.ROUTER in w.asked)
             // сами выключили вайфай и не вернули: только если мобильный от этого заработал
             if (before && !w.s.wifiOn && w.wifiAllowed) assertTrue(o.body.contains("Вайфай я пока выключил"))

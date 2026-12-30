@@ -52,6 +52,7 @@ class ScreensTest {
         ctx.getSharedPreferences("crow", 0).edit().clear().putBoolean("setup_done", true).commit()
         Engine.phone = fake
         Engine.load(ctx)
+        Update.fresh = null; Update.quiet = true
         ShadowVpnService.setPrepareResult(null)
     }
 
@@ -63,7 +64,7 @@ class ScreensTest {
     private fun has(t: String) = texts().any { it.contains(t) }
     private fun press(t: String) {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
-        views(c.get().window.decorView).filterIsInstance<Button>().first { it.text == t }.performClick()
+        views(c.get().window.decorView).filterIsInstance<Button>().first { it.text.toString() == t }.performClick()
         idle()
     }
     private fun await(t: String, sec: Int = 20) {
@@ -100,7 +101,7 @@ class ScreensTest {
         shadowOf(c.get()).receiveResult(ask, Activity.RESULT_OK, null)
         await("Обычный интернет работает")
         assertTrue(has("Сломался VPN"))
-        assertTrue(texts().contains("Сообщить помощнику")); shot("51_vpn")
+        assertTrue(texts().contains("Написать другу")); shot("51_vpn")
         press("Открыть Яндекс")
         assertEquals("https://ya.ru", shadowOf(c.get()).nextStartedActivity.dataString)
         // итог переживает и закрытое окно, и выгрузку
@@ -136,14 +137,14 @@ class ScreensTest {
         press("Позвонить провайдеру"); assertTrue(has("зелёной трубки") && has("Оператор")); shot("24_call")
         press("Набрать номер")
         assertEquals(Intent.ACTION_DIAL, shadowOf(c.get()).nextStartedActivity.action)
-        press("Назад"); press("Написать: Ира"); shot("25_sms"); press("Открыть сообщение")
+        press("Назад"); press("Написать другу\nИра"); shot("25_sms"); press("Открыть сообщение")
         val sms = shadowOf(c.get()).nextStartedActivity
         assertEquals(Intent.ACTION_SENDTO, sms.action)
         assertEquals("Нет интернета. Роутер перезагружали, горит красная лампочка.", sms.getStringExtra("sms_body"))
-        press("Назад"); press("Позвонить: Ира"); press("Набрать номер")
+        press("Назад"); press("Позвонить другу\nИра"); press("Набрать номер")
         assertEquals("tel:%2B70000000000", shadowOf(c.get()).nextStartedActivity.dataString)
         c.pause().resume(); idle()
-        assertTrue("кнопка никуда не девается", texts().contains("Написать: Ира"))
+        assertTrue("кнопка никуда не девается", texts().contains("Написать другу\nИра"))
     }
 
     @Test fun soundsFollowEventsAndSilence() {
@@ -264,6 +265,13 @@ class ScreensTest {
             }
             Engine.show(Stage.Asking(Question(Ask.RED_LAMP, Pic.LAMP, "Горит красная лампочка?", "Посмотри на коробочку с рожками.", yes = "Да, красная", no = "Нет", third = "Вообще ничего не горит"), Engine.now())); idle(); check("83_ask_$f")
         }
+        for (w in listOf(null) + Word.entries) {
+            val a = Robolectric.buildActivity(WordsActivity::class.java).setup(); idle()
+            if (w != null) { views(a.get().window.decorView).first { it.isClickable && it.contentDescription == w.title }.performClick(); idle() }
+            for (v in views(a.get().window.decorView).filterIsInstance<TextView>()) v.layout?.let { l ->
+                for (i in 0 until l.lineCount - 1) if (l.getLineEnd(i).let { !v.text[it - 1].isWhitespace() && v.text[it - 1] != '-' }) bad += "$w: «${v.text}» рвётся"
+            }
+        }
         assertEquals(emptyList<String>(), bad)
     }
 
@@ -279,7 +287,7 @@ class ScreensTest {
             if (q.steps.size > 1) { press("Шаг назад"); assertTrue(has("Шаг ${q.steps.size - 1} из")); press(q.steps[q.steps.size - 2].next) }
             if (q.help != null) {
                 press("Не получается"); assertTrue(has(q.help!!.take(20))); shot("90_${id.ordinal}_help")
-                assertTrue(texts().contains(q.open!!.first)); press("Вернуться назад"); assertTrue(has(q.title))
+                q.open?.let { assertTrue(texts().contains(it.first)) }; press("Вернуться назад"); assertTrue(has(q.title))
             }
         }
     }
@@ -293,22 +301,89 @@ class ScreensTest {
         while (texts(a.get()).none { it.contains("Ответ: можно") } && System.currentTimeMillis() < end) { ShadowSystemClock.advanceBy(Duration.ofMillis(300)); Thread.sleep(30); idle() }
         assertTrue(seen.wifiOn); tap("Дальше"); tap("Дать разрешение"); tap("Дальше")
         assertTrue(texts(a.get()).any { it.startsWith("Напоминание") }); tap("Пропустить")
+        assertTrue(texts(a.get()).contains("Обновления")); tap("Пропустить")
         assertTrue(texts(a.get()).contains("Телефон готов")); assertTrue(Engine.prefs.prepared); shot("96_ready", a.get())
+    }
+
+    /** Перезагрузили телефон по просьбе ворона: он продолжает, а не говорит «Меня прервали». */
+    @Test fun continuesAfterReboot() {
+        seen = Seen(wifiOn = true, wifiConnected = true, wifiChecked = true); net = { Link.FULL }
+        fun boots(n: Int) = android.provider.Settings.Global.putInt(ctx.contentResolver, "boot_count", n)
+        boots(4); launch(); await("Интернет есть"); press("Не открывается что-то одно"); await("Что не открывается?")
+        press("Сайт"); await("Загрузим сайт заново"); press("Нет, дальше"); press("Не открывается"); await("Перезагрузим телефон"); shot("99_reboot")
+        boots(5); Engine.load(ctx); launch(); await("С возвращением!"); await("Телефон перезагрузился"); Thread.sleep(700) // прошлая починка успевает заметить, что её остановили
+        press("Не открывается"); await("Телефон в порядке"); shot("99_sorry"); press("Написать другу"); press("Открыть сообщение")
+        assertTrue(shadowOf(c.get()).nextStartedActivity.let { it.getStringExtra("sms_body") ?: "" }.contains("Телефон перезагрузили"))
+    }
+
+    /** Подсказка посреди починки показывает только нужные слова и возвращает на тот же шаг. */
+    @Test fun wordsKeepTheStep() {
+        launch(); Engine.show(Stage.Asking(QUESTIONS[Ask.ROUTER]!!, Engine.now())); idle(); press("Вижу вилку, дальше"); assertTrue(has("Шаг 2 из"))
+        press("Что это такое?")
+        val go = shadowOf(c.get()).nextStartedActivity
+        val a = Robolectric.buildActivity(WordsActivity::class.java, go).setup(); idle()
+        assertEquals(listOf("Роутер", "Коробочка с лампочками", "Перезагрузка", "Вернуться к починке"), texts(a.get()).drop(2))
+        c.pause().resume(); idle(); assertTrue(has("Шаг 2 из"))
+        Engine.home()
+    }
+
+    @Test fun wordsAreClear() {
+        for ((n, t) in listOf(Theme.DAY, Theme.NIGHT, Theme.WINTER, Theme.SPRING, Theme.SUMMER, Theme.FOREST).withIndex()) {
+            Engine.prefs.theme = t
+            val a = Robolectric.buildActivity(WordsActivity::class.java).setup(); idle()
+            shot("85_${t.name}", a.get(), whole = true)
+            val w = Word.entries[n]
+            views(a.get().window.decorView).first { it.isClickable && it.contentDescription == w.title }.performClick(); idle()
+            assertTrue(texts(a.get()).contains(w.text)); shot("86_$n", a.get())
+            views(a.get().window.decorView).filterIsInstance<Button>().first { it.text == "Понятно" }.performClick(); idle()
+            assertTrue(texts(a.get()).contains("Что это такое?"))
+            for (x in Word.entries.drop(6)) if (n == 0) { views(a.get().window.decorView).first { it.isClickable && it.contentDescription == x.title }.performClick(); idle(); shot("86_${x.ordinal}", a.get()); a.get().onBackPressed(); idle() }
+        }
+        assertEquals("1 минуту, 2 минуты, 11 минут, 21 секунду", listOf(count(1, "минуту", "минуты", "минут"), count(2, "минуту", "минуты", "минут"), count(11, "минуту", "минуты", "минут"), count(21, "секунду", "секунды", "секунд")).joinToString())
+    }
+
+    @Test fun recordsArePrivateAndShort() {
+        Engine.prefs.helper = "Ира"; Engine.prefs.contract = "1234567"
+        Engine.note("звонили Ира +7 900 123-45-67, договор 1234567, платить надо было 10 декабря")
+        val r = Engine.report()
+        assertTrue(r, listOf("Ира", "900", "1234567", "10 декабря").none { it in r })
+        ctx.getSharedPreferences("crow", 0).edit().putString("log", """["${System.currentTimeMillis() - 31L * 86_400_000}|старое","${System.currentTimeMillis()}|новое"]""").commit()
+        Engine.load(ctx)
+        assertTrue(Engine.report().let { "новое" in it && "старое" !in it })
+        repeat(60) { Engine.note("--- Починка. $it") }
+        assertTrue(Engine.report().let { "Починка. 59" in it && "Починка. 5\n" !in it && it.lines().size == 50 })
+        Engine.prefs.helper = "Друга"; Engine.load(ctx); assertEquals("", Engine.prefs.helper)
     }
 
     @Test fun tapOnCrowCaws() {
         launch(); Sounds.last = null
         views(c.get().window.decorView).first { it.contentDescription == "Ворон" }.performClick()
         assertEquals(Snd.CROW, Sounds.last?.first)
-        assertEquals("и говорит фразу", 1, views(c.get().window.decorView).filterIsInstance<TextView>().count { it.isShown && it.text.toString() !in listOf("Вайфай выключен", "Починить") && !it.text.startsWith("Один раз") })
+        assertEquals("и говорит фразу", 1, views(c.get().window.decorView).filterIsInstance<TextView>().count { it.isShown && it.text.toString() !in listOf("Вайфай выключен", "Починить", "Что это такое?") && !it.text.startsWith("Один раз") })
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
     }
 
     @Test fun updates() {
         assertTrue(Update.newer("0.2.0", "0.1.9") && Update.newer("0.1.10", "0.1.9") && !Update.newer("0.1.0", "0.1.0") && !Update.newer("test", "0.1.0"))
-        val j = """{"tag_name":"v0.2.0","assets":[{"browser_download_url":"https://github.com/a/b.apk"}]}"""
+        val j = """{"tag_name":"v0.2.0","assets":[{"browser_download_url":"https://github.com/VladislavVest/vorontyor/releases/download/v0.2.0/a.apk"}]}"""
         assertEquals("0.2.0", Update.parse(j, "0.1.0 (тест 5)")?.version); assertNull(Update.parse(j, "0.2.0"))
-        assertNull(Update.parse(j.replace("github.com", "example.com"), "0.1.0"))
+        assertNull(Update.parse(j.replace("VladislavVest", "someone"), "0.1.0"))
+        assertNull("выпуск есть, а APK ещё собирается", Update.parse("""{"tag_name":"v0.2.0","assets":[]}""", "0.1.0"))
+    }
+
+    @Test fun updateIsOfferedAndExplained() {
+        seen = Seen(wifiOn = true, wifiConnected = true, wifiChecked = true); net = { Link.FULL }
+        Update.fresh = Update.Fresh("9.9.9", "https://github.com/x")
+        launch(); await("Интернет есть"); press("Обновить ворона")
+        assertTrue(has("Вышла версия 9.9.9") && has("вернись ко мне")); shot("97_update")
+        press("Позже"); assertTrue(!has("Обновить ворона")); assertTrue(has("Интернет есть"))
+        shadowOf(ctx.packageManager).setCanRequestPackageInstalls(true)
+        Engine.prefs.updateLater = 0; c.pause().resume(); idle(); press("Обновить ворона"); assertTrue(texts().contains("Обновить")); shot("98_update")
+        // установщик может прочитать только сам файл обновления
+        Update.file(ctx).writeText("apk")
+        val uri = android.net.Uri.parse("content://${ctx.packageName}.update/../../shared_prefs/crow.xml")
+        assertEquals("apk", ctx.contentResolver.openInputStream(uri)!!.reader().readText())
+        Update.fresh = null; Update.quiet = true
     }
 
     @Test fun tellsWhySilent() {

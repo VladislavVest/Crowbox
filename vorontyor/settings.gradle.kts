@@ -1,4 +1,4 @@
-// Ворон, который чинит интернет. Отдельное приложение, Crowbox не касается.
+// Ворон, который чинит интернет.
 pluginManagement {
     repositories {
         google()
@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "NetCrow"
+rootProject.name = "Vorontyor"
 include(":app")

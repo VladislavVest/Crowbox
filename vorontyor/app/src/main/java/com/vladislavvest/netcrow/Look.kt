@@ -89,7 +89,7 @@ fun Context.label(look: Look, size: Float, bold: Boolean = false): TextView = Wo
 
 fun Context.rounded(color: Int, radius: Int = 22) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
 
-fun Context.button(look: Look, text: String, main: Boolean, press: () -> Unit): Button = WordButton(this).apply {
+fun Context.button(look: Look, text: CharSequence, main: Boolean, press: () -> Unit): Button = WordButton(this).apply {
     this.text = text
     isAllCaps = false
     textSize = if (main) 24f else 20f
@@ -150,4 +150,12 @@ fun Activity.page(look: Look, content: View): ScrollView {
         },
     )
     return scroll
+}
+
+/** «1 минуту», «2 минуты», «5 минут». */
+fun count(n: Long, one: String, few: String, many: String) = "$n " + when {
+    n % 100 in 11..14 -> many
+    n % 10 == 1L -> one
+    n % 10 in 2..4 -> few
+    else -> many
 }

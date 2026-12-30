@@ -10,6 +10,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -22,7 +25,6 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.util.Locale
 import kotlin.concurrent.thread
 
 /** Одна фраза и одна большая кнопка. Окно только показывает то, что решил Engine. */
@@ -48,6 +50,7 @@ class MainActivity : Activity() {
     private var asking = false
     /** Поверх итога открыта подсказка: как звонить или как отправить сообщение. */
     private var aside = false
+    private var updating = false
     private var askAt = 0L
     private var ticks = 0
     private var soundAt = 0L
@@ -80,13 +83,17 @@ class MainActivity : Activity() {
         Engine.awaySince = 0
         if (Engine.prefs.theme != shownTheme) build()
         shown = null
+        val back = updating
         Engine.dropStale()
         Engine.onChange = ::draw
+        Update.onChange = { if (updating) updatePage() else if (Engine.screen is Stage.Home && !aside) { shown = null; draw() } }
+        Update.check(this)
         Engine.askSystem = {
             @Suppress("DEPRECATION")
             startActivityForResult(it, ASK_VPN)
         }
         draw()
+        if (back && Engine.screen is Stage.Home) updatePage()
         tick.run()
         // ответ из окна Android приходит раньше onResume; если его всё ещё нет, он потерялся
         if (Engine.consentPending) ui.postDelayed({ if (Engine.consentPending) Engine.consentAnswer(false) }, 1500)
@@ -95,6 +102,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         ui.removeCallbacksAndMessages(null)
         Engine.onChange = null
+        Update.onChange = null
         Engine.askSystem = null
         super.onPause()
     }
@@ -110,7 +118,7 @@ class MainActivity : Activity() {
             is Stage.Asking -> if (Engine.page != 0) turn(if (Engine.page == Engine.HELP) 0 else Engine.page - 1) else Engine.home()
             is Stage.Done -> if (aside) { aside = false; shown = null; draw() } else Engine.home()
             is Stage.Work -> moveTaskToBack(true)
-            is Stage.Home -> @Suppress("DEPRECATION") super.onBackPressed()
+            is Stage.Home -> if (aside) { shown = null; draw() } else @Suppress("DEPRECATION") super.onBackPressed()
         }
     }
 
@@ -128,7 +136,7 @@ class MainActivity : Activity() {
         stage = FrameLayout(this).apply {
             if (look.glow != 0) background = GradientDrawable().apply {
                 gradientType = GradientDrawable.RADIAL_GRADIENT
-                gradientRadius = dp(125).toFloat()
+                gradientRadius = dp(112).toFloat()
                 colors = intArrayOf(look.glow, look.glow and 0xFFFFFF)
             }
             clipChildren = false
@@ -208,6 +216,7 @@ class MainActivity : Activity() {
         buttons.removeAllViews()
         step.visibility = View.GONE
         aside = false
+        updating = false
         gear.visibility = if (s is Stage.Home) View.VISIBLE else View.GONE
         val busy = s is Stage.Work
         if (busy) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -231,6 +240,7 @@ class MainActivity : Activity() {
             q.open?.let { (name, what) -> add(name, true) { open(what) } }
             add("Вернуться назад", false) { turn(0) }
             add("Всё равно не получается", false) { Engine.answer(Act.NO) }
+            words(q)
             return
         }
         val n = q.steps.size
@@ -249,6 +259,19 @@ class MainActivity : Activity() {
         if (q.help != null) add(cant, false) { turn(Engine.HELP) }
         if (q.no != null && (q.help == null || q.no != cant)) add(q.no, false) { Engine.answer(Act.NO) }
         if (page > 0) add("Шаг назад", false) { turn(page - 1) }
+        words(q)
+    }
+
+    /** Слово на экране может быть незнакомым. Подсказка открывается поверх, шаг не теряется. */
+    private fun words(q: Question) { Word.of(q.id).let { if (it.isNotEmpty()) small { WordsActivity.open(this, it) } } }
+
+    private fun small(press: () -> Unit) {
+        val since = Engine.now()
+        val b = button(look, "Что это такое?", false) { if (Engine.now() - since > 600) { Sounds.play(Snd.TAP); press() } }
+        b.textSize = 18f
+        b.minHeight = dp(48)
+        b.minimumHeight = dp(48)
+        buttons.addView(b, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(12); gravity = Gravity.CENTER_HORIZONTAL })
     }
 
     private fun turn(page: Int) { Engine.page = page; shown = null; draw() }
@@ -272,7 +295,7 @@ class MainActivity : Activity() {
         val phone = Engine.phone!!
         val s = phone.look()
         if (s != lastSeen) { if (s.wifiConnected != lastSeen?.wifiConnected || s.vpn != lastSeen?.vpn) wifiNet = null; lastSeen = s; askAt = 0 }
-        if (hello(s, wifiNet) != greeting) { shown = null; draw() }
+        if (!aside && hello(s, wifiNet) != greeting) { shown = null; draw() }
         if (asking || !s.wifiConnected || s.vpn || Engine.now() < askAt) return
         asking = true
         thread(name = "wifi") {
@@ -292,7 +315,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun home() {
+    private fun home() { homeButtons(); small { WordsActivity.open(this) } }
+
+    private fun homeButtons() {
         pic(Pic.HELLO)
         val s = Engine.phone!!.look()
         val h = hello(s, wifiNet).also { greeting = it }
@@ -308,6 +333,7 @@ class MainActivity : Activity() {
             add("Открыть Яндекс", true) { yandex() }
             add(ONE, false) { Engine.one() }
             add("Починить", false) { Engine.repair() }
+            if (Update.offer(Engine.prefs)) add("Обновить ворона", false) { updatePage() }
             return
         }
         if (h.wifi) add("Починить вайфай", true) { Engine.repair(wifi = true) }
@@ -316,18 +342,18 @@ class MainActivity : Activity() {
 
     private fun done(o: Outcome) {
         val p = Engine.prefs
-        pic(if (o.ok) Pic.JOY else if (o.helper && p.helperPhone.isNotEmpty()) Pic.CALL else Pic.SAD)
+        pic(if (o.still) Pic.HELLO else if (o.ok) Pic.JOY else if (o.helper && p.helperPhone.isNotEmpty()) Pic.CALL else Pic.SAD)
         val contract = if (o.isp && p.contract.isNotEmpty()) "\n\nНомер договора: ${p.contract}" else ""
-        val try1 = if (o.ok && !o.one) "\n\nХочешь убедиться? Один раз коротко коснись кнопки «Открыть Яндекс»." else ""
+        val try1 = if (o.ok && !o.one && !o.tell) "\n\nХочешь убедиться? Один раз коротко коснись кнопки «Открыть Яндекс»." else ""
         say(o.title, o.body + try1 + contract + if (o.ok || o.isp) "" else "\n\nЯ слежу: появится интернет, сразу скажу.")
 
         if (o.ok) {
             // чтобы человек сам убедился; Яндекс открывается и без VPN
-            add("Открыть Яндекс", true) { yandex() }
-            add("Спасибо", false) { Engine.home() }
+            if (!o.still) add("Открыть Яндекс", true) { yandex() }
+            add(if (o.still) "Понятно" else "Спасибо", o.still) { Engine.home() }
             if (o.one) add(ONE, false) { Engine.one() }
             if (o.wifi) add("Починить вайфай", false) { Engine.repair(wifi = true) }
-            if (o.tell) add(if (p.helper.isBlank()) "Сообщить помощнику" else callName(), false) { writeTo(o.sms) }
+            if (o.tell) add(callName(), false) { writeTo(o.sms) }
         }
         if (o.isp && p.ispPhone.isNotEmpty()) add("Позвонить провайдеру", !o.ok) { callTo("Звоним провайдеру", p.ispPhone, o.say) }
         if (o.helper && o.sms.isNotEmpty()) {
@@ -336,7 +362,7 @@ class MainActivity : Activity() {
             if (o.ok) add("Всё равно не работает", false) { help(o) }
             else {
                 add(who, main) { writeTo(o.sms) }
-                if (p.helperPhone.isNotEmpty()) add(dialName(), false) { callTo("Звоним помощнику", p.helperPhone, "") }
+                if (p.helperPhone.isNotEmpty()) add(dialName(), false) { callTo("Звоним другу", p.helperPhone, "") }
             }
         }
         if (!o.ok) {
@@ -345,10 +371,15 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Имя вписано как есть, поэтому без падежей. */
-    private fun callName() = Engine.prefs.helper.trim().let { if (it.isEmpty()) "Позвать на помощь" else "Написать: $it" }
+    /** Имя мелко второй строкой, как вписали: склонять его не умеем. */
+    private fun callName() = named("Написать другу")
 
-    private fun dialName() = Engine.prefs.helper.trim().let { if (it.isEmpty()) "Позвонить помощнику" else "Позвонить: $it" }
+    private fun dialName() = named("Позвонить другу")
+
+    private fun named(what: String): CharSequence = Engine.prefs.helper.trim().let { n ->
+        if (n.isEmpty()) what
+        else SpannableString("$what\n$n").apply { setSpan(RelativeSizeSpan(.8f), what.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+    }
 
     private fun yandex() { go(Intent(Intent.ACTION_VIEW, Uri.parse("https://ya.ru"))) }
 
@@ -358,8 +389,29 @@ class MainActivity : Activity() {
         say("Позовём помощь?", "Сайты у меня открываются, а что не так, лучше посмотреть вдвоём.")
         clean()
         add(callName(), true) { writeTo(o.sms) }
-        if (Engine.prefs.helperPhone.isNotEmpty()) add(dialName(), false) { callTo("Звоним помощнику", Engine.prefs.helperPhone, "") }
+        if (Engine.prefs.helperPhone.isNotEmpty()) add(dialName(), false) { callTo("Звоним другу", Engine.prefs.helperPhone, "") }
         add("Закрыть", false) { Engine.home() }
+    }
+
+    /** Обновление предлагаем только тогда, когда интернет есть, и тоже по шагам. */
+    private fun updatePage() {
+        val f = Update.fresh ?: return
+        val again = updating
+        clean()
+        updating = true
+        if (!again) pic(Pic.FIX)
+        if (Update.loading >= 0) {
+            say("Скачиваю новую версию", "Готово ${Update.loading} из 100. Ничего не трогай, это недолго.")
+            return
+        }
+        val can = Update.allowed(this)
+        say(
+            "Вышла версия ${f.version}", (if (Update.failed) "В прошлый раз не вышло, попробуем снова.\n\n" else "Настройки и записи останутся на месте.\n\n") +
+                if (can) "1. Один раз коротко коснись большой кнопки ниже. Подожди, пока я скачаю.\n2. Телефон спросит, обновить ли приложение. Один раз коротко коснись слова «Обновить» или «Установить»."
+                else "1. Один раз коротко коснись большой кнопки ниже. Откроются настройки.\n2. Там серый ползунок. Один раз коротко коснись его, он станет цветным. Так телефон разрешит мне обновляться.\n3. Потом вернись ко мне.",
+        )
+        if (can) add("Обновить", true) { Update.load(this) } else add("Открыть настройки", true) { go(Update.permission(this)) }
+        add("Позже", false) { Engine.prefs.updateLater = System.currentTimeMillis() + 3 * 86_400_000L; shown = null; draw() }
     }
 
     private fun clean() { aside = true; bubble.visibility = View.GONE; buttons.removeAllViews(); scroll.scrollTo(0, 0) }
@@ -412,7 +464,7 @@ class MainActivity : Activity() {
     /** Между пунктами воздух, чтобы не слипались в стену. */
     private fun steps(b: String) = b.replace(Regex("\n(?=\\d\\. )")) { if (it.range.first > 0 && b[it.range.first - 1] == '\n') "\n" else "\n\n" }
 
-    private fun add(name: String, main: Boolean, press: () -> Unit) {
+    private fun add(name: CharSequence, main: Boolean, press: () -> Unit) {
         val since = Engine.now()
         // экран только что сменился под пальцем: это нажатие было не ему
         buttons.addView(button(look, name, main) { if (Engine.now() - since > 600) { Sounds.play(Snd.TAP); press() } }, full(10))
@@ -468,8 +520,8 @@ class MainActivity : Activity() {
         val sec = (ms + 999) / 1000
         rest.text = when {
             ms <= 1500 -> "Почти готово…"
-            sec >= 60 -> "Осталось примерно ${sec / 60}:${"%02d".format(Locale.ROOT, sec % 60)}"
-            else -> "Осталось примерно $sec с"
+            sec >= 60 -> "Подожди ещё ${count((sec + 20) / 60, "минуту", "минуты", "минут")}"
+            else -> "Подожди ещё ${count(sec, "секунду", "секунды", "секунд")}"
         }
     }
 

@@ -24,18 +24,18 @@ android {
         buildConfigField("boolean", "TEST_BUILD", "$test")
         // день сборки: если часы телефона раньше, они точно сбиты
         buildConfigField("long", "BUILT", "${System.currentTimeMillis() / 86_400_000 * 86_400_000}L")
-        // откуда брать обновления, например "VladislavVest/vorontyor". Пусто = обновления выключены.
-        buildConfigField("String", "UPDATE_REPO", "\"\"")
+        // откуда брать обновления; пусто = обновления выключены
+        buildConfigField("String", "UPDATE_REPO", "\"VladislavVest/vorontyor\"")
         resValue("string", "app_name", appTitle)
     }
     signingConfigs {
         create("release") {
-            val ks = System.getenv("CROWBOX_KEYSTORE")
+            val ks = System.getenv("KEYSTORE_FILE")
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
-                storePassword = System.getenv("CROWBOX_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("CROWBOX_KEY_ALIAS")
-                keyPassword = System.getenv("CROWBOX_KEY_PASSWORD")
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "crowbox"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
             }
         }
     }

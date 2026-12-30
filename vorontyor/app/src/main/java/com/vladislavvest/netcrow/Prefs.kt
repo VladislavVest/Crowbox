@@ -24,6 +24,10 @@ class Prefs(val p: SharedPreferences) {
     var prepared: Boolean
         get() = p.getBoolean("prepared", false)
         set(v) = p.edit().putBoolean("prepared", v).apply()
+    /** До какого времени не предлагать обновление. */
+    var updateLater: Long
+        get() = p.getLong("update_later", 0)
+        set(v) = p.edit().putLong("update_later", v).apply()
     var sounds: Boolean
         get() = p.getBoolean("sounds", true)
         set(v) = p.edit().putBoolean("sounds", v).apply()

@@ -1,3 +1,12 @@
-build/
 .gradle/
+.kotlin/
+build/
 local.properties
+.idea/
+*.iml
+.DS_Store
+# ключи подписи сюда не попадают никогда
+*.jks
+*.keystore
+*.p12
+*KEYSTORE*.txt
