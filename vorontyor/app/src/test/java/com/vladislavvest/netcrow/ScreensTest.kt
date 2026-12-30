@@ -44,6 +44,7 @@ class ScreensTest {
         override fun setWifi(on: Boolean): Boolean { seen = seen.copy(wifiOn = on, wifiConnected = on); return true }
         override fun sites() = Check(net())
         override fun router() = true
+        override fun wifiAlive() = if (seen.wifiConnected) net() == Link.FULL else null
         override fun ownVpn() = "ok"
     }
 
@@ -107,7 +108,7 @@ class ScreensTest {
         Engine.load(ctx); launch()
         assertTrue(has("Сломался VPN"))
         press("Спасибо")
-        assertTrue(has("Нет интернета?"))
+        assertTrue(texts().contains("Починить"))
         assertTrue(Engine.report().contains("Разрешение на VPN: YES"))
     }
 
@@ -116,7 +117,7 @@ class ScreensTest {
         launch(); press("Починить"); await("Можно выключить VPN?")
         @Suppress("DEPRECATION") c.get().onBackPressed()
         idle(); Thread.sleep(700); idle()
-        assertTrue(has("Нет интернета?"))
+        assertTrue(texts().contains("Починить"))
     }
 
     @Test fun killedInTheMiddle() {
@@ -127,20 +128,20 @@ class ScreensTest {
     }
 
     @Test fun helperAndProvider() {
-        Engine.prefs.helper = "Олю"; Engine.prefs.helperPhone = "+70000000000"
+        Engine.prefs.helper = "Ира"; Engine.prefs.helperPhone = "+70000000000"
         Engine.prefs.ispPhone = "88000000000"; Engine.prefs.contract = "12345"
         launch()
         Engine.show(Stage.Done(Outcome(false, "Сам не справился", "Выключили и включили, но красная лампочка горит. Похоже, авария у провайдера или повреждён провод.\n\nПровайдеру скажи так: «Интернета нет, роутер перезагружали, горит красная лампочка».", "Нет интернета. Роутер перезагружали, горит красная лампочка.", isp = true), Engine.now()))
         shot("20_fail")
         press("Позвонить провайдеру")
         assertEquals(Intent.ACTION_DIAL, shadowOf(c.get()).nextStartedActivity.action)
-        press("Позвать Олю")
+        press("Написать: Ира")
         val sms = shadowOf(c.get()).nextStartedActivity
         assertEquals(Intent.ACTION_SENDTO, sms.action)
         assertEquals("Нет интернета. Роутер перезагружали, горит красная лампочка.", sms.getStringExtra("sms_body"))
         c.pause().resume(); idle()
         assertTrue(has("Сообщение уже готовили"))
-        assertTrue(texts().none { it == "Позвать Олю" })
+        assertTrue(texts().none { it == "Написать: Ира" })
         assertNull(shadowOf(c.get()).nextStartedActivity)
     }
 
@@ -168,6 +169,30 @@ class ScreensTest {
         idle(); shot("50_sounds", s.get(), whole = true)
     }
 
+    /** Состояние вайфая видно сразу и меняется само, без нажатий. */
+    @Test fun wifiStateIsSaidAtOnce() {
+        val on = Seen(wifiOn = true, wifiConnected = true, wifiChecked = true, sim = true)
+        val lte = Seen(wifiOn = true, sim = true, mobileData = true, mobileConnected = true, mobileChecked = true)
+        seen = on; net = { Link.FULL }
+        launch(); await("Интернет есть")
+        net = { Link.NONE } // выдернули шнур, а отметка Android ещё старая
+        await("Вайфай есть, интернета нет", 30); shot("61_dead")
+        seen = lte
+        await("Сейчас интернет мобильный"); assertTrue(has("Вайфай не подключён")); shot("60_mobile")
+        seen = lte.copy(wifiConnected = true)
+        await("Вайфай подключён, но интернета в нём нет")
+        seen = Seen(sim = true); await("Вайфай выключен")
+        seen = lte; await("Сейчас интернет мобильный")
+        press("Починить вайфай"); await("Мы сейчас дома?", 90)
+        Engine.home()
+    }
+
+    @Test fun crowNeverRepeatsItself() {
+        launch()
+        var before = 0
+        repeat(40) { Sounds.play(Snd.CROW); val n = Sounds.last!!.second; assertTrue(n != before); before = n }
+    }
+
     @Test fun talkWithoutRepeats() {
         val t = Talk.from(ctx)
         val first = List(120) { t.next() }
@@ -178,10 +203,12 @@ class ScreensTest {
     @Test fun settingsAreSaved() {
         val s = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra(SettingsActivity.FIRST, true)).setup()
         val e = views(s.get().window.decorView).filterIsInstance<EditText>()
-        listOf("Олю", "+70000000000", "10", "88000000000", "12345").forEachIndexed { i, x -> e[i].setText(x) }
+        listOf("Ира", "+70000000000", "01", "88000000000", "12345").forEachIndexed { i, x -> e[i].setText(x) }
+        assertTrue(texts(s.get()).contains("Каждый месяц 1-го числа."))
+        assertEquals("Введите имя", e[0].hint)
         idle(); shot("30_settings", s.get(), whole = true)
         s.pause()
-        assertEquals("Олю", Engine.prefs.helper); assertEquals(10, Engine.payment.day); assertEquals("12345", Engine.prefs.contract)
+        assertEquals("Ира", Engine.prefs.helper); assertEquals(1, Engine.payment.day); assertEquals("12345", Engine.prefs.contract)
         assertTrue(shadowOf(ctx.getSystemService(android.app.AlarmManager::class.java)).nextScheduledAlarm != null)
     }
 
@@ -189,7 +216,9 @@ class ScreensTest {
         for ((i, t) in listOf(Theme.DAY, Theme.NIGHT, Theme.WINTER, Theme.FOREST).withIndex()) {
             Engine.prefs.theme = t
             Engine.show(Stage.Home(Engine.now()))
-            launch(); shot("0${i}_home")
+            launch()
+            views(c.get().window.decorView).filterIsInstance<Drift>().forEach { it.frozen = 5f }
+            shot("0${i}_home")
             Engine.show(Stage.Asking(Question(Ask.WIFI_ON, Pic.SHADE_WIFI, "Включи вайфай", "Телефон не даёт мне самому. Проведи пальцем с самого верха экрана вниз и нажми на значок вайфая.", no = "Не получается", open = "Открыть вайфай" to Open.WIFI), Engine.now()))
             c.get().demo!!.frozen = listOf(.3f, .45f, .75f, .62f)[i]
             shot("1${i}_shade")

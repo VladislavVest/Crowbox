@@ -1,6 +1,5 @@
 package com.vladislavvest.netcrow
 
-import android.animation.ObjectAnimator
 import android.app.Activity
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -16,7 +15,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
-import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -27,13 +25,14 @@ import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 
 /** Одна фраза и одна большая кнопка. Окно только показывает то, что решил Engine. */
 class MainActivity : Activity() {
     private lateinit var look: Look
     private lateinit var shownTheme: Theme
     private lateinit var stage: FrameLayout
-    private lateinit var crow: ImageView
+    private lateinit var crow: CrowView
     private lateinit var bubble: TextView
     private lateinit var title: TextView
     private lateinit var body: TextView
@@ -43,17 +42,22 @@ class MainActivity : Activity() {
     private lateinit var gear: ImageView
     private lateinit var scroll: ScrollView
     private var shown: Stage? = null
+    private var greeting: Hello? = null
+    private var wifiNet: Boolean? = null
+    private var lastSeen: Seen? = null
+    private var asking = false
+    private var askAt = 0L
+    private var ticks = 0
     private var soundAt = 0L
     internal var demo: ShadeDemo? = null
-    private var moving: ObjectAnimator? = null
-    private var plugging: Runnable? = null
-    private var plugEnd: Runnable? = null
     private val talk by lazy { Talk.from(this) }
 
     private val ui = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
             time()
+            // сеть на главном экране сменилась, значит, и слова должны смениться
+            if (ticks++ % 2 == 0 && Engine.screen is Stage.Home) watch()
             ui.postDelayed(this, 500)
         }
     }
@@ -113,7 +117,7 @@ class MainActivity : Activity() {
         look = Look.of(this, shownTheme)
         shown = null
         demo = null
-        crow = ImageView(this).apply {
+        crow = CrowView(this).apply {
             contentDescription = "Ворон"
             setOnClickListener { poke() }
         }
@@ -219,18 +223,34 @@ class MainActivity : Activity() {
         ui.postDelayed({ Sounds.play(what) }, 160)
     }
 
+    /** Пока открыт главный экран, раз в секунду смотрим на сеть, а через вайфай ещё и пробуем сайты. */
+    private fun watch() {
+        val phone = Engine.phone!!
+        val s = phone.look()
+        if (s != lastSeen) { if (s.wifiConnected != lastSeen?.wifiConnected || s.vpn != lastSeen?.vpn) wifiNet = null; lastSeen = s; askAt = 0 }
+        if (hello(s, wifiNet) != greeting) { shown = null; draw() }
+        if (asking || !s.wifiConnected || s.vpn || Engine.now() < askAt) return
+        asking = true
+        thread(name = "wifi") {
+            val ok = phone.wifiAlive()
+            runOnUiThread { asking = false; askAt = Engine.now() + 8_000; if (ok != null) wifiNet = ok }
+        }
+    }
+
     private fun home() {
         pic(Pic.HELLO)
+        val s = Engine.phone!!.look()
+        val h = hello(s, wifiNet).also { greeting = it }
         val soon = Engine.payment.soon()
         if (soon != null) {
-            say("Нет интернета?", "$soon платить за домашний интернет.")
-            add("Починить", true) { Engine.repair() }
+            say(h.title, "${h.body}\n\n$soon платить за домашний интернет.")
+            add("Починить", true) { Engine.repair(h.wifi) }
             add("Уже оплатили", false) { Engine.payment.paid(); PayReminder.schedule(this); shown = null; draw() }
-        } else {
-            say("Нет интернета?", "Нажми, и я всё проверю.")
-            add("Починить", true) { Engine.repair() }
+            return
         }
-        if (BuildConfig.TEST_BUILD) add("Послушать звуки", false) { startActivity(Intent(this, SoundsActivity::class.java)) }
+        say(h.title, h.body)
+        if (h.wifi) add("Починить вайфай", true) { Engine.repair(wifi = true) }
+        add(if (h.wifi) "Проверить интернет" else "Починить", !h.wifi) { Engine.repair() }
     }
 
     private fun done(o: Outcome) {
@@ -246,15 +266,16 @@ class MainActivity : Activity() {
             add("Спасибо", true) { Engine.home() }
             // чтобы человек сам убедился; Яндекс открывается и без VPN
             add("Открыть Яндекс", false) { go(Intent(Intent.ACTION_VIEW, Uri.parse("https://ya.ru"))) }
-            if (o.tell && !told) add("Сообщить помощнику", false) { message(o.sms) }
+            if (o.wifi) add("Починить вайфай", false) { Engine.repair(wifi = true) }
+            if (o.tell && !told) add(if (p.helper.isBlank()) "Сообщить помощнику" else callName(), false) { message(o.sms) }
         }
         if (o.isp && p.ispPhone.isNotEmpty()) add("Позвонить провайдеру", !o.ok) { dial(p.ispPhone) }
         if (o.helper && o.sms.isNotEmpty()) {
-            val who = p.helper.ifEmpty { "на помощь" }
+            val who = callName()
             val main = !o.ok && buttons.childCount == 0
-            if (o.ok) add("Всё равно не работает", false) { help(o, who) }
+            if (o.ok) add("Всё равно не работает", false) { help(o) }
             else {
-                if (!told) add("Позвать $who", main) { message(o.sms) }
+                if (!told) add(who, main) { message(o.sms) }
                 if (p.helperPhone.isNotEmpty()) add("Позвонить", main && told) { dial(p.helperPhone) }
             }
         }
@@ -264,12 +285,15 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Имя вписано как есть, поэтому без падежей. */
+    private fun callName() = Engine.prefs.helper.trim().let { if (it.isEmpty()) "Позвать на помощь" else "Написать: $it" }
+
     /** Интернет есть, но человек недоволен: просто даём позвать помощника. */
-    private fun help(o: Outcome, who: String) {
+    private fun help(o: Outcome) {
         pic(Pic.CALL)
         say("Позовём помощь?", "Сайты у меня открываются, а что не так, лучше посмотреть вдвоём.")
         buttons.removeAllViews()
-        add("Позвать $who", true) { message(o.sms) }
+        add(callName(), true) { message(o.sms) }
         if (Engine.prefs.helperPhone.isNotEmpty()) add("Позвонить", false) { dial(Engine.prefs.helperPhone) }
         add("Закрыть", false) { Engine.home() }
     }
@@ -285,12 +309,6 @@ class MainActivity : Activity() {
     private fun pic(p: Pic) {
         demo?.let { stage.removeView(it) }
         demo = null
-        moving?.cancel()
-        moving = null
-        plugging?.let(ui::removeCallbacks)
-        plugEnd?.let(ui::removeCallbacks)
-        crow.animate().cancel()
-        crow.rotation = 0f; crow.translationY = 0f; crow.scaleX = 1f; crow.scaleY = 1f
         val shade = p == Pic.SHADE_WIFI || p == Pic.SHADE_PLANE || p == Pic.SHADE_MOBILE
         crow.visibility = if (shade) View.GONE else View.VISIBLE
         if (shade) {
@@ -298,51 +316,25 @@ class MainActivity : Activity() {
             stage.addView(demo, FrameLayout.LayoutParams(MATCH_PARENT, dp(225), Gravity.CENTER))
             return
         }
-        crow.setImageResource(
+        crow.show(
             when (p) {
-                Pic.HELLO -> R.drawable.crow_hello
-                Pic.SEARCH -> R.drawable.crow_search
-                Pic.FIX -> R.drawable.crow_fix
-                Pic.WAIT -> R.drawable.crow_wait
-                Pic.JOY -> R.drawable.crow_joy
-                Pic.SAD -> R.drawable.crow_sad
-                Pic.CALL -> R.drawable.crow_call
-                Pic.BOX -> R.drawable.crow_box
-                Pic.LIGHT -> R.drawable.crow_light
-                Pic.LAMP -> R.drawable.crow_red
-                Pic.CABLE -> R.drawable.crow_cable
-                Pic.BILL -> R.drawable.crow_bill
-                Pic.PLUG -> R.drawable.crow_unplug
-                Pic.UNPLUG -> R.drawable.crow_plug
-                else -> R.drawable.crow_ask
+                Pic.HELLO -> Scene.HELLO
+                Pic.SEARCH -> Scene.SEARCH
+                Pic.FIX -> Scene.FIX
+                Pic.WAIT -> Scene.WAIT
+                Pic.JOY -> Scene.JOY
+                Pic.SAD -> Scene.SAD
+                Pic.CALL -> Scene.CALL
+                Pic.BOX -> Scene.BOX
+                Pic.LIGHT -> Scene.LIGHT
+                Pic.LAMP -> Scene.LAMP
+                Pic.CABLE -> Scene.CABLE
+                Pic.BILL -> Scene.BILL
+                Pic.PLUG -> Scene.PLUG
+                Pic.UNPLUG -> Scene.UNPLUG
+                else -> Scene.ASK
             },
         )
-        crow.pivotX = dp(100).toFloat(); crow.pivotY = dp(200).toFloat()
-        if (p == Pic.JOY) hop()
-        if (p == Pic.PLUG || p == Pic.UNPLUG) plug(p == Pic.PLUG)
-        // пока работает, тихонько покачивается: видно, что не завис
-        if (p == Pic.SEARCH || p == Pic.FIX || p == Pic.WAIT && Engine.screen is Stage.Work) {
-            moving = ObjectAnimator.ofFloat(crow, "rotation", -2.5f, 2.5f).apply {
-                duration = 900
-                repeatMode = ObjectAnimator.REVERSE
-                repeatCount = ObjectAnimator.INFINITE
-                start()
-            }
-        }
-    }
-
-    /** Вилка туда и обратно: конечное положение держится дольше, чтобы было ясно, чего просят. */
-    private fun plug(inserted: Boolean) {
-        crow.setImageResource(if (inserted) R.drawable.crow_plug else R.drawable.crow_unplug)
-        val end = Runnable { crow.setImageResource(if (inserted) R.drawable.crow_unplug else R.drawable.crow_plug); ui.postDelayed(plugging!!, 900) }
-        plugging = Runnable { plug(inserted) }
-        ui.postDelayed(end.also { plugEnd = it }, 1900)
-    }
-
-    private fun hop() {
-        crow.animate().translationY(-dp(26).toFloat()).scaleY(1.05f).setDuration(170).withEndAction {
-            crow.animate().translationY(0f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(3f)).start()
-        }.start()
     }
 
     /** Погладили ворона. Пока чинит, он не отвлекается. */
@@ -352,10 +344,7 @@ class MainActivity : Activity() {
         Sounds.play(Snd.CROW)
         bubble.text = talk.next()
         bubble.visibility = View.VISIBLE
-        val side = if (Math.random() < .5) -9f else 9f
-        crow.animate().rotation(side).translationY(-dp(18).toFloat()).setDuration(160).withEndAction {
-            crow.animate().rotation(0f).translationY(0f).setDuration(380).setInterpolator(OvershootInterpolator(3f)).start()
-        }.start()
+        crow.poke()
     }
 
     private fun time() {

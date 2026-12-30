@@ -82,6 +82,7 @@ fun Activity.page(look: Look, content: View): ScrollView {
                 ImageView(context).apply { setImageResource(look.picture); scaleType = ImageView.ScaleType.CENTER_CROP },
                 MATCH_PARENT, MATCH_PARENT,
             )
+            if (look.picture != 0) addView(Drift(context, snow = look.picture == R.drawable.bg_winter), MATCH_PARENT, MATCH_PARENT)
             addView(scroll, MATCH_PARENT, MATCH_PARENT)
         },
     )

@@ -23,11 +23,34 @@ data class Seen(
     val vpn get() = vpnId.isNotEmpty()
     /** Под VPN сам интернет есть, значит, подвёл именно VPN. Отметка бывает старой, поэтому «похоже». */
     val vpnToBlame get() = vpn && (wifiChecked || mobileChecked)
+    /** Интернет идёт через мобильный, а вайфай не помогает. */
+    val onMobile get() = mobileChecked && !wifiChecked
+    /** Что с вайфаем, словами для человека. */
+    val wifiWords get() = if (!wifiOn) "Вайфай выключен." else if (wifiConnected) "Вайфай подключён, но интернета в нём нет." else "Вайфай не подключён."
     val anyNetwork get() = wifiConnected || mobileConnected
 }
 
 /** LIMITED: российские сайты открываются, а остальные нет. */
 enum class Link { FULL, LIMITED, NONE }
+
+/** Что сказать сразу, как открыли приложение. net = проверка сайтов через вайфай, null = ещё не знаем. */
+data class Hello(val title: String, val body: String, val wifi: Boolean = false)
+
+fun hello(s: Seen, net: Boolean?): Hello {
+    val dead = s.wifiConnected && net == false
+    val mobile = s.mobileChecked && (dead || !s.wifiConnected)
+    val words = s.copy(wifiChecked = !dead && s.wifiChecked).wifiWords
+    return when {
+        s.vpn -> Hello("Нет интернета?", (if (mobile) "Сейчас интернет мобильный. $words " else "") + "Нажми, и я всё проверю.")
+        mobile -> Hello("Сейчас интернет мобильный", "$words Если ты дома, могу его починить.", wifi = true)
+        s.airplane -> Hello("Включён режим полёта", "Нажми, и я подскажу, что делать.")
+        dead -> Hello("Вайфай есть, интернета нет", "Нажми, и я найду, что сломалось.")
+        s.wifiConnected && net == true -> Hello("Интернет есть", "Вайфай работает. Если что-то не открывается, нажми.")
+        s.wifiConnected -> Hello("Нет интернета?", "Смотрю, как там вайфай…")
+        !s.wifiOn -> Hello("Вайфай выключен", "Нажми, и я сам его включу.")
+        else -> Hello("Вайфай не подключён", "Нажми, и я всё проверю.")
+    }
+}
 
 data class Check(val link: Link, val slow: Boolean = false, val why: String = "")
 
@@ -40,6 +63,8 @@ interface Phone {
     fun setWifi(on: Boolean): Boolean
     /** Одна проверка сайтов, до 8 секунд. */
     fun sites(): Check
+    /** Есть ли интернет именно через вайфай, даже если телефон ушёл на мобильный. До 5 секунд, null = не понять. */
+    fun wifiAlive(): Boolean? = null
     /** Отвечает ли сам роутер. null = не понять. */
     fun router(): Boolean?
     /** Включить на секунду свой пустой VPN. "ok" или причина. */

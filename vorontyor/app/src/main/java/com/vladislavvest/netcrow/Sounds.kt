@@ -6,7 +6,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
 
-/** На каждое событие три варианта на выбор, номер хранится в настройках. */
+/** На каждое событие, кроме карканья, три варианта на выбор, номер хранится в настройках. */
 enum class Snd(val title: String, val ids: List<Int>) {
     TAP("Нажатие кнопки", listOf(R.raw.s_tap_1, R.raw.s_tap_2, R.raw.s_tap_3)),
     START("Начал проверку", listOf(R.raw.s_start_1, R.raw.s_start_2, R.raw.s_start_3)),
@@ -14,7 +14,8 @@ enum class Snd(val title: String, val ids: List<Int>) {
     FIXED("Починил", listOf(R.raw.s_fixed_1, R.raw.s_fixed_2, R.raw.s_fixed_3)),
     FAIL("Сам не смог", listOf(R.raw.s_fail_1, R.raw.s_fail_2, R.raw.s_fail_3)),
     ASK("Вопрос человеку", listOf(R.raw.s_ask_1, R.raw.s_ask_2, R.raw.s_ask_3)),
-    CROW("Нажали на ворона", listOf(R.raw.s_crow_1, R.raw.s_crow_2, R.raw.s_crow_3)),
+    /** Тут выбирать нечего: каждый раз каркает по-другому. */
+    CROW("Нажали на ворона", listOf(R.raw.s_crow_1, R.raw.s_crow_2, R.raw.s_crow_3, R.raw.s_crow_4, R.raw.s_crow_5, R.raw.s_crow_6, R.raw.s_crow_7, R.raw.s_crow_8)),
 }
 
 /** Тихие короткие звуки. В беззвучном режиме телефона молчат. */
@@ -38,7 +39,9 @@ object Sounds {
 
     val silent get() = ctx.getSystemService(AudioManager::class.java).ringerMode != AudioManager.RINGER_MODE_NORMAL
 
-    fun play(s: Snd, variant: Int = Engine.prefs.sound(s)) {
+    private var caw = 0
+
+    fun play(s: Snd, variant: Int = if (s == Snd.CROW) (1..s.ids.size).filter { it != caw }.random().also { caw = it } else Engine.prefs.sound(s)) {
         if (pool == null || !Engine.prefs.sounds || silent) return
         last = s to variant
         val v = LOUD[Engine.prefs.loud].second

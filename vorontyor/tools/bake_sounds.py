@@ -40,6 +40,9 @@ def breath(d=.42):
 sr, c = wavfile.read(sys.argv[1]); c = c.astype(float); c = c.mean(1) if c.ndim > 1 else c
 c = resample(c, int(len(c)*SR/sr)); c /= abs(c).max()
 def caw(rate, top, cut=1.): x = resample(c, int(len(c)/rate)); return soft(lp(x[:int(len(x)*cut)], top), .015, .08)
+def bent(a, b, top):  # высота плавно едет от a к b
+    r = np.linspace(a, b, len(c)); at = np.cumsum(r); at = at[at < len(c) - 1]
+    return soft(lp(np.interp(at, np.arange(len(c)), c), top), .015, .08)
 S = {
  "tap":    [wood(), drop(420, 700, .07), lp(wood(260, .08), 900)],
  "start":  [mix((0, kal("C5"), 1), (.13, kal("E5"), .9)), breath(), pad("G4", .55)],
@@ -49,7 +52,10 @@ S = {
             mix((0, bell("G4"), 1), (.2, bell("C5", 1.3), .9))],
  "fail":   [mix((0, kal("E4"), 1), (.2, kal("C4", .8), 1)), lp(wood(200, .16), 700), slide(330, 247)],
  "ask":    [mix((0, kal("G4", .5), 1), (.14, kal("C5"), .95)), mix((0, bell("E5", .5), .8), (.13, bell("G5", .7), .7)), slide(330, 440, .28)],
- "crow":   [caw(.92, 2200), caw(.78, 1500), mix((0, caw(1.12, 1800, .55), 1), (.24, caw(1.02, 1700, .6), .85))],
+ # каждый раз каркает по-разному: обычно, басом, дважды, вопросом, коротко, трижды, сонно, вверх-вниз
+ "crow":   [caw(.92, 2200), caw(.78, 1500), mix((0, caw(1.12, 1800, .55), 1), (.24, caw(1.02, 1700, .6), .85)),
+            bent(.88, 1.2, 1900), caw(1.2, 1700, .4), mix((0, caw(1.05, 1700, .4), .8), (.17, caw(1.1, 1700, .4), .9), (.34, caw(.95, 1800, .8), 1)),
+            bent(.86, .66, 1300), bent(1.15, .85, 1900)],
 }
 # громкость: самые громкие 50 мс каждого звука ровно на своём уровне, пик не выше -14 дБ
 LEVEL = dict(tap=-36, start=-31, step=-31, fixed=-29, fail=-31, ask=-31, crow=-31)

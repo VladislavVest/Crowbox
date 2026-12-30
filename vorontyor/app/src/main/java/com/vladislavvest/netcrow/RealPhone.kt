@@ -3,6 +3,7 @@ package com.vladislavvest.netcrow
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities as Cap
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -68,12 +69,29 @@ class RealPhone(private val ctx: Context) : Phone {
         }
     }
 
-    /** Стучимся в сам роутер мимо VPN. «Отказано» тоже ответ: значит, он жив. */
     @Suppress("DEPRECATION")
+    private fun wifiNet() = cm.allNetworks.firstOrNull { n ->
+        cm.getNetworkCapabilities(n)?.let { it.hasTransport(Cap.TRANSPORT_WIFI) && !it.hasTransport(Cap.TRANSPORT_VPN) } == true
+    }
+
+    /** Отметка Android про вайфай запаздывает, поэтому спрашиваем сами сайты. Под VPN мимо него не пускают. */
+    override fun wifiAlive(): Boolean? {
+        val net = wifiNet() ?: return null
+        if (look().vpn) return null
+        val jobs = listOf("ya.ru", "example.com").map { pool.submit(Callable { open("https://$it/", net, 4_000) }) }
+        val end = System.nanoTime() + 5_000_000_000
+        while (System.nanoTime() < end) {
+            if (jobs.any { it.isDone && it.get() == OK }) return true
+            if (jobs.all { it.isDone }) break
+            Thread.sleep(50)
+        }
+        jobs.forEach { it.cancel(true) }
+        return if (wifiNet() == net) false else null
+    }
+
+    /** Стучимся в сам роутер мимо VPN. «Отказано» тоже ответ: значит, он жив. */
     override fun router(): Boolean? {
-        val net = cm.allNetworks.firstOrNull { n ->
-            cm.getNetworkCapabilities(n)?.let { it.hasTransport(Cap.TRANSPORT_WIFI) && !it.hasTransport(Cap.TRANSPORT_VPN) } == true
-        } ?: return null
+        val net = wifiNet() ?: return null
         val gate = cm.getLinkProperties(net)?.routes?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway ?: return null
         return listOf(80, 53, 443).any { port ->
             try {
@@ -113,10 +131,10 @@ class RealPhone(private val ctx: Context) : Phone {
         }
     }
 
-    private fun open(url: String): String = try {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 7000
-        c.readTimeout = 7000
+    private fun open(url: String, net: Network? = null, limit: Int = 7_000): String = try {
+        val c = (net?.openConnection(URL(url)) ?: URL(url).openConnection()) as HttpURLConnection
+        c.connectTimeout = limit
+        c.readTimeout = limit
         c.requestMethod = "HEAD"
         c.instanceFollowRedirects = false
         c.useCaches = false

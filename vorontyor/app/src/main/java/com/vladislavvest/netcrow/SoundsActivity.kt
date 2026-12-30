@@ -1,15 +1,12 @@
 package com.vladislavvest.netcrow
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
-import android.widget.Toast
 
-/** Только в тестовой сборке: послушать варианты звуков и выбрать. Выбранный сразу звучит в приложении. */
+/** Послушать варианты звуков и выбрать. Открывается из настроек, выбранный сразу звучит в приложении. */
 class SoundsActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -46,24 +43,20 @@ class SoundsActivity : Activity() {
                 }, full(8))
             }, full(12),
         )
-        col.addView(label(look, 28f, true).apply { text = "Послушать звуки" })
+        col.addView(label(look, 28f, true).apply { text = "Выбрать звуки" })
         col.addView(label(look, 18f).apply {
             text = if (Sounds.silent) "Телефон в беззвучном режиме, поэтому тишина. Включи звук и вернись."
             else "Нажимай 1, 2, 3 и слушай. Какой нажат последним, тот и выбран."
         }, full(6))
         var again: () -> Int = { 0 }
         card("Громкость", Sounds.LOUD.map { it.first }, p.loud) { p.loud = it; Sounds.play(Snd.FIXED); build(again()) }
-        for (s in Snd.entries) card(s.title, listOf("1", "2", "3"), p.sound(s) - 1) {
+        for (s in Snd.entries) if (s != Snd.CROW) card(s.title, listOf("1", "2", "3"), p.sound(s) - 1) {
             p.sound(s, it + 1)
             Sounds.play(s)
             build(again())
         }
-        col.addView(button(look, "Скопировать выбор", true) {
-            val text = "Громкость: ${Sounds.LOUD[p.loud].first}\n" + Snd.entries.joinToString("\n") { "${it.title}: ${p.sound(it)}" }
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Звуки", text))
-            Toast.makeText(this, "Скопировано, вставь в чат", Toast.LENGTH_LONG).show()
-        }, full(16))
-        col.addView(button(look, "Назад", false) { finish() }, full(10))
+        card("Карканье, каждый раз другое", listOf("Каркни"), -1) { Sounds.play(Snd.CROW) }
+        col.addView(button(look, "Назад", false) { finish() }, full(16))
         val scroll = page(look, col)
         again = { scroll.scrollY }
         scroll.post { scroll.scrollTo(0, scrollTo) }

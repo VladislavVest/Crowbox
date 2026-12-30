@@ -9,7 +9,7 @@ enum class Theme(val title: String) { AUTO("Как на телефоне"), DAY(
 class Prefs(val p: SharedPreferences) {
     constructor(c: Context) : this(c.getSharedPreferences("crow", Context.MODE_PRIVATE))
 
-    /** Кого звать: «Олю», «внука». */
+    /** Имя помощника, как его вписали. */
     var helper by text("helper")
     var helperPhone by text("helper_phone")
     var ispPhone by text("isp_phone")

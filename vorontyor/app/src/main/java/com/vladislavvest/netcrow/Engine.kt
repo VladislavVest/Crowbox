@@ -88,7 +88,8 @@ object Engine {
         PayReminder.schedule(ctx)
     }
 
-    fun repair() {
+    /** wifi = интернет уже есть через мобильный, но просят оживить и домашний вайфай. */
+    fun repair(wifi: Boolean = false) {
         val id = ++run
         answers.clear(); consents.clear(); askedAt = 0; waitingIntent = null
         prefs.p.edit().remove("result").putBoolean("busy", true).commit()
@@ -96,7 +97,7 @@ object Engine {
         note("--- Починка. ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${Build.VERSION.INCREMENTAL}, ${pi.versionName}")
         thread(name = "crow") {
             val o = try {
-                Doctor(phone!!, Hands(id), payment).run()
+                Doctor(phone!!, Hands(id), payment).run(wifi)
             } catch (_: Stopped) {
                 return@thread
             } catch (e: Exception) {
@@ -192,9 +193,9 @@ object Engine {
     fun report() = synchronized(log) { log.joinToString("\n") }.ifEmpty { "Пока пусто: ворон ещё ничего не чинил." }
 
     private fun toJson(o: Outcome) = JSONObject().put("ok", o.ok).put("title", o.title).put("body", o.body)
-        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).toString()
+        .put("sms", o.sms).put("helper", o.helper).put("isp", o.isp).put("tell", o.tell).put("wifi", o.wifi).toString()
 
     private fun fromJson(s: String) = JSONObject(s).let {
-        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"))
+        Outcome(it.getBoolean("ok"), it.getString("title"), it.getString("body"), it.getString("sms"), it.getBoolean("helper"), it.getBoolean("isp"), it.optBoolean("tell"), it.optBoolean("wifi"))
     }
 }

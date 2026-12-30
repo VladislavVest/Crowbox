@@ -59,8 +59,8 @@ private class World(var s: Seen, var overdue: String? = null, var net: World.() 
     override fun overdue() = overdue
     override fun paid() { paid = true; overdue = null }
 
-    fun run(): Outcome {
-        val o = Doctor(this, this, this).run()
+    fun run(wifi: Boolean = false): Outcome {
+        val o = Doctor(this, this, this).run(wifi)
         mom(o.title + o.body)
         assertTrue("СМС длиннее 70: ${o.sms}", o.sms.length <= 70)
         if (!o.ok) assertTrue("нет текста СМС", o.sms.isNotEmpty())
@@ -80,6 +80,22 @@ class DoctorTest {
         val o = w.run()
         assertTrue(o.ok && o.helper)
         assertTrue(w.asked.isEmpty() && w.calls.isEmpty())
+    }
+
+    /** Роутер выдернут, а телефон сам ушёл на мобильный: не прячем это, а предлагаем починить вайфай. */
+    @Test fun mobileHidesDeadWifi() {
+        fun w() = World(Seen(wifiOn = true, sim = true, mobileData = true, mobileConnected = true, mobileChecked = true)) { Link.FULL }
+        assertTrue(w().run().let { it.ok && it.wifi && it.body.contains("через мобильный") })
+        val fixed = w().on(Ask.AT_HOME) { Act.YES }.on(Ask.LIGHT) { Act.YES }.on(Ask.RED_LAMP) { Act.THIRD }
+            .on(Ask.PLUG) { s = s.copy(wifiConnected = true, wifiChecked = true); Act.AUTO }
+        fixed.wifiJoins = false
+        assertTrue(fixed.run(true).let { it.ok && it.body.contains("без питания") })
+        val broken = w().on(Ask.AT_HOME) { Act.YES }.on(Ask.RED_LAMP) { Act.NO }.on(Ask.ROUTER) { Act.YES }
+        val o = broken.run(true)
+        assertTrue("сайты через мобильный не считаются", !o.ok && o.isp && o.body.contains("Провайдеру скажи так"))
+        val out = w().on(Ask.AT_HOME) { Act.NO }
+        out.wifiJoins = false
+        assertTrue(out.run(true).body.contains("Будешь дома"))
     }
 
     @Test fun wifiWasOff() {

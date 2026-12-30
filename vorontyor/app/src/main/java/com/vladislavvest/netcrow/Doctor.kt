@@ -33,6 +33,8 @@ data class Outcome(
     val isp: Boolean = false,
     /** Интернет есть, но помощнику стоит знать: лёг VPN, он может поднять сервер. */
     val tell: Boolean = false,
+    /** Интернет идёт через мобильный, можно предложить починить вайфай. */
+    val wifi: Boolean = false,
 )
 
 /** Оплата домашнего интернета. Мобильный оплачивается отдельно, сюда не относится. */
@@ -72,16 +74,26 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
     private var portalStays = false
     private var planeStays = false
     private var signalSeen = false
+    /** Мобильный работает, чиним только вайфай: открывшиеся сайты сами по себе ничего не доказывают. */
+    private var wifiOnly = false
 
-    fun run(): Outcome {
-        face.work(Pic.SEARCH, "Смотрю, что сломалось…", "Это недолго, я быстро.", 9_000)
+    fun run(wifi: Boolean = false): Outcome {
+        wifiOnly = wifi
         val s = phone.look()
+        face.work(
+            Pic.SEARCH, if (wifi) "Смотрю, что с вайфаем…" else "Смотрю, что сломалось…",
+            if (s.onMobile) "Сейчас интернет идёт через мобильный. ${s.wifiWords}" else "Это недолго, я быстро.", 9_000,
+        )
         signalSeen = s.mobileConnected
         face.note(
             "Вижу: вайфай ${if (!s.wifiOn) "выключен" else if (s.wifiConnected) "подключён" else "включён, не подключён"}, " +
                 "VPN ${onOff(s.vpn)}, мобильный ${onOff(s.mobileData)}${if (s.mobileConnected) " и подключён" else ""}" +
                 (if (s.airplane) ", режим полёта" else "") + (if (s.roaming) ", роуминг" else "") + (if (s.sim) "" else ", нет сим-карты"),
         )
+        if (wifiOnly) {
+            face.sleep(2_500) // успеть прочитать
+            return wifiOn() ?: portal() ?: wifiRestart() ?: portal() ?: atHome() ?: failed()
+        }
         val c = check(3_000)
         if (c.link == Link.FULL && c.slow && s.vpn) {
             vpn(slow = true)?.let { return it }
@@ -448,11 +460,16 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         Link.NONE -> null
     }
 
-    private fun working() = Outcome(
-        true, "Интернет работает!",
-        "Сайты открываются. Если не открывается что-то одно, дело в нём самом, телефон ни при чём.",
-        "Интернет есть, но что-то не открывается. Позвони мне.", helper = true,
-    )
+    private fun working(): Outcome {
+        val s = phone.look()
+        val mobile = !s.vpn && s.mobileConnected && !s.wifiChecked
+        return Outcome(
+            true, "Интернет работает!",
+            if (mobile) "Он идёт через мобильный. ${s.wifiWords} Если ты дома, могу починить и вайфай."
+            else "Сайты открываются. Если не открывается что-то одно, дело в нём самом, телефон ни при чём.",
+            "Интернет есть, но что-то не открывается. Позвони мне.", helper = true, wifi = mobile,
+        )
+    }
 
     private fun limited(): Outcome {
         val mobile = !phone.look().wifiConnected
@@ -472,6 +489,7 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
         val isp = home && routerDone && (s.wifiConnected || red)
         val (body, sms) = when {
             planeStays -> "Включён режим полёта, без него никак." to "Нет интернета. Не могу выключить режим полёта."
+            wifiOnly && !home -> "Вайфай здесь не ожил, но интернет идёт через мобильный. Будешь дома, попробуем ещё раз." to "Вайфай не работает, пока сижу через мобильный интернет."
             noLight -> "Дома нет света, поэтому молчит и вайфай. Дадут свет, и он вернётся сам." to "Нет интернета. Дома нет света."
             dark -> "Коробочка с рожками не включается: ни одна лампочка не горит. Похоже, сломалась она или её шнур." to "Нет интернета. Роутер не включается, лампочки не горят."
             notPaid != null -> "Похоже, интернет отключили за неуплату: платить надо было $notPaid." to "Нет интернета. Похоже, не оплачен, срок был $notPaid."
@@ -497,10 +515,11 @@ class Doctor(private val phone: Phone, private val face: Face, private val bill:
     /** Сразу после смены сети сайты часто ещё не открываются, поэтому пробуем, пока не выйдет время. */
     private fun check(ms: Long): Check {
         val end = face.now() + ms
-        var best = phone.sites()
+        fun look() = phone.sites().let { if (wifiOnly && !phone.look().wifiChecked) Check(Link.NONE) else it }
+        var best = look()
         while (best.link != Link.FULL && face.now() < end) {
             face.sleep(1_000)
-            val c = phone.sites()
+            val c = look()
             if (c.link < best.link || c.link == Link.FULL) best = c
         }
         face.note("Сайты: ${words(best)}")
