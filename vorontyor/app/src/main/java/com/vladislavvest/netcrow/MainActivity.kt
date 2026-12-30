@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private var shown: Stage? = null
     internal var demo: ShadeDemo? = null
     private var moving: ObjectAnimator? = null
+    private var plugging: Runnable? = null
+    private var plugEnd: Runnable? = null
     private val talk by lazy { Talk.from(this) }
 
     private val ui = Handler(Looper.getMainLooper())
@@ -262,6 +264,8 @@ class MainActivity : Activity() {
         demo = null
         moving?.cancel()
         moving = null
+        plugging?.let(ui::removeCallbacks)
+        plugEnd?.let(ui::removeCallbacks)
         crow.animate().cancel()
         crow.rotation = 0f; crow.translationY = 0f; crow.scaleX = 1f; crow.scaleY = 1f
         val shade = p == Pic.SHADE_WIFI || p == Pic.SHADE_PLANE || p == Pic.SHADE_MOBILE
@@ -280,15 +284,19 @@ class MainActivity : Activity() {
                 Pic.JOY -> R.drawable.crow_joy
                 Pic.SAD -> R.drawable.crow_sad
                 Pic.CALL -> R.drawable.crow_call
-                // временно похожие позы, пока vlad рисует картинки для шагов с проводами
-                Pic.LAMP -> R.drawable.crow_search
-                Pic.CABLE, Pic.UNPLUG, Pic.PLUG -> R.drawable.crow_fix
-                Pic.BOX -> R.drawable.crow_wait
+                Pic.BOX -> R.drawable.crow_box
+                Pic.LIGHT -> R.drawable.crow_light
+                Pic.LAMP -> R.drawable.crow_red
+                Pic.CABLE -> R.drawable.crow_cable
+                Pic.BILL -> R.drawable.crow_bill
+                Pic.PLUG -> R.drawable.crow_unplug
+                Pic.UNPLUG -> R.drawable.crow_plug
                 else -> R.drawable.crow_ask
             },
         )
         crow.pivotX = dp(100).toFloat(); crow.pivotY = dp(200).toFloat()
         if (p == Pic.JOY) hop()
+        if (p == Pic.PLUG || p == Pic.UNPLUG) plug(p == Pic.PLUG)
         // пока работает, тихонько покачивается: видно, что не завис
         if (p == Pic.SEARCH || p == Pic.FIX || p == Pic.WAIT && Engine.screen is Stage.Work) {
             moving = ObjectAnimator.ofFloat(crow, "rotation", -2.5f, 2.5f).apply {
@@ -298,6 +306,14 @@ class MainActivity : Activity() {
                 start()
             }
         }
+    }
+
+    /** Вилка туда и обратно: конечное положение держится дольше, чтобы было ясно, чего просят. */
+    private fun plug(inserted: Boolean) {
+        crow.setImageResource(if (inserted) R.drawable.crow_plug else R.drawable.crow_unplug)
+        val end = Runnable { crow.setImageResource(if (inserted) R.drawable.crow_unplug else R.drawable.crow_plug); ui.postDelayed(plugging!!, 900) }
+        plugging = Runnable { plug(inserted) }
+        ui.postDelayed(end.also { plugEnd = it }, 1900)
     }
 
     private fun hop() {

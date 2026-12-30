@@ -1,7 +1,7 @@
 name: Воронтёр, тест
 
 # Отдельное приложение (папка vorontyor), живёт здесь, пока у него нет своего репозитория; в main не вливается.
-# Пре-релиз vorontyor-N не становится «Latest», автообновление Crowbox его не видит.
+# Пре-релиз vorontyor-test-N не становится «Latest», автообновление Crowbox его не видит.
 on:
   push:
     branches: [claude/project-thread-15dlr8]

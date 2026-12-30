@@ -171,6 +171,13 @@ class ScreensTest {
         launch()
         Engine.show(Stage.Asking(Question(Ask.RED_LAMP, Pic.LAMP, "Горит красная лампочка?", "Посмотри на коробочку с рожками. И на вторую коробочку с лампочками, если она есть.", yes = "Да, красная", no = "Нет", third = "Вообще ничего не горит"), Engine.now()))
         shot("21_lamp")
+        for ((n, p) in listOf(Pic.BOX, Pic.LIGHT, Pic.CABLE, Pic.PLUG, Pic.UNPLUG, Pic.BILL).withIndex()) {
+            Engine.prefs.theme = Theme.entries[1 + n % 4]
+            launch()
+            Engine.show(Stage.Asking(Question(Ask.ROUTER, p, "Выключим и включим", "Выдерни из розетки коробочку с рожками. И вторую, с лампочками, если она есть. Сосчитай до десяти. Включи сначала ту, что с лампочками, потом с рожками.", yes = "Готово", no = "Не могу"), Engine.now()))
+            shot("4$n")
+        }
+        Engine.prefs.theme = Theme.DAY; launch()
         Engine.show(Stage.Work(Pic.WAIT, "Коробочка просыпается…", "Это до трёх минут. Можно пока попить чаю.", Engine.now() + 131_000, Engine.now() - 49_000))
         shot("22_wait")
         Engine.show(Stage.Home(Engine.now())); idle()
