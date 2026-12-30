@@ -21,9 +21,13 @@ data class Seen(
     val vpn: Boolean,
     val airplane: Boolean,
     val mobileData: Boolean?,
+    val mobileConnected: Boolean,
+    /** Через что телефон ходит сейчас: сменилось, значит, сайты надо проверить заново. */
+    val route: String,
 )
 
-data class Net(val yandex: Boolean, val wikipedia: Boolean) {
+/** why: почему не открылось, только для отчёта. */
+data class Net(val yandex: Boolean, val wikipedia: Boolean, val why: String = "") {
     val any get() = yandex || wikipedia
 }
 
@@ -44,6 +48,12 @@ class Phone(private val ctx: Context) {
             wifiConnected = w.isNotEmpty(),
             wifiChecked = w.any { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) },
             vpn = vpn,
+            mobileConnected = caps.any {
+                it.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                    !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            },
+            route = cm.activeNetwork?.toString().orEmpty(),
             airplane = Settings.Global.getInt(ctx.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
             mobileData = try {
                 (ctx.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).isDataEnabled
@@ -53,38 +63,54 @@ class Phone(private val ctx: Context) {
         )
     }
 
+    /** Номер VPN-подключения или пусто. Сменился, значит, VPN отключали и он поднялся заново. */
+    @Suppress("DEPRECATION")
+    fun vpnId(): String = cm.allNetworks.firstOrNull {
+        cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }?.toString().orEmpty()
+
     /** true = телефон принял просьбу. Включился ли вайфай на самом деле, смотрим отдельно. */
     @Suppress("DEPRECATION")
     fun askWifiOn(): Boolean = wifi.setWifiEnabled(true)
 
-    /** Открываются ли сайты. Долгий вызов, только не из главного потока. */
+    /** Открываются ли сайты. До 8 секунд, только не из главного потока. */
     fun internet(): Net {
-        val ya = pool.submit<Boolean> { opens("https://ya.ru/") }
-        val wiki = pool.submit<Boolean> { opens("https://www.wikipedia.org/") }
+        val ya = pool.submit<String> { site("https://ya.ru/") }
+        val wiki = pool.submit<String> { site("https://www.wikipedia.org/") }
         val until = System.nanoTime() + 8_000_000_000
-        return Net(ya.within(until), wiki.within(until))
+        val y = ya.within(until)
+        val w = wiki.within(until)
+        val why = listOfNotNull("Яндекс: $y".takeIf { y != OK }, "Википедия: $w".takeIf { w != OK }).joinToString(", ")
+        return Net(y == OK, w == OK, why)
     }
 
-    private fun Future<Boolean>.within(until: Long) = try {
+    private fun Future<String>.within(until: Long): String = try {
         get(maxOf(1L, until - System.nanoTime()), TimeUnit.NANOSECONDS)
     } catch (_: Exception) {
         cancel(true)
-        false
+        "нет ответа за 8 с"
     }
 
-    private fun opens(url: String): Boolean = try {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 6000
-        c.readTimeout = 6000
-        c.requestMethod = "HEAD"
-        c.instanceFollowRedirects = false
-        c.useCaches = false
-        try {
-            c.responseCode > 0
-        } finally {
-            c.disconnect()
+    companion object {
+        const val OK = "ok"
+
+        /** Подменяется в тестах. Возвращает OK или причину. */
+        var site: (String) -> String = ::open
+
+        private fun open(url: String): String = try {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 6000
+            c.readTimeout = 6000
+            c.requestMethod = "HEAD"
+            c.instanceFollowRedirects = false
+            c.useCaches = false
+            try {
+                if (c.responseCode > 0) OK else "пустой ответ"
+            } finally {
+                c.disconnect()
+            }
+        } catch (e: Exception) {
+            e.javaClass.simpleName
         }
-    } catch (_: Exception) {
-        false
     }
 }
