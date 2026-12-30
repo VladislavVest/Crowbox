@@ -8,12 +8,12 @@ from PIL import Image, ImageDraw, ImageFilter
 EYES = dict(ask=[(168,177),(264,152)], bill=[(171,147),(268,122)], box=[(139,189),(223,165)], cable=[(172,232),(255,234)],
     light=[(170,232),(244,207)], plug=[(153,194),(235,172)],
     red=[(157,215),(250,211)], unplug=[(152,217),(228,205)], wait=[(182,260),(267,240)],
-    calm=[(199,188),(291,169)],torch=[(178,164),(265,149)],shine=[(182,163),(257,141)],wrench=[(193,179),(278,159)],wire=[(195,195),(285,179)],whole=[(187,177),(274,155)],down=[(220,216),(300,207)],shrug=[(191,196),(284,164)],phone=[(203,193),(285,169)],ring=[(201,175),(283,155)],hello=[(201,182),(294,157)])
+    body=[(178,164),(265,149)],wrench=[(193,179),(278,159)],wire=[(195,195),(285,179)],whole=[(187,177),(274,155)],down=[(220,216),(300,207)],shrug=[(191,196),(284,164)],phone=[(203,193),(285,169)],ring=[(201,175),(283,155)],hello=[(201,182),(294,157)])
 SOFT = {"ask", "hello", "wait"}  # на первом листе у глаз мягкая светлая кайма
 Y, X = np.mgrid[:480, :480]
 for name, seeds in EYES.items():
     path = sys.argv[1] + "/drawable-nodpi/%s_" + name + ".webp"
-    im = Image.open(path % "crow").convert("RGBA"); a = np.asarray(im).astype(int)
+    im = Image.open(path % ("part" if name == "body" else "crow")).convert("RGBA"); a = np.asarray(im).astype(int)
     white = (a[..., :3].min(2) > 135) & (np.ptp(a[..., :3], 2) < 75) & (a[..., 3] > 250)
     out = Image.new("RGBA", im.size); top, bottom = 480, 0
     for sx, sy in seeds:

@@ -23,10 +23,10 @@ import kotlin.math.abs
 @Config(sdk = [33], qualifiers = "xhdpi")
 class CrowTest {
     private val size = 240
-    private fun crow(p: Pose) = CrowView(Robolectric.buildActivity(android.app.Activity::class.java).get()).apply {
+    private fun crow(p: Pose, act: Play = Play.IDLE) = CrowView(Robolectric.buildActivity(android.app.Activity::class.java).get()).apply {
         measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY))
         layout(0, 0, size, size)
-        force(p)
+        force(p, act)
     }
     private fun frame(v: CrowView, ms: Long, lid: Float = 0f): Bitmap {
         v.frozen = ms; v.frozenLid = lid
@@ -78,24 +78,36 @@ class CrowTest {
     }
     private fun plain() = CrowView(Robolectric.buildActivity(android.app.Activity::class.java).get()).apply { layout(0, 0, size, size) }
 
-    @Test fun hatNeverPopsUp() {
+    @Test fun scenesGoInOrder() {
         val v = plain()
-        v.show(Scene.HELLO)
-        assertEquals(listOf(Pose.CALM, Pose.REACH, Pose.LIFT, Pose.HAT, Pose.LIFT, Pose.REACH, Pose.SMILE, Pose.WAVE, Pose.CALM), play(v, 8_000))
-        repeat(4) { v.poke(); assertEquals(Pose.CALM, play(v, 9_000).last()) }
-        v.show(Scene.SEARCH)
-        assertEquals(listOf(Pose.REACH, Pose.LIFT, Pose.HAT, Pose.DIG, Pose.TORCH, Pose.SHINE), play(v, 9_000))
-        v.show(Scene.WAIT)
-        assertEquals("каска сначала надевается", listOf(Pose.HAT, Pose.LIFT, Pose.WAIT), play(v, 2_000))
-        v.show(Scene.SAD)
-        assertEquals(listOf(Pose.DOWN, Pose.SHRUG, Pose.DOWN), play(v, 5_500))
+        v.show(Scene.HELLO); assertEquals(listOf(Pose.DOLL), play(v, 8_000))
+        repeat(6) { v.poke(); assertEquals(Pose.DOLL, play(v, 9_000).last()) }
+        v.show(Scene.SEARCH); assertEquals(listOf(Pose.DOLL), play(v, 9_000))
+        v.show(Scene.SAD); assertEquals(listOf(Pose.DOWN, Pose.SHRUG, Pose.DOWN), play(v, 5_500))
+    }
+
+    /** Каска, фонарик и ключ едут плавно: ни одного скачка за всю сценку, и в конце та же стойка, что в начале. */
+    @Test fun dollNeverJumps() {
+        val dir = System.getenv("SHOTS")?.let(::File)
+        for ((act, len) in listOf(Play.HAT to 3700L, Play.TAKE_TORCH to 900L, Play.SWEEP to 3900L, Play.SHOW_TORCH to 4700L, Play.SHOW_WRENCH to 2800L)) {
+            val v = crow(Pose.DOLL, act)
+            var before = frame(v, 0); var most = 0.0; var at = 0L
+            for (ms in 16L..len step 16) {
+                val f = frame(v, ms)
+                diff(before, f).let { if (it > most) { most = it; at = ms } }
+                before = f
+                if (dir != null && ms % 96 == 0L) FileOutputStream(File(dir, "doll_${act}_%04d.png".format(ms))).use { f.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            println("$act скачок ${"%.2f".format(most)} на $at мс")
+            assertTrue("$act: скачок $most на $at мс", most < 12)
+        }
     }
 
     @Test fun standsStillWithoutAnimations() {
         val v = plain()
         v.animated = { false }
-        v.show(Scene.SEARCH); assertEquals(listOf(Pose.SHINE), play(v, 9_000))
-        v.poke(); assertEquals(listOf(Pose.SHINE), play(v, 3_000))
+        v.show(Scene.SEARCH); assertEquals(listOf(Pose.DOLL), play(v, 9_000))
+        v.poke(); assertEquals(listOf(Pose.DOLL), play(v, 3_000))
     }
 
     /** Лапы у кадров сценок стоят в одной точке. */
