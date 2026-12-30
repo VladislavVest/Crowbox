@@ -33,7 +33,9 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.CROWBOX_KEYSTORE_PASSWORD }}
         run: |
-          ./gradlew -p vorontyor testDebugUnitTest assembleRelease -PtestBuild=true -PbuildNumber=${{ github.run_number }} --parallel --no-daemon
+          # проверки без testBuild: в тестовой сборке обновления выключены
+          ./gradlew -p vorontyor testDebugUnitTest --no-daemon
+          ./gradlew -p vorontyor assembleRelease -PtestBuild=true -PbuildNumber=${{ github.run_number }} --parallel --no-daemon
           mkdir -p dist
           cp vorontyor/app/build/outputs/apk/release/app-release.apk "dist/vorontyor-test-${{ github.run_number }}.apk"
 
