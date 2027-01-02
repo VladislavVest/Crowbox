@@ -39,7 +39,7 @@ data class Card(
     @ColumnInfo(defaultValue = "0") val fresh: Int = 0,
     /** Присланный документ: имя файла внутри filesDir/docs/<папка>/. Пусто — это скрин, текст или ссылка. */
     @ColumnInfo(defaultValue = "") val file: String = "",
-    /** «Зачем сохранил»: заметка человека своими словами. Ворон и ИИ её не меняют. */
+    /** «Зачем сохранено»: заметка человека своими словами. Ворон и ИИ её не меняют. */
     @ColumnInfo(defaultValue = "") val why: String = "",
     /** Когда в разборе смахиванием решили оставить (0 — ещё не решали). */
     @ColumnInfo(defaultValue = "0") val sorted: Long = 0,
@@ -65,7 +65,10 @@ data class Card(
         val t = title.trim()
         if (ownTitles.any { it.trim().equals(t, true) }) return true
         val norm = { x: String -> x.lowercase().replace('ё', 'е').replace(Regex("\\s+"), " ").trim() }
-        return t.isBlank() || !norm(ocrText).contains(norm(t))
+        if (t.isBlank()) return true
+        // длинную фразу из слов со скрина составил ИИ: «престуинике» он прочитал как «преступнике», и дословно её на скрине нет
+        val phrase = t.split(Regex("\\s+")).size >= 4 && com.vladislavvest.crowbox.ai.RewriteCheck.groundedShare(t, ocrText) >= 0.7
+        return !phrase && !norm(ocrText).contains(norm(t))
     }
 }
 
@@ -274,7 +277,7 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
-        /** 0.2.5: заметка «Зачем сохранил» и разбор смахиванием. */
+        /** 0.2.6: заметка «Зачем сохранено» и разбор смахиванием. */
         private val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE cards ADD COLUMN why TEXT NOT NULL DEFAULT ''")

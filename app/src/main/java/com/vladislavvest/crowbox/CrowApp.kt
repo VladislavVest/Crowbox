@@ -28,6 +28,8 @@ class CrowApp : Application() {
     val scanner by lazy { Scanner(this) }
     val updater by lazy { Updater(this, scope) }
     val refiner by lazy { AiRefiner(this) }
+    /** Учит ворона на карточках, которые человек переложил сам. */
+    val teacher by lazy { com.vladislavvest.crowbox.ai.Teacher(this) }
 
     /** Все категории (встроенные + свои), всегда свежие. */
     val categories: StateFlow<List<Cat>> by lazy {
@@ -131,7 +133,7 @@ class CrowApp : Application() {
         instance = this
         L.apply(prefs.lang)
         textScale.value = prefs.textScale
-        com.vladislavvest.crowbox.ui.Pal.look = com.vladislavvest.crowbox.ui.Look.of(prefs.look)
+        com.vladislavvest.crowbox.ui.Pal.look = com.vladislavvest.crowbox.ui.Look.of(prefs.shownLook)
         bgDim.value = prefs.bgDim
         wallpaper.value = if (wallpaperFile.exists()) prefs.wallpaperStamp else 0L
         Sfx.init(this)
@@ -142,10 +144,12 @@ class CrowApp : Application() {
         seedNest()
         addGamesFolder()
         cleanOldGarbage()
+        teacher.start()
         fixFunCards()
         fixUndoneTitles()
         remindOldSubs()
         fillOldTitles()
+        cleanDots()
         scope.launch { runCatching { scanner.cleanDocs() } }
         runCatching { com.vladislavvest.crowbox.notify.Reminder.schedule(this) }
         runCatching { com.vladislavvest.crowbox.notify.BgScan.schedule(this) }
@@ -305,6 +309,21 @@ class CrowApp : Application() {
                     dao.update(c.copy(title = full, summary = ""))
                 }
                 prefs.titlesFilled = true
+            }
+        }
+    }
+
+    /** Один раз: убрать лишнюю точку в начале описания («· 2014 - 2017, ужасы»), её оставляли старые версии. */
+    private fun cleanDots() {
+        if (prefs.dotsCleaned) return
+        scope.launch {
+            runCatching {
+                val dao = db.cards()
+                dao.allOnce().forEach { c ->
+                    val s = c.summary.trimStart('·', '•', ' ')
+                    if (s != c.summary && c.summary.trimStart().firstOrNull() in listOf('·', '•')) dao.update(c.copy(summary = s))
+                }
+                prefs.dotsCleaned = true
             }
         }
     }

@@ -14,7 +14,8 @@ import com.vladislavvest.crowbox.data.Prefs
 import java.io.File
 
 /**
- * Документы на телефоне: ворон сам находит новые PDF, Word и Excel в «Загрузках» и «Документах».
+ * Документы на телефоне: ворон сам находит новые PDF, Word и Excel в «Загрузках», «Документах»
+ * и в папках, которые человек добавил сам.
  * С Android 11 чужие файлы видно только с «Доступом ко всем файлам». В версии для RuStore
  * этого разрешения нет, там документы приходят через «Поделиться».
  */
@@ -35,10 +36,44 @@ object DocFolders {
     }
 
     @Suppress("DEPRECATION")
-    private fun roots() = listOf(Environment.DIRECTORY_DOWNLOADS, Environment.DIRECTORY_DOCUMENTS).map { Environment.getExternalStoragePublicDirectory(it) }
+    /** Где ворон ищет всегда. */
+    fun standard(): List<File> = listOf(Environment.DIRECTORY_DOWNLOADS, Environment.DIRECTORY_DOCUMENTS).map { Environment.getExternalStoragePublicDirectory(it) }
 
-    /** Все документы на телефоне, новые первыми. */
-    fun list(): List<File> = find(roots())
+    /** Все документы в папках, где ворон ищет, новые первыми. [own] — свои папки человека. */
+    fun list(own: List<String>): List<File> = find(standard() + own.map(::File))
+
+    /** Папка [dir] уже просматривается: она сама или папка над ней есть в списке. */
+    fun covered(dir: File, own: List<String>, base: List<File> = standard()): Boolean = (base + own.map(::File)).any { dir == it || dir.startsWith(it) }
+
+    /** Список своих папок после добавления [dir]: то, что лежит внутри неё, отдельно держать незачем. */
+    fun plus(own: List<String>, dir: File): List<String> = own.filter { !File(it).startsWith(dir) } + dir.path
+
+    /** Название для списка: сама папка, а мелко под ней путь без служебного начала. */
+    fun place(dir: File): String = dir.path.removePrefix(Environment.getExternalStorageDirectory().path).removePrefix("/storage/").trim('/').replace("/", " / ")
+
+    /**
+     * Где на телефоне ещё лежат документы: папка и сколько их в ней, больше всего первыми.
+     * Папки, которые ворон уже смотрит, и служебные папки приложений не показываем.
+     */
+    fun elsewhere(own: List<String>, storage: File = Environment.getExternalStorageDirectory(), base: List<File> = standard(), now: Long = System.currentTimeMillis()): List<Pair<File, Int>> {
+        val skip = (base + own.map(::File) + File(storage, "Android/data") + File(storage, "Android/obb")).toSet()
+        return storage.walkTopDown().maxDepth(8).onEnter { it == storage || (it !in skip && !it.name.startsWith(".")) }
+            .filter { it.isFile && wanted(it, now) }.groupingBy { it.parentFile!! }.eachCount().toList()
+            .filter { it.first != storage }.sortedByDescending { it.second }.take(12)
+    }
+
+    /** Папка из системного окна выбора: «primary:Work/Договоры» или «1A2B-3C4D:Work» на карте памяти. null — такого пути нет. */
+    fun fromPicker(id: String, storage: File = Environment.getExternalStorageDirectory()): File? {
+        val volume = id.substringBefore(':', ""); val path = id.substringAfter(':', "")
+        return when {
+            path.isEmpty() || ".." in path.split('/') -> null // весь телефон разом не берём
+            volume == "raw" -> File(path)
+            volume == "primary" -> File(storage, path)
+            volume == "home" -> File(storage, "Documents/$path")
+            Regex("[0-9A-Fa-f-]{4,}").matches(volume) -> File("/storage/$volume/$path")
+            else -> null
+        }
+    }
 
     fun find(roots: List<File>, now: Long = System.currentTimeMillis()): List<File> = roots.flatMap { root ->
         root.walkTopDown().maxDepth(MAX_DEPTH).onEnter { it == root || !it.name.startsWith(".") }.filter { it.isFile && wanted(it, now) }.toList()
@@ -62,5 +97,11 @@ object DocFolders {
     fun choose(prefs: Prefs, files: List<File>, days: Int, withCards: Set<String>) {
         val take = within(files, days).map { it.path }.toSet()
         prefs.docsSeen = files.map { it.path }.filter { it !in take || it in withCards }.toSet()
+    }
+
+    /** Добавили папку: из неё берём только выбранный срок, а про остальные файлы ворон помнит всё, что помнил. */
+    fun chooseMore(prefs: Prefs, files: List<File>, days: Int, withCards: Set<String>) {
+        val take = within(files, days).map { it.path }.toSet()
+        prefs.docsSeen = prefs.docsSeen - take + files.map { it.path }.filter { it !in take || it in withCards }
     }
 }

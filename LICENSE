@@ -4,10 +4,12 @@ Crowbox
 Программу можно бесплатно скачивать и использовать.
 Копировать, изменять, продавать и распространять её (целиком или частями, в том числе
 код, рисунки ворона, иконки и тексты) без письменного разрешения автора нельзя.
+То, что код открыт для просмотра на GitHub, не даёт права использовать его в других проектах.
+Программа предоставляется «как есть», без каких-либо гарантий.
 Связаться с автором: https://t.me/vestimo13
 
 Сторонние библиотеки, шрифты, звуки и ИИ-модели, которые использует Crowbox,
-остаются под своими лицензиями (список звуков и их лицензии: SOUND_CREDITS.md).
+остаются под своими лицензиями (списки: THIRD_PARTY.md и SOUND_CREDITS.md).
 
 ---
 
@@ -17,7 +19,9 @@ Crowbox
 You may download and use this app for free.
 You may not copy, modify, sell or distribute it (in whole or in part, including
 the code, crow artwork, icons and texts) without the author's written permission.
+The source being viewable on GitHub does not grant the right to use it in other projects.
+The app is provided "as is", without warranty of any kind.
 Contact: https://t.me/vestimo13
 
 Third-party libraries, fonts, sounds and AI models used by Crowbox remain under
-their own licenses (sounds and their licenses: SOUND_CREDITS.md).
+their own licenses (see THIRD_PARTY.md and SOUND_CREDITS.md).

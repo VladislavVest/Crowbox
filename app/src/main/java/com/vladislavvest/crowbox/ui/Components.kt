@@ -12,7 +12,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -79,11 +81,12 @@ fun ForestBackground(dim: Float = 0.55f, content: @Composable BoxScope.() -> Uni
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            Box(Modifier.fillMaxSize().background(Pal.Night.copy(alpha = (dim * k).coerceIn(0.1f, 0.92f))))
-        } else ForestFoot()
+            if (Pal.old) OldForest(dim, picture = false)
+            else Box(Modifier.fillMaxSize().background(Pal.Night.copy(alpha = (dim * k).coerceIn(0.1f, 0.92f))))
+        } else if (Pal.old) OldForest(dim, picture = true) else ForestFoot()
         StormLayer()
         Fireflies()
-        Snow(0.22f)  // под текстом снег едва виден, чтобы не мешал читать
+        Snow(if (Pal.old) 0.6f else 0.22f)  // под текстом снег едва виден, чтобы не мешал читать
         content()
     }
 }
@@ -105,7 +108,10 @@ private fun Fireflies(count: Int = 14) {
             val alpha = (0.5f + 0.5f * sin(a)).coerceIn(0f, 1f)
             val cx = (x + 0.03f * sin(a * 0.7f)) * this.size.width
             val cy = (y + 0.02f * sin(a * 0.5f + 1f)) * this.size.height
-            drawCircle(Pal.Orange.copy(alpha = alpha * 0.45f), radius = size * 2.4f, center = Offset(cx, cy))
+            if (Pal.old) {
+                drawCircle(Pal.Orange.copy(alpha = alpha * 0.25f), radius = size * 9f, center = Offset(cx, cy))
+                drawCircle(Pal.Gold.copy(alpha = alpha), radius = size * 2.2f, center = Offset(cx, cy))
+            } else drawCircle(Pal.Orange.copy(alpha = alpha * 0.45f), radius = size * 2.4f, center = Offset(cx, cy))
         }
     }
 }
@@ -122,11 +128,12 @@ fun Panel(
     onLongClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = Corner
+    val shape = if (Pal.old) RoundedCornerShape(18.dp) else Corner
     Column(
         modifier
             .clip(shape)
             .background(Pal.Panel)
+            .then(if (Pal.old) Modifier.border(1.dp, Pal.PanelBorder, shape) else Modifier)
             .let {
                 when {
                     onLongClick != null -> it.combinedClickable(
@@ -151,6 +158,7 @@ fun GlowButton(
     height: Dp = 54.dp,
     onClick: () -> Unit,
 ) {
+    if (Pal.old) return OldGlowButton(text, modifier, enabled, height, onClick)
     Box(
         modifier
             .fillMaxWidth()
@@ -168,6 +176,7 @@ fun GlowButton(
 /** Вторичная кнопка: спокойная заливка без обводки. Цветом выделяется только опасное (красное). */
 @Composable
 fun GhostButton(text: String, modifier: Modifier = Modifier, color: Color = Pal.Amber, onClick: () -> Unit) {
+    if (Pal.old) return OldGhostButton(text, modifier, color, onClick)
     Box(
         modifier
             .clip(Corner)
@@ -184,6 +193,7 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, color: Color = Pal.
 /** Небольшая метка или выбор. Выбранное и важное (охра) залито целиком, остальное ровное тёмное. */
 @Composable
 fun Chip(text: String, color: Color = Pal.Amber, onClick: (() -> Unit)? = null) {
+    if (Pal.old) return OldChip(text, color, onClick)
     val on = color == Pal.Orange
     Box(
         Modifier
@@ -232,7 +242,7 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
     ) {
         if (onBack != null) {
             IconButton(onClick = { Sfx.pop(); onBack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад", "Back"), tint = Pal.Text)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Назад", "Back"), tint = if (Pal.old) Pal.Amber else Pal.Text)
             }
         } else {
             Box(Modifier.padding(start = 12.dp))
@@ -240,7 +250,7 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable () -> Unit
         Text(
             title,
             // длинное название («Финансы и реквизиты») рядом с кнопками — помельче и, если надо, в две строки
-            style = MaterialTheme.typography.headlineSmall.let { if (title.length > 14) it.copy(fontSize = 20.sp, lineHeight = 23.sp) else it },
+            style = MaterialTheme.typography.headlineSmall.let { if (title.length > 14) (if (Pal.old) (1f / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).let { k -> it.copy(fontSize = 15.sp * k, lineHeight = 20.sp * k) } else it.copy(fontSize = 20.sp, lineHeight = 23.sp)) else it },
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(end = 4.dp),
@@ -300,7 +310,8 @@ fun ScrollColumn(
 
 @Composable
 fun ScrollHint(state: androidx.compose.foundation.ScrollState, modifier: Modifier = Modifier) {
-    val more = state.maxValue > 0 && state.value < state.maxValue - 48
+    // пока высоту не посчитали, maxValue огромный: стрелка мелькала бы в каждом окне
+    val more = state.maxValue in 1 until Int.MAX_VALUE && state.value < state.maxValue - 48
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     androidx.compose.animation.AnimatedVisibility(more, modifier, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
         Box(
@@ -309,7 +320,7 @@ fun ScrollHint(state: androidx.compose.foundation.ScrollState, modifier: Modifie
         ) {
             Box(
                 Modifier.padding(end = 6.dp, bottom = 6.dp).size(40.dp).clip(CircleShape)
-                    .background(Pal.Orange)
+                    .then(if (Pal.old) Modifier.background(Pal.Deep.copy(alpha = 0.9f)).border(1.dp, Pal.Gold.copy(alpha = 0.8f), CircleShape) else Modifier.background(Pal.Orange))
                     .clickable {
                         scope.launch {
                             val step = (state.viewportSize * 0.8f).coerceAtLeast(200f)
@@ -318,7 +329,7 @@ fun ScrollHint(state: androidx.compose.foundation.ScrollState, modifier: Modifie
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Ico("▼", 26.dp, color = Pal.Night)
+                Ico("▼", 26.dp, color = if (Pal.old) Pal.Gold else Pal.Night)
             }
         }
     }
@@ -331,11 +342,12 @@ fun UndoDeleteBar(modifier: Modifier = Modifier) {
     val app = CrowApp.instance
     val cards by app.justDeleted.collectAsState()
     if (cards.isEmpty()) return
-    androidx.compose.runtime.LaunchedEffect(cards) { kotlinx.coroutines.delay(4000); if (app.justDeleted.value === cards) app.justDeleted.value = emptyList() }
+    androidx.compose.runtime.LaunchedEffect(cards) { kotlinx.coroutines.delay(7000); if (app.justDeleted.value === cards) app.justDeleted.value = emptyList() }
     androidx.compose.foundation.layout.Row(
         modifier.navigationBarsPadding().padding(16.dp).fillMaxWidth()
             .clip(Corner)
-            .background(Pal.Teal)
+            .background(if (Pal.old) Pal.Dusk else Pal.Teal)
+            .then(if (Pal.old) Modifier.border(1.dp, Pal.PanelBorder, Corner) else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

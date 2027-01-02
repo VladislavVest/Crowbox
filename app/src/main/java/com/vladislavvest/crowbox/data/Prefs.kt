@@ -45,6 +45,15 @@ class Prefs(ctx: Context) {
         corrections = corrections.filterNot { it.first == t } + (t to key)
     }
 
+    /** Уроки ворона (ai/Lessons): по каким словам хозяин раскладывает скрины. */
+    var lessons: String
+        get() = sp.getString("lessons", "").orEmpty()
+        set(v) = sp.edit { putString("lessons", v) }
+
+    var lessonsSeeded: Boolean
+        get() = sp.getBoolean("lessonsSeeded", false)
+        set(v) = sp.edit { putBoolean("lessonsSeeded", v) }
+
     /** Названия, которые хозяин поставил руками: (начало текста скрина, название). Последние 8 — образцы для ИИ. */
     var titleExamples: List<Pair<String, String>>
         get() = sp.getString("titleExamples", "").orEmpty().lines().filter { '\t' in it }
@@ -66,6 +75,16 @@ class Prefs(ctx: Context) {
     var modelDownloadId: Long
         get() = sp.getLong("modelDownloadId", -1L)
         set(v) = sp.edit { putLong("modelDownloadId", v) }
+
+    /** Какая модель качается: выбор могли поменять до того, как она скачалась. */
+    var modelDownloadKind: String
+        get() = sp.getString("modelDownloadKind", "") ?: ""
+        set(v) = sp.edit { putString("modelDownloadKind", v) }
+
+    /** В какой день показали заставку: одного раза в день хватит. */
+    var splashDay: String
+        get() = sp.getString("splashDay", "") ?: ""
+        set(v) = sp.edit { putString("splashDay", v) }
 
     var sound: Boolean
         get() = sp.getBoolean("sound", true)
@@ -95,6 +114,18 @@ class Prefs(ctx: Context) {
     var aiPending: String?
         get() = sp.getString("aiPending", null)
         set(v) = sp.edit(commit = true) { if (v == null) remove("aiPending") else putString("aiPending", v) }
+
+    /** ИИ не ответил про карточку [id]. true — это уже второй раз. */
+    fun aiMissed(id: Long): Boolean {
+        val cur = sp.getStringSet("aiMissed", emptySet()).orEmpty()
+        sp.edit { putStringSet("aiMissed", if ("$id" in cur) cur - "$id" else cur + "$id") }
+        return "$id" in cur
+    }
+
+    /** Когда было установлено приложение, которое начало эту работу. */
+    var aiPendingBuild: Long
+        get() = sp.getLong("aiPendingBuild", 0L)
+        set(v) = sp.edit { putLong("aiPendingBuild", v) }
 
     /** Карточки, которые незаконченная работа уже сделала. */
     var aiPendingDone: Set<Long>
@@ -288,6 +319,11 @@ class Prefs(ctx: Context) {
         get() = sp.getStringSet("keepGone", null) ?: emptySet()
         set(v) = sp.edit { putStringSet("keepGone", v) }
 
+    /** Старый стиль (вид до 0.2.4), включён у всех изначально; новый включают в «Вид и звук». Тема нового стиля при этом не теряется. */
+    var oldStyle: Boolean
+        get() = sp.getBoolean("oldStyle", true)
+        set(v) = sp.edit { putBoolean("oldStyle", v) }
+    val shownLook get() = if (oldStyle) "old" else look
     /** Тема оформления: forest, night, winter, pumpkin (ui/Theme.kt). */
     var look: String
         get() = sp.getString("look", "forest") ?: "forest"
@@ -309,6 +345,10 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit { putBoolean("snow", v) }
 
     /** Обрезанные названия («Фарси» вместо «Уроки Фарси») уже дополнены. */
+    var dotsCleaned: Boolean
+        get() = sp.getBoolean("dotsCleaned", false)
+        set(v) = sp.edit { putBoolean("dotsCleaned", v) }
+
     var titlesFilled: Boolean
         get() = sp.getBoolean("titlesFilled", false)
         set(v) = sp.edit { putBoolean("titlesFilled", v) }
@@ -322,6 +362,11 @@ class Prefs(ctx: Context) {
     var docsWaiting: Boolean
         get() = sp.getBoolean("docsWaiting", false)
         set(v) = sp.edit { putBoolean("docsWaiting", v) }
+
+    /** Папки, которые человек добавил к «Загрузкам» и «Документам» (полные пути, по порядку). */
+    var docFolders: List<String>
+        get() = sp.getString("docFolders", "").orEmpty().split('\n').filter { it.isNotEmpty() }
+        set(v) = sp.edit { putString("docFolders", v.joinToString("\n")) }
 
     /** Документы, которые ворон уже смотрел (пути). */
     var docsSeen: Set<String>

@@ -35,6 +35,7 @@ Kotlin + Jetpack Compose + Room. Сборка: `./gradlew assembleDebug`.
 ## Права
 © 2026 Vestimo Studio. Все права защищены. Программу можно бесплатно скачивать и использовать.
 Копировать, изменять, продавать и распространять её без письменного разрешения автора нельзя.
-Подробно: [LICENSE](LICENSE). Сторонние библиотеки, шрифты, звуки и ИИ-модели остаются под своими лицензиями.
+Подробно: [LICENSE](LICENSE). Сторонние библиотеки, шрифты, звуки и ИИ-модели остаются под своими лицензиями:
+[THIRD_PARTY.md](THIRD_PARTY.md), [SOUND_CREDITS.md](SOUND_CREDITS.md).
 
 Vestimo Studio · [t.me/vestimo13](https://t.me/vestimo13)

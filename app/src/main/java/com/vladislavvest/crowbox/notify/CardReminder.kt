@@ -81,7 +81,7 @@ object CardReminder {
             )
             val n = NotificationCompat.Builder(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle(if (sub != null && !secret) "💳 " + com.vladislavvest.crowbox.ai.Subscription.line(sub) else tr("${cat.emoji} Ты просил напомнить", "${cat.emoji} You asked for a reminder"))
+                .setContentTitle(if (sub != null && !secret) "💳 " + com.vladislavvest.crowbox.ai.Subscription.line(sub) else tr("${cat.emoji} Напоминаю", "${cat.emoji} You asked for a reminder"))
                 .setContentText(if (secret) hiddenText else card.title)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(when {
                     secret -> hiddenText

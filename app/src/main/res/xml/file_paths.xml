@@ -7,4 +7,7 @@
     <files-path name="docs" path="docs/" />
     <external-path name="downloads" path="Download/" />
     <external-path name="documents" path="Documents/" />
+    <!-- документы из папок, которые человек добавил сам, в том числе на карте памяти -->
+    <external-path name="phone" path="." />
+    <root-path name="card" path="storage/" />
 </paths>

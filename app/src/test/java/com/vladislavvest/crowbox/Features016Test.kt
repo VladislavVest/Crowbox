@@ -58,7 +58,7 @@ class Features016Test {
         val rows = MonthStats.rows(List(6) { c("MOVIES", it == 0) } + c("BOOKS", true) + Card(createdAt = now - 60L * 86_400_000), now)
         assertEquals(6, rows.first { it.key == "MOVIES" }.added)
         assertEquals(7, rows.sumOf { it.added })
-        assertTrue(MonthStats.verdict(rows).contains("Наскринил 6 фильмов, посмотрел 1"))
+        assertTrue(MonthStats.verdict(rows).contains("В планах было 6 фильмов, посмотрено 1"))
     }
 
     @Test fun pin() {
@@ -83,6 +83,22 @@ class Features016Test {
     @Test fun updateNotesLong() {
         val body = "✨ **Что нового**\n- ✏️ **Ворон говорит, что переименовал**: в облачке теперь длинное пояснение\n- 🔳 **QR-коды**: кнопка\n\n📦 **Также недавно**\n- x"
         assertEquals("• ✏️ Ворон говорит, что переименовал\n• 🔳 QR-коды", com.vladislavvest.crowbox.update.Updater.shortNotes(body))
+    }
+
+    // картинка в описании релиза не должна показываться текстом
+    @Test fun updateNotesSkipPictures() {
+        val body = "✨ **Что нового**\n<img width=\"1200\" src=\"https://x/y.png\" />\n![скрин](https://x/z.png)\n\n- 🔳 QR"
+        assertEquals("• 🔳 QR", com.vladislavvest.crowbox.update.Updater.shortNotes(body))
+        assertEquals("• 🔳 QR", com.vladislavvest.crowbox.update.Updater.fullNotes(body))
+    }
+
+    // старый стиль включают кнопкой, в списке тем его нет; незнакомая тема не роняет приложение
+    @Test fun oldStyleIsNotATheme() {
+        val look = com.vladislavvest.crowbox.ui.Look
+        assertEquals(com.vladislavvest.crowbox.ui.Look.OLD, look.of("old"))
+        assertEquals(4, look.themes.size)
+        assertFalse(com.vladislavvest.crowbox.ui.Look.OLD in look.themes)
+        assertEquals(com.vladislavvest.crowbox.ui.Look.FOREST, look.of("что-то"))
     }
 
     @Test fun updateNotes() {

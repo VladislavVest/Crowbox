@@ -5,6 +5,7 @@ import com.vladislavvest.crowbox.tr
 import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.Uri
 import com.vladislavvest.crowbox.CrowApp
 import kotlinx.coroutines.CoroutineScope
@@ -20,10 +21,14 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
 
     sealed interface State {
         data object Missing : State
-        data class Downloading(val percent: Int, val doneMb: Long, val totalMb: Long) : State
+        /** [waiting]: телефон ждёт сеть и сам продолжит. */
+        data class Downloading(val percent: Int, val doneMb: Long, val totalMb: Long, val waiting: Wait? = null) : State
         data object Ready : State
         data class Failed(val message: String) : State
     }
+
+    /** Чего ждёт скачивание. */
+    enum class Wait { WIFI, NETWORK }
 
     /** Какую модель использовать. */
     enum class Kind(private val titleRu: String, private val titleEn: String, private val aboutRu: String, private val aboutEn: String, val fileName: String, val url: String, val approxMb: Long, val needRamGb: Double) {
@@ -59,11 +64,16 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
     var kind: Kind
         get() = ctx.getSharedPreferences("crowbox", Context.MODE_PRIVATE).getString("modelKind", null)
             ?.let { k -> Kind.entries.firstOrNull { it.name == k } }
-            ?: if (ramGb < 6.0) Kind.LIGHT else Kind.SMART
+            ?: oldDefault.takeIf { isDownloaded(it) || complete(downloadFileOf(it), it) || (CrowApp.instance.prefs.modelDownloadId >= 0 && CrowApp.instance.prefs.modelDownloadKind.isEmpty()) } ?: recommended
         set(v) {
+            // пока одна модель качается, другую не выбрать: скачанный файл приняли бы за испорченный
+            if (_state.value is State.Downloading) return
             ctx.getSharedPreferences("crowbox", Context.MODE_PRIVATE).edit().putString("modelKind", v.name).apply()
             refresh()
         }
+
+    /** Что стояло по умолчанию до 0.2.4: если человек её скачал, а сам не выбирал, она и остаётся. */
+    private val oldDefault: Kind get() = if (ramGb < 6.0) Kind.LIGHT else Kind.SMART
 
     private val _state = MutableStateFlow<State>(State.Missing)
     val state: StateFlow<State> = _state
@@ -150,7 +160,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
     }
 
     /** Какую модель советовать новичку: слабому телефону лёгкую, остальным среднюю. */
-    val recommended: Kind get() = if (ramGb < 3.0) Kind.LIGHT else Kind.MEDIUM
+    val recommended: Kind get() = if (ramGb < Kind.MEDIUM.needRamGb) Kind.LIGHT else Kind.MEDIUM
 
     val isReady: Boolean get() = customActive || isDownloaded(kind)
 
@@ -181,10 +191,27 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
         }
     }
 
-    fun download() {
+    /** Интернет сейчас мобильный или лимитный: о большом скачивании лучше спросить. */
+    val meteredNow: Boolean
+        get() = online && ctx.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+
+    private val online: Boolean get() = ctx.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+    private var mobileAllowed = false
+
+    /** Ждали Wi‑Fi, но человек передумал: качаем по мобильному. */
+    fun downloadOverMobile() {
+        val k = Kind.entries.firstOrNull { it.name == CrowApp.instance.prefs.modelDownloadKind } ?: kind
+        cancelOrDelete()
+        download(k, overMobile = true)
+    }
+
+    /** [k] — какую модель качать. [overMobile] — человек разрешил мобильный интернет, иначе ждём Wi‑Fi. */
+    fun download(k: Kind = kind, overMobile: Boolean = false) {
+        if (_state.value is State.Downloading) return
+        if (k != kind) kind = k
         if (isReady) return
         val dm = ctx.getSystemService(DownloadManager::class.java)
-        val k = kind
+        mobileAllowed = overMobile
         val dest = downloadFileOf(k)
         dest.parentFile?.mkdirs()
         dest.delete()
@@ -193,10 +220,12 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
             .setDescription(tr("Скачивается один раз, около ${k.approxMb} МБ", "Downloads once, about ${k.approxMb} MB"))
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationUri(Uri.fromFile(dest))
-            .setAllowedOverMetered(true)
+            .setAllowedOverMetered(overMobile)
         val id = dm.enqueue(req)
+        CrowApp.instance.prefs.modelDownloadKind = k.name
         CrowApp.instance.prefs.modelDownloadId = id
         CrowApp.instance.prefs.aiAfterDownload = true
+        _state.value = State.Downloading(0, 0, k.approxMb)
         watch(id)
     }
 
@@ -214,6 +243,7 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
 
     private fun watch(id: Long) {
         watcher?.cancel()
+        val kind = Kind.entries.firstOrNull { it.name == CrowApp.instance.prefs.modelDownloadKind } ?: kind
         watcher = scope.launch {
             val dm = ctx.getSystemService(DownloadManager::class.java)
             while (true) {
@@ -247,6 +277,12 @@ class ModelManager(private val ctx: Context, private val scope: CoroutineScope) 
                         percent = ((done * 100) / total).toInt().coerceIn(0, 100),
                         doneMb = done / MB,
                         totalMb = total / MB,
+                        waiting = when {
+                            status == DownloadManager.STATUS_RUNNING -> null
+                            !online -> Wait.NETWORK
+                            meteredNow && !mobileAllowed -> Wait.WIFI
+                            else -> null
+                        },
                     )
                 }
                 delay(700)

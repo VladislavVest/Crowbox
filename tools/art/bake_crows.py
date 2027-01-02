@@ -146,26 +146,16 @@ def put(base, piece, src, dst, scale, turn):
     layer = small.transform((S, S), Image.AFFINE, (c, s, src[0] - c * dst[0] - s * dst[1], -s, c, src[1] + s * dst[0] - c * dst[1]), Image.BICUBIC)
     return Image.alpha_composite(base, layer)
 
-def finish(a, skin, stand):
-    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
-    if skin != 'newyear':
-        return im
+def clothe(im, stand):
     if stand:
         im = put(im, dress('shapka_sidit', SCARF, True), (640, 430), (383, 256), .30, 8)
         return put(im, dress('shapka_sidit', HAT, False), (693, 238), (405, 222), .30, 8)
     im = put(im, dress('shapka_letit', SCARF_FLY, True), (690, 630), (352, 250), .26, 42)
     return put(im, dress('shapka_sidit', HAT, False), (693, 238), (398, 243), .27, 24)
 
-def lid(im, skin):
-    """Моргнул: веко поверх глаза."""
-    ex, ey = EYE['st']
-    big = im.crop((ex - 16, ey - 16, ex + 16, ey + 16)).resize((256, 256), Image.BICUBIC)
-    d = ImageDraw.Draw(big)
-    skin_c, line = ((214, 204, 184), (110, 98, 88)) if skin == 'white' else ((58, 60, 66), (150, 152, 158))
-    d.ellipse((54, 58, 202, 200), fill=skin_c)
-    d.arc((54, 34, 202, 170), 20, 160, fill=line, width=9)
-    out = im.copy(); out.paste(big.resize((32, 32), Image.LANCZOS), (ex - 16, ey - 16))
-    return out
+def finish(a, skin, stand):
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    return clothe(im, stand) if skin == 'newyear' else im
 
 def snow(st, thick, spans, seed):
     """Снег, который лёг на птицу сверху: сугробик по верхнему краю, где не слишком круто."""
@@ -202,7 +192,8 @@ def bake(skin):
         for i, thick in enumerate((5, 11)):
             snow(st, thick, DRIFT[kind], 5).save(f'{OUT}/snow_{kind}_{i + 1}.webp', quality=88, method=6)
     st.save(f'{OUT}/crow_{skin}_stand.webp', quality=90, method=6)
-    lid(st, skin).save(f'{OUT}/crow_{skin}_blink.webp', quality=90, method=6)
+    if skin == 'newyear':  # позы и полёт у него от чёрного ворона, а наряд лежит отдельно и колышется
+        return
     f = {k: paint(k, skin) for k in ('f1', 'f2', 'f3', 'f4', 'f5', 'f6')}
     mid = lambda a, b, t, p=PTS: between(f[a], f[b], t, p[a], p[b])
     # крылья вверх → вниз, последний кадр — подъём крыла (порядок взмаха в ui/CrowArt.kt)
@@ -300,6 +291,8 @@ def pose(key, skin, turn=None):
     im = Image.fromarray(np.dstack([np.clip(out, 0, 255), al * 255]).astype(np.uint8))
     if skin != 'newyear':
         return im
+    bare = im
+    im = Image.new('RGBA', (S, S))  # только наряд
     c, s = np.cos(np.radians(tilt)), np.sin(np.radians(tilt))
     at = lambda dx, dy: (ex + c * dx - s * dy, ey + s * dx + c * dy)
     if back:  # голова повёрнута назад: наряжаем зеркально
@@ -307,10 +300,9 @@ def pose(key, skin, turn=None):
         im = put(im, dress('shapka_sidit', HAT, False), (693, 238), at(-2, 3), .28, 8 + tilt)
         return im.transpose(Image.FLIP_LEFT_RIGHT)
     dx, dy, more = {'peck': (-66, 12, -46), 'scratch': (-84, 6, -26), 'caw': (-26, 36, 14)}.get(key, (-24, 37, 0))
-    bare = im
     im = put(im, dress('shapka_sidit', SCARF, True), (640, 430), at(dx, dy), .29, 8 + tilt + more)
     if key in ('scratch', 'peck'):  # здесь шарф лежит на шее и за край птицы не торчит
-        im.putalpha(Image.fromarray(np.where((y < ey + (40 if key == 'scratch' else 99)) & (al < .3), np.array(bare)[..., 3], np.array(im)[..., 3]).astype(np.uint8)))
+        im.putalpha(Image.fromarray(np.where((y < ey + (40 if key == 'scratch' else 99)) & (al < .3), np.minimum(np.array(bare)[..., 3], np.array(im)[..., 3]), np.array(im)[..., 3]).astype(np.uint8)))
     return put(im, dress('shapka_sidit', HAT, False), (693, 238), at(-2, 3), .29, 8 + tilt)
 
 # серая «жилетка» и клюв на рисунке поз
@@ -338,7 +330,23 @@ def poses(skin):
         sheet.paste(pose(k, skin, t).resize((CELL, CELL), Image.LANCZOS), (i % 3 * CELL, i // 3 * CELL))
     sheet.save(f'{OUT}/crow_{skin}_pose.webp', quality=86, method=6)
 
+PIECE = 256
+
+def wear():
+    """Шапка и шарф без ворона: стоит, летит, потом девять поз. Напечатанные углы клеток вписаны в ui/CrowWear.kt."""
+    empty = Image.new('RGBA', (S, S))
+    layers = [clothe(empty, True), clothe(empty, False)] + [pose(k, 'newyear', t) for k, t in CELLS]
+    sheet = Image.new('RGBA', (PIECE * 4, PIECE * 3))
+    for i, im in enumerate(layers):
+        x0, y0, x1, y1 = Image.fromarray(np.where(np.array(im)[..., 3] > 3, 255, 0).astype(np.uint8)).getbbox()
+        assert x1 - x0 <= PIECE and y1 - y0 <= PIECE
+        x, y = min(max((x0 + x1 - PIECE) // 2, 0), S - PIECE), min(max((y0 + y1 - PIECE) // 2, 0), S - PIECE)
+        print(i, x, y)
+        sheet.paste(im.crop((x, y, x + PIECE, y + PIECE)), (i % 4 * PIECE, i // 4 * PIECE))
+    sheet.save(f'{OUT}/crow_newyear_wear.webp', quality=90, method=6)
+
 if __name__ == '__main__':
     with Pool() as p:
         p.map(bake, ['black', 'grey', 'white', 'newyear'])
-        p.map(poses, ['black', 'grey', 'white', 'newyear'])
+        p.map(poses, ['black', 'grey', 'white'])
+    wear()

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -80,9 +81,9 @@ internal fun CrowDialog(title: String, onDismiss: () -> Unit, confirm: @Composab
     )
 }
 
-/** Задания ворону. */
+/** Задания ворону. [onTask] — дело выбрано, ворон полетел выполнять. */
 @Composable
-fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -> Unit, openReview: () -> Unit = {}) {
+fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -> Unit, onTask: () -> Unit = {}, openReview: () -> Unit = {}) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val scope = rememberCoroutineScope()
@@ -93,15 +94,17 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
             close {
                 if (!app.models.isReady) toast(ctx, tr("Сначала скачай лёгкий ИИ: Меню ☰ → ИИ", "First download the light AI: Menu ☰ → AI"))
                 else {
+                    onTask()
                     app.refiner.rewrite(category = key)
                     toast(ctx, tr("ИИ переписывает надписи в «${app.catOf(key).title}». Около минуты на скрин, лучше на зарядке", "AI is rewriting texts in «${app.catOf(key).title}». About a minute per screenshot, better on a charger"))
                 }
             }
         }
         "folder" -> PickFolderDialog(onDismiss) { key ->
-            close { app.refiner.recheck(key); toast(ctx, tr("Ворон перепроверяет «${app.catOf(key).title}»…", "The crow is rechecking «${app.catOf(key).title}»…")) }
+            close { onTask(); app.refiner.recheck(key); toast(ctx, tr("Ворон перепроверяет «${app.catOf(key).title}»…", "The crow is rechecking «${app.catOf(key).title}»…")) }
         }
-        "clean" -> CleanupDialog(onDismiss)
+        "clean" -> CleanupDialog(onDismiss, onTask)
+        "dups" -> DuplicatesDialog(onDismiss, onTask)
         "tonight" -> TonightDialog(onDismiss) { id -> close { openCard(id) } }
         "month" -> MonthDialog(onDismiss)
         "nest" -> NestDialog(onDismiss)
@@ -111,21 +114,10 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
                 Text(tr("Разобрать", "Sorting"), style = MaterialTheme.typography.labelMedium, color = Pal.Amber)
                 GhostButton(tr("👍  Оставить или выкинуть?", "👍  Keep or toss?"), Modifier.fillMaxWidth()) { close(openReview) }
                 GhostButton(tr("🔄  Перепроверь все папки", "🔄  Recheck all folders"), Modifier.fillMaxWidth()) {
-                    close { app.refiner.recheck(null); toast(ctx, tr("Ворон перепроверяет все папки…", "The crow is rechecking all folders…")) }
+                    close { onTask(); app.refiner.recheck(null); toast(ctx, tr("Ворон перепроверяет все папки…", "The crow is rechecking all folders…")) }
                 }
                 GhostButton(tr("📂  Перепроверь папку…", "📂  Recheck a folder…"), Modifier.fillMaxWidth()) { page = "folder" }
-                GhostButton(tr("🔁  Найди повторы", "🔁  Find duplicates"), Modifier.fillMaxWidth()) {
-                    // окно сразу закрывается, поэтому работаем в общем потоке приложения, а не в окне
-                    val appCtx = ctx.applicationContext
-                    toast(appCtx, tr("Ищу повторы…", "Looking for duplicates…"))
-                    close {
-                        app.scope.launch {
-                            val n = withContext(Dispatchers.IO) { Dedup.removeExisting(app) }
-                            com.vladislavvest.crowbox.data.CrowDeeds.say(if (n == 0) "dups0" else "dups")
-                            withContext(Dispatchers.Main) { toast(appCtx, if (n == 0) tr("Повторов не нашёл 👍", "No duplicates found 👍") else tr("Убрал повторов: $n", "Duplicates removed: $n")) }
-                        }
-                    }
-                }
+                GhostButton(tr("🔁  Найди повторы", "🔁  Find duplicates"), Modifier.fillMaxWidth()) { page = "dups" }
                 GhostButton(tr("✨  Поправить надписи в папке…", "✨  Fix texts in a folder…"), Modifier.fillMaxWidth()) { page = "rewrite" }
                 GhostButton(tr("🧹  Уборка", "🧹  Clean up"), Modifier.fillMaxWidth()) { page = "clean" }
                 Spacer(Modifier.height(4.dp))
@@ -138,7 +130,7 @@ fun CrowCommands(onDismiss: () -> Unit, openHelp: () -> Unit, openCard: (Long) -
                 GhostButton(tr("🪺  Гнездо ворона", "🪺  Crow's nest"), Modifier.fillMaxWidth()) { page = "nest" }
                 GhostButton(tr("❓  Как всё работает", "❓  How it all works"), Modifier.fillMaxWidth(), color = Pal.Muted) { close(openHelp) }
                 Text(
-                    tr("Перепроверка идёт в фоне. Карточки, которые ты поправил сам, и секретные папки ворон не трогает.", "Rechecking runs in the background. The crow won't touch cards you edited yourself or secret folders."),
+                    tr("Перепроверка идёт в фоне. Карточки с твоими правками и секретные папки ворон не трогает.", "Rechecking runs in the background. The crow won't touch cards you edited yourself or secret folders."),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -159,9 +151,61 @@ private fun PickFolderDialog(onDismiss: () -> Unit, title: String = tr("📂 К�
     }
 }
 
+/** Повторы: ворон показывает, что нашёл, а удаляет только после «Убрать». Потом внизу есть «Вернуть». */
+@Composable
+internal fun DuplicatesDialog(onDismiss: () -> Unit, onTask: () -> Unit = {}) {
+    val app = CrowApp.instance
+    var found by remember { mutableStateOf<List<Dedup.Twin>?>(null) }
+    LaunchedEffect(Unit) {
+        found = withContext(Dispatchers.IO) { Dedup.find(app) }.also { if (it.isEmpty()) com.vladislavvest.crowbox.data.CrowDeeds.say("dups0") }
+    }
+    found?.let { DuplicatesList(it, onDismiss) { cards -> onTask(); app.deleteCards(cards); com.vladislavvest.crowbox.data.CrowDeeds.say("dups"); onDismiss() } }
+        ?: CrowDialog(tr("🔁 Повторы", "🔁 Duplicates"), onDismiss) { Text(tr("Сверяю карточки…", "Comparing cards…"), style = MaterialTheme.typography.bodyMedium) }
+}
+
+/** Сколько повторов показываем за раз: больше в окне не разглядеть, остальные найдутся в следующий раз. */
+private const val DUPS_AT_ONCE = 60
+
+@Composable
+internal fun DuplicatesList(all: List<Dedup.Twin>, onDismiss: () -> Unit, onRemove: (List<Card>) -> Unit) {
+    val list = all.take(DUPS_AT_ONCE)
+    var keep by remember(all) { mutableStateOf(emptySet<Long>()) }
+    val chosen = list.map { it.extra }.filter { it.id !in keep }
+    if (list.isEmpty()) {
+        CrowDialog(tr("🔁 Повторы", "🔁 Duplicates"), onDismiss) { Text(tr("Повторов не нашёл 👍", "No duplicates found 👍"), style = MaterialTheme.typography.bodyMedium) }
+        return
+    }
+    val date = remember { java.text.SimpleDateFormat("d MMMM", com.vladislavvest.crowbox.L.locale) }
+    CrowDialog(
+        tr("🔁 Повторы", "🔁 Duplicates") + ": ${all.size}", onDismiss, dismissText = tr("Отмена", "Cancel"),
+        confirm = { if (chosen.isNotEmpty()) TextButton(onClick = { onRemove(chosen) }) { Text(tr("Убрать ${chosen.size}", "Remove ${chosen.size}"), color = Pal.Red) } },
+    ) {
+        Text(tr("На этих карточках тот же текст, что на других. Сними галочку, если карточка нужна.", "These cards have the same text as others. Untick the ones you need."), style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(6.dp))
+        list.forEach { (c, stays) ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { keep = if (c.id in keep) keep - c.id else keep + c.id }) {
+                Checkbox(c.id !in keep, onCheckedChange = { keep = if (it) keep - c.id else keep + c.id },
+                    colors = CheckboxDefaults.colors(checkedColor = Pal.Orange, uncheckedColor = Pal.Muted))
+                Column {
+                    Text(c.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(
+                        tr("${folder(c)}, ${date.format(c.takenAt)}\nОстанется от ${date.format(stays.takenAt)}", "${folder(c)}, ${date.format(c.takenAt)}\nThe one from ${date.format(stays.takenAt)} stays"),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+        if (all.size > list.size) Text(tr("Показал первые ${list.size}, остальные потом.", "Showing the first ${list.size}, the rest later."), style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(4.dp))
+        Text(tr("Скрины в галерее останутся.", "The screenshots stay in the gallery."), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun folder(c: Card) = CrowApp.instance.catOf(c.category).title
+
 /** Уборка: ворон находит ненужное и предлагает удалить. */
 @Composable
-private fun CleanupDialog(onDismiss: () -> Unit) {
+private fun CleanupDialog(onDismiss: () -> Unit, onTask: () -> Unit) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val dao = app.db.cards()
@@ -191,6 +235,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
 
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         if (res.resultCode == android.app.Activity.RESULT_OK) {
+            onTask()
             app.deleteCards(chosen.toList())
             toast(ctx, tr("🧹 Убрано: ${chosen.size}. Скрины в корзине галереи, их можно вернуть 30 дней", "🧹 Removed: ${chosen.size}. Screenshots are in the gallery trash, you can restore them for 30 days"))
         }
@@ -206,6 +251,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
                 trash.launch(IntentSenderRequest.Builder(pi.intentSender).build())
             }.onFailure { toast(ctx, tr("Телефон не дал удалить скрины", "The phone didn't allow deleting the screenshots")); onDismiss() }
         } else {
+            onTask()
             app.deleteCards(chosen.toList())
             toast(ctx, tr("🧹 Убрано карточек: ${chosen.size}", "🧹 Cards removed: ${chosen.size}"))
             onDismiss()
@@ -253,7 +299,7 @@ private fun CleanupDialog(onDismiss: () -> Unit) {
                 Text(tr("И сами скрины из галереи (в корзину)", "Also the screenshots from the gallery (to trash)"), style = MaterialTheme.typography.bodySmall, color = if (withScreens) Pal.Gold else Pal.Muted)
             }
         }
-        Text(tr("Карточки, которые ты поправил или подписал сам, и секретные папки уборка не трогает.", "Clean up doesn't touch cards you edited or added a note to, or secret folders."), style = MaterialTheme.typography.bodySmall)
+        Text(tr("Карточки с твоими правками или заметкой и секретные папки уборка не трогает.", "Clean up doesn't touch cards you edited or added a note to, or secret folders."), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -340,7 +386,7 @@ internal fun NestDialog(onDismiss: () -> Unit) {
             Text(if (t.isEmpty()) tr("Сокровищ пока нет", "No treasures yet") else tr("В гнезде: ", "In the nest: ") + t.joinToString(", "), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Text(
-                tr("Как получить блестяшки:\n📸 новая карточка: +${Nest.PER_CARD}\n✓ отметил «Готово»: +${Nest.PER_DONE}\n🎓 научил ворона (сменил папку): +${Nest.PER_LESSON}", "How to get shinies:\n📸 new card: +${Nest.PER_CARD}\n✓ marked «Done»: +${Nest.PER_DONE}\n🎓 taught the crow (changed folder): +${Nest.PER_LESSON}"),
+                tr("Как получить блестяшки:\n📸 новая карточка: +${Nest.PER_CARD}\n✓ отметка «Готово»: +${Nest.PER_DONE}\n🎓 урок ворону (карточка в другую папку): +${Nest.PER_LESSON}", "How to get shinies:\n📸 new card: +${Nest.PER_CARD}\n✓ marked «Done»: +${Nest.PER_DONE}\n🎓 taught the crow (changed folder): +${Nest.PER_LESSON}"),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -362,7 +408,7 @@ fun PinDialog(mode: String, onDismiss: () -> Unit, onOk: () -> Unit) {
     )
     if (forgot) {
         CrowDialog(
-            tr("⚠️ Забыл пароль?", "⚠️ Forgot the PIN?"), onDismiss = { forgot = false }, dismissText = tr("Отмена", "Cancel"),
+            tr("⚠️ Не помнишь пароль?", "⚠️ Forgot the PIN?"), onDismiss = { forgot = false }, dismissText = tr("Отмена", "Cancel"),
             confirm = {
                 TextButton(onClick = {
                     app.scope.launch { app.forgetPin(); withContext(Dispatchers.Main) { toast(ctx.applicationContext, tr("Пароль сброшен, секретные карточки удалены", "PIN reset, secret cards deleted")) } }
@@ -415,7 +461,7 @@ fun PinDialog(mode: String, onDismiss: () -> Unit, onOk: () -> Unit) {
         error?.let { Spacer(Modifier.height(6.dp)); Text(it, color = Pal.Red, style = MaterialTheme.typography.bodySmall) }
         if (mode != "set") {
             Spacer(Modifier.height(8.dp))
-            Text(tr("Забыл пароль?", "Forgot the PIN?"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted, modifier = Modifier.clickable { forgot = true })
+            Text(tr("Не помнишь пароль?", "Forgot the PIN?"), style = MaterialTheme.typography.bodySmall, color = Pal.Muted, modifier = Modifier.clickable { forgot = true })
         }
     }
 }

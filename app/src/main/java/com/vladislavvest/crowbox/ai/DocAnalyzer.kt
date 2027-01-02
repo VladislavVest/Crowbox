@@ -35,8 +35,10 @@ object DocAnalyzer {
         // своя папка хозяина («Дача», «Учёба») важнее догадки по виду документа
         val own = cats.firstOrNull { !it.builtin && it.key == byRules.category }
         // правила для скринов в документах часто ошибаются: слушаем их, только если они уверены
-        val category = own?.key ?: guess?.category?.name ?: byRules.category.takeIf { byRules.confidence >= 4 } ?: Category.OTHER.name
-        val sure = own != null || guess?.sure == true
+        // хозяин сам перекладывал похожие документы: это важнее догадок
+        val taught = Lessons.match((name + "\n" + text).take(3000), Lessons.Kind.DOC, cats.map { it.key }.toSet(), guess?.category?.name ?: "", if (guess?.sure == true) 9 else 0)?.to
+        val category = taught ?: own?.key ?: guess?.category?.name ?: byRules.category.takeIf { byRules.confidence >= 4 } ?: Category.OTHER.name
+        val sure = taught != null || own != null || guess?.sure == true
         // имя латиницей («dov», «kvit_12») у русского документа ничего не говорит, в самом документе название лучше
         val weakName = dullName.matches(name) || hash(name) || (name.none(::cyr) && text.count(::cyr) > 20)
         val title = (name.takeUnless { weakName } ?: typeLine(text, guess?.kind) ?: heading(text) ?: name.takeUnless { dullName.matches(it) || hash(it) } ?: tr("Документ ", "Document ") + (kind?.label ?: "")).trim().take(80)

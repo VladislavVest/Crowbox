@@ -17,24 +17,34 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 /** Разбор скриншота маленькой языковой моделью прямо на телефоне. */
+/** То, что умеет ИИ для карточек. */
+interface Brain : AutoCloseable {
+    var examples: List<Pair<String, String>>
+    var titleExamples: List<Pair<String, String>>
+    var similar: List<Pair<String, String>>
+    var tuning: LlmAnalyzer.Tuning
+    val lastAnswer: String
+    fun analyze(ocrText: String, fallback: Analysis, cats: List<Cat>, headlines: List<String> = emptyList()): Analysis
+}
+
 class LlmAnalyzer private constructor(
     @Volatile private var engine: Engine,
     onGpu: Boolean = false,
     private val ctx: Context? = null,
     private val model: File? = null,
-) : AutoCloseable {
+) : Brain {
     @Volatile var onGpu: Boolean = onGpu
         private set
 
     /** Исправления хозяина («название → папка»): ИИ видит их как примеры. */
-    var examples: List<Pair<String, String>> = emptyList()
+    override var examples: List<Pair<String, String>> = emptyList()
 
     /** Настройки из «Для продвинутых». */
     data class Tuning(val temp: Float = 0.1f, val topK: Int = 1, val maxTokens: Int = 220)
-    var tuning = Tuning()
+    override var tuning = Tuning()
 
     /** Похожие карточки, которые хозяин уже разложил: (название, ключ папки). Задаётся перед каждым скрином. */
-    var similar: List<Pair<String, String>> = emptyList()
+    override var similar: List<Pair<String, String>> = emptyList()
 
     private fun similarBlock(cats: List<Cat>): String {
         val ok = similar.filter { (_, k) -> cats.any { it.key == k } }.take(4)
@@ -44,7 +54,7 @@ class LlmAnalyzer private constructor(
     }
 
     /** Как хозяин сам называл карточки: образцы для названия. */
-    var titleExamples: List<Pair<String, String>> = emptyList()
+    override var titleExamples: List<Pair<String, String>> = emptyList()
 
     private fun titlesBlock(): String {
         val ex = titleExamples.takeLast(5)
@@ -60,50 +70,32 @@ class LlmAnalyzer private constructor(
     }
 
     /** Последний сырой ответ модели: для «Проверить ИИ» и честных сообщений об ошибке. */
-    @Volatile var lastAnswer: String = ""
+    @Volatile override var lastAnswer: String = ""
         private set
 
-    fun analyze(ocrText: String, fallback: Analysis, cats: List<Cat>, headlines: List<String> = emptyList()): Analysis {
+    override fun analyze(ocrText: String, fallback: Analysis, cats: List<Cat>, headlines: List<String>): Analysis {
         val body = RuleAnalyzer.cleanForAi(ocrText).take(1200)
-        if (body.isBlank()) return fallback
+        if (body.isBlank()) return fallback.copy(source = "ai") // читать нечего: правила решили, больше не спрашиваем
         val heads = headlines.map(RuleAnalyzer::tidy).filter { it.count(Char::isLetter) >= 3 }.take(3)
         // крупные строки — почти всегда название; модели так проще не промахнуться
         val text = if (heads.isEmpty()) body
             else "Крупный шрифт (обычно это название, бери title отсюда): " + heads.joinToString(" / ") + "\n\n" + body
-        val config = ConversationConfig(
+        fun ask(short: Boolean): String = send(if (short) shortConfig(cats) else fullConfig(cats), userPrompt(if (short) text.take(500) else text)).also { lastAnswer = it }
+        return twoTries(::ask, fallback, cats)
+    }
+
+    /** Короткий вопрос: без примеров и без списков телефонов и сумм, на нём ответ не обрывается. */
+    private fun shortConfig(cats: List<Cat>) = ConversationConfig(
+        systemInstruction = Contents.of(shortSystem(cats)),
+        samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 1),
+        maxOutputToken = 120,
+    )
+
+    private fun fullConfig(cats: List<Cat>) = ConversationConfig(
             systemInstruction = Contents.of(system(cats) + examplesBlock(cats) + similarBlock(cats) + titlesBlock() + if (com.vladislavvest.crowbox.L.en) "\nWrite \"summary\" in English. Keep \"title\" as written on the screen." else ""),
             samplerConfig = SamplerConfig(topK = tuning.topK, topP = 1.0, temperature = tuning.temp.toDouble(), seed = 1),
             maxOutputToken = tuning.maxTokens,
         )
-        val answer = send(config, userPrompt(text))
-        lastAnswer = answer
-        val res = parse(answer, fallback, cats) ?: return fallback
-        val key = pickCategory(res.category, fallback.category, fallback.confidence)
-        // переписку ИИ не переименовывает
-        if (fallback.title.startsWith("💬")) return res.copy(category = key, title = fallback.title, summary = fallback.summary, action = fallback.action)
-        return if (key == res.category) res else res.copy(category = key, action = fallback.action)
-    }
-
-    /**
-     * Быстрый режим для слабых телефонов: ИИ отвечает одним словом — ключом папки.
-     * Название и описание остаются от правил. Ответ в несколько токенов вместо двухсот.
-     */
-    fun classify(ocrText: String, fallback: Analysis, cats: List<Cat>): Analysis {
-        val text = RuleAnalyzer.cleanForAi(ocrText).take(600)
-        if (text.isBlank()) return fallback
-        // правила и так уверены (переписка, приложение, реквизиты) — ИИ не тратим
-        if (fallback.confidence >= 9) return fallback.copy(source = "ai")
-        val config = ConversationConfig(
-            systemInstruction = Contents.of(classifySystem(cats) + examplesBlock(cats) + similarBlock(cats)),
-            samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0, seed = 1),
-            maxOutputToken = 8,
-        )
-        val answer = send(config, "Текст со скриншота:\n<<<\n$text\n>>>\nПапка:")
-        val ai = parseKey(answer, cats) ?: return fallback.copy(source = "ai")
-        val key = pickCategory(ai, fallback.category, fallback.confidence)
-        val action = cats.firstOrNull { it.key == key }?.action ?: fallback.action
-        return fallback.copy(category = key, action = action, source = "ai")
-    }
 
     /** Короткий тестовый вопрос: жив ли ИИ и что он отвечает. */
     fun ping(question: String): String {
@@ -243,33 +235,33 @@ class LlmAnalyzer private constructor(
 """.trimIndent()
         }
 
+        private fun shortSystem(cats: List<Cat>) = """
+Разложи скриншот по папкам: пойми, о чём он. Переписка без темы и всё непонятное — OTHER.
+Папки: ${cats.joinToString(", ") { c -> c.key + " (" + (Category.entries.firstOrNull { it.name == c.key }?.let { HINTS[it] } ?: c.title) + ")" }}.
+Ответь ТОЛЬКО одним коротким JSON: {"category": ключ папки, "title": главное со скрина до 50 символов, "summary": 5–10 слов, о чём это}
+""".trimIndent()
+
+        /** Обычный вопрос, а если ответа не вышло (сбой или каша) — ещё раз, коротко. Второй сбой отдаём наверх. */
+        fun twoTries(ask: (short: Boolean) -> String, fallback: Analysis, cats: List<Cat>): Analysis {
+            val first = try {
+                combine(ask(false), fallback, cats)
+            } catch (e: Exception) {
+                fallback
+            }
+            return if (first.source == "ai") first else combine(ask(true), fallback, cats)
+        }
+
         private fun userPrompt(text: String) = "Текст со скриншота:\n<<<\n$text\n>>>\nJSON:"
 
         fun looksBroken(t: String) = RuleAnalyzer.looksBroken(t)
 
-        /** Ключ папки из короткого ответа ИИ: «MOVIES», «movies.», «Фильмы». */
-        fun parseKey(answer: String, cats: List<Cat>): String? {
-            val a = answer.trim().lowercase()
-            return cats.sortedByDescending { it.key.length }.firstOrNull { a.contains(it.key.lowercase()) }?.key
-                ?: cats.firstOrNull { a.contains(it.title.lowercase()) }?.key
-        }
-
-        private fun classifySystem(cats: List<Cat>): String {
-            val list = cats.joinToString("\n") { c ->
-                val hint = Category.entries.firstOrNull { it.name == c.key }?.let { HINTS[it] }
-                    ?: (c.title + if (c.words.isNotBlank()) ": " + c.words else "")
-                "${c.key} — $hint"
-            }
-            return """
-Ты раскладываешь скриншоты по папкам. Пойми СУТЬ скрина: о чём он и зачем его сохранили.
-Не обращай внимания на рекламу, кнопки и надписи приложения. Переписка без явной темы — OTHER.
-FUN — только явно смешное. IDEAS — только идеи для дома, подарков, творчества, а не рассказы и переписки.
-Если сомневаешься — OTHER.
-Примеры: «Дюна, 2024, фантастика, 16+» → MOVIES; «Кино - Группа крови 4:46» → MUSIC;
-«Вакансия: дизайнер, опыт от 1 года» → WORK; «Привет, как дела? 21:01» → OTHER.
-Ответь ОДНИМ словом: ключом папки из списка, без пояснений.
-$list
-""".trimIndent()
+        /** Ответ модели вместе с тем, что знают правила. */
+        fun combine(answer: String, fallback: Analysis, cats: List<Cat>): Analysis {
+            val res = parse(answer, fallback, cats) ?: return fallback
+            val key = pickCategory(res.category, fallback.category, fallback.confidence)
+            // переписку ИИ не переименовывает
+            if (fallback.title.startsWith("💬")) return res.copy(category = key, title = fallback.title, summary = fallback.summary, action = fallback.action)
+            return if (key == res.category) res else res.copy(category = key, action = fallback.action)
         }
 
         /**
@@ -285,16 +277,28 @@ $list
             else -> ai
         }
 
+        /**
+         * Ответ оборвался (длинный список телефонов не влез) или в нём лишние кавычки: берём поля, которые дописаны целиком.
+         * Без папки ответа нет.
+         */
+        private fun salvage(broken: String): JsonObject? {
+            val got = listOf("category", "title", "summary", "details", "link").mapNotNull { k ->
+                Regex("(?s)\"$k\"\\s*:\\s*\"(.*?)\"\\s*(?=,\\s*\"[a-z]+\"\\s*:|,?\\s*\\}|,?\\s*$)").find(broken)
+                    ?.let { k to kotlinx.serialization.json.JsonPrimitive(it.groupValues[1].replace("\\n", "\n").replace("\\\"", "\"").trim()) }
+            }.toMap()
+            return if ("category" in got) JsonObject(got) else null
+        }
+
         fun parse(rawAnswer: String, fallback: Analysis, cats: List<Cat>): Analysis? {
             // у Qwen3.5 в начале ответа бывает пустой блок <think></think>
             val answer = rawAnswer.replace(Regex("(?s)<think>.*?</think>"), "")
             val start = answer.indexOf('{')
             val end = answer.lastIndexOf('}')
-            if (start < 0 || end <= start) return null
+            if (start < 0) return null
             val obj: JsonObject = try {
                 json.parseToJsonElement(answer.substring(start, end + 1)).jsonObject
             } catch (_: Exception) {
-                return null
+                salvage(answer.substring(start)) ?: return null
             }
             fun s(key: String): String {
                 val el = obj[key] ?: return ""
@@ -309,7 +313,7 @@ $list
             return Analysis(
                 category = cat.key,
                 title = s("title").let(RuleAnalyzer::tidy).takeIf { RuleAnalyzer.isGoodTitle(it) }.orEmpty().ifBlank { fallback.title }.take(70),
-                summary = s("summary").ifBlank { fallback.summary }.take(160),
+                summary = s("summary").trimStart('·', '•', ' ').ifBlank { fallback.summary }.take(160),
                 // действие берём из категории: ИИ тут часто путается («Посмотреть» для музыки)
                 action = cat.action.ifBlank { s("action") },
                 details = s("details").ifBlank { fallback.details },

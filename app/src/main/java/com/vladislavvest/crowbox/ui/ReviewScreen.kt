@@ -236,12 +236,12 @@ private fun CrowComment(text: String) {
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 20.dp, bottom = 10.dp).heightIn(min = 78.dp), verticalAlignment = Alignment.CenterVertically) {
         CrowPicture(Modifier.size(78.dp).graphicsLayer { translationY = hop.value * density })
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f, fill = false).clip(Corner).background(Pal.Paper).border(1.5.dp, Pal.Night, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Box(Modifier.weight(1f, fill = false).clip(Corner).background(Pal.Say).border(1.5.dp, Pal.SayEdge, Corner).padding(horizontal = 12.dp, vertical = 8.dp)) {
             // строка не растёт вместе с шрифтом телефона без меры: под облачком сразу карточка
             val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
             val k = fs.coerceAtMost(1.1f) / fs
             val st = MaterialTheme.typography.bodyMedium
-            Text(text, style = st.copy(fontSize = st.fontSize * k * 0.95f, lineHeight = st.lineHeight * k * 0.9f), color = Pal.Night, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(text, style = st.copy(fontSize = st.fontSize * k * 0.95f, lineHeight = st.lineHeight * k * 0.9f), color = Pal.SayText, maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -356,7 +356,9 @@ private fun BigCard(c: Card, onOpen: () -> Unit, onWhy: () -> Unit) {
     val app = CrowApp.instance
     val cat = app.catOf(c.category)
     val date = remember(c.takenAt) { SimpleDateFormat(tr("d MMMM yyyy", "MMM d, yyyy"), L.locale).format(Date(c.takenAt)) }
-    Column(Modifier.fillMaxSize().clip(Corner).background(Pal.Panel).clickable(onClickLabel = tr("Открыть карточку", "Open card"), onClick = onOpen)) {
+    // карточки лежат стопкой: сквозь верхнюю не должна просвечивать нижняя, а в старом стиле панель прозрачная
+    val edge = if (Pal.old) Modifier.border(1.dp, Pal.PanelBorder, Corner) else Modifier
+    Column(Modifier.fillMaxSize().clip(Corner).background(Pal.Panel.copy(alpha = 1f)).then(edge).clickable(onClickLabel = tr("Открыть карточку", "Open card"), onClick = onOpen)) {
         var broken by remember(c.imageUri) { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth().weight(1f).background(Pal.Dusk), contentAlignment = Alignment.Center) {
             if (c.imageUri.isBlank() || broken) {
@@ -373,7 +375,7 @@ private fun BigCard(c: Card, onOpen: () -> Unit, onWhy: () -> Unit) {
         }
         Rule()
         Text(
-            "📝  " + c.why.ifBlank { tr("Зачем сохранил?", "Why did I save it?") }, style = MaterialTheme.typography.labelMedium,
+            "📝  " + c.why.ifBlank { tr("Зачем сохранено?", "Why did I save it?") }, style = MaterialTheme.typography.labelMedium,
             color = if (c.why.isBlank()) Pal.Muted else Pal.Text, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().clickable { Sfx.pop(); onWhy() }.padding(horizontal = 16.dp, vertical = 12.dp),
         )
@@ -387,8 +389,8 @@ private fun UndoLine(s: ReviewModel.Step?, onUndo: () -> Unit) {
         if (s == null) return@Row
         Text(
             when (s.act) {
-                Act.KEEP -> tr("Оставил", "Kept")
-                Act.DROP -> tr("Выкинул", "Tossed")
+                Act.KEEP -> tr("Оставлено", "Kept")
+                Act.DROP -> tr("Выкинуто", "Tossed")
                 Act.LATER -> tr("Напомню ", "Reminder ") + SimpleDateFormat(tr("d MMMM", "MMM d"), L.locale).format(Date(s.at))
             } + ": " + s.card.title,
             style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 10.dp),
@@ -422,14 +424,14 @@ private fun Finish(model: ReviewModel, onBack: () -> Unit) {
         if (model.steps.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Total(tr("оставил", "kept"), model.count(Act.KEEP))
-                Total(tr("выкинул", "tossed"), dropped)
+                Total(tr("оставлено", "kept"), model.count(Act.KEEP))
+                Total(tr("выкинуто", "tossed"), dropped)
                 Total(tr("на потом", "for later"), model.count(Act.LATER))
             }
         }
         if (dropped > 0) {
             Spacer(Modifier.height(10.dp))
-            Text(tr("Выкинул только карточки, скрины в галерее на месте.", "Only the cards are gone, the screenshots are still in the gallery."), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text(tr("Убраны только карточки, скрины в галерее на месте.", "Only the cards are gone, the screenshots are still in the gallery."), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(20.dp))
         if (model.rest > 0) {

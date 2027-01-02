@@ -5,7 +5,10 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -107,6 +110,7 @@ object ScreenshotSource {
 
     /** Картинка, уменьшенная так, чтобы ширина была не больше [maxWidth]. */
     fun loadBitmap(ctx: Context, uri: Uri, maxWidth: Int = 1080): Bitmap {
+        if (android.os.Build.VERSION.SDK_INT < 28) return loadBitmapOld(ctx, uri, maxWidth)
         val src = ImageDecoder.createSource(ctx.contentResolver, uri)
         return ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -116,5 +120,32 @@ object ScreenshotSource {
                 decoder.setTargetSize(maxWidth, (info.size.height * scale).toInt())
             }
         }.let { if (it.config != Bitmap.Config.ARGB_8888) it.copy(Bitmap.Config.ARGB_8888, false) else it }
+    }
+
+    /** Android 8: ImageDecoder появился только в Android 9. */
+    private fun loadBitmapOld(ctx: Context, uri: Uri, maxWidth: Int): Bitmap {
+        fun <T> open(read: (java.io.InputStream) -> T): T =
+            (ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("no picture: $uri")).use(read)
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open { BitmapFactory.decodeStream(it, null, size) }
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inSampleSize = 1
+            // грубо уменьшаем при чтении, чтобы большая фотография не заняла всю память
+            while (size.outWidth / (inSampleSize * 2) >= maxWidth) inSampleSize *= 2
+        }
+        val raw = open { BitmapFactory.decodeStream(it, null, opts) } ?: throw java.io.IOException("can't read picture: $uri")
+        // фотографию с камеры телефон хранит повёрнутой, ImageDecoder поворачивает её сам
+        val turn = runCatching {
+            when (open { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        }.getOrDefault(0f)
+        val scale = (maxWidth.toFloat() / if (turn % 180f == 0f) raw.width else raw.height).coerceAtMost(1f)
+        if (scale == 1f && turn == 0f) return raw
+        return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postScale(scale, scale); postRotate(turn) }, true)
     }
 }

@@ -49,6 +49,7 @@ import com.vladislavvest.crowbox.CrowApp
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.sin
 import kotlin.random.Random
 
 private val Snowy = Color(0xFFE6EFF2)
@@ -60,22 +61,48 @@ private fun DrawScope.stars() {
     }
 }
 
-/** Летучая мышь одним пятном: два крыла с зубцами и уши. [w] — половина размаха в dp. */
-private fun DrawScope.bat(x: Float, y: Float, w: Float) {
+/** Летучая мышь одним пятном: два крыла с зубцами и уши. [w] — половина размаха в dp, [flap] — концы крыльев вверх (1) или вниз (-1). */
+private fun DrawScope.bat(x: Float, y: Float, w: Float, flap: Float, lean: Float, path: Path) {
     val u = w.dp.toPx()
-    drawPath(Path().apply {
-        moveTo(x, y + u * 0.42f)
-        for (s in listOf(1f, -1f)) {
-            moveTo(x, y + u * 0.42f)
-            quadraticTo(x + s * u * 0.18f, y + u * 0.12f, x + s * u * 0.36f, y + u * 0.3f)
-            quadraticTo(x + s * u * 0.52f, y + u * 0.02f, x + s * u * 0.7f, y + u * 0.18f)
-            quadraticTo(x + s * u * 0.82f, y - u * 0.06f, x + s * u, y - u * 0.02f)
-            quadraticTo(x + s * u * 0.62f, y - u * 0.5f, x + s * u * 0.3f, y - u * 0.16f)
-            lineTo(x + s * u * 0.13f, y - u * 0.1f); lineTo(x + s * u * 0.11f, y - u * 0.3f); lineTo(x, y - u * 0.16f)
-            close()
-        }
-    }, Pal.Night)
+    val v = u * (1f - 0.16f * abs(flap)) // поднятые и опущенные крылья кажутся короче
+    path.rewind()
+    for (s in listOf(1f, -1f)) {
+        fun px(a: Float) = x + s * v * a
+        // чем дальше от тела, тем сильнее ходит крыло; в вираже одно выше другого
+        fun py(a: Float, b: Float) = y + u * b - u * a * a * 0.55f * flap + s * u * a * lean
+        path.moveTo(x, y + u * 0.42f)
+        path.quadraticTo(px(0.18f), py(0.18f, 0.12f), px(0.36f), py(0.36f, 0.3f))
+        path.quadraticTo(px(0.52f), py(0.52f, 0.02f), px(0.7f), py(0.7f, 0.18f))
+        path.quadraticTo(px(0.82f), py(0.82f, -0.06f), px(1f), py(1f, -0.02f))
+        path.quadraticTo(px(0.62f), py(0.62f, -0.5f), px(0.3f), py(0.3f, -0.16f))
+        path.lineTo(x + s * u * 0.13f, y - u * 0.1f); path.lineTo(x + s * u * 0.11f, y - u * 0.3f); path.lineTo(x, y - u * 0.16f)
+        path.close()
+    }
+    drawPath(path, Pal.Night)
 }
+
+/** Летучие мыши вдалеке: каждая кружит над лесом своей петлёй, то машет, то парит. */
+@Composable
+private fun Bats(modifier: Modifier) {
+    val time by rememberClock()
+    val path = remember { Path() }
+    androidx.compose.foundation.Canvas(modifier) {
+        for ((i, b) in FLOCK.withIndex()) {
+            val t = time * b.speed + i * 40f
+            fun px(t: Float) = 0.5f + 0.4f * sin(t * 0.42f + b.phase) + 0.14f * sin(t * 0.97f + b.phase * 2)
+            fun py(t: Float) = b.height + 0.075f * sin(t * 0.71f + b.phase) + 0.03f * sin(t * 1.9f)
+            val vx = px(t + 0.05f) - px(t)
+            // машет пачками, между ними парит с чуть поднятыми крыльями
+            val busy = ((sin(t * 0.9f + b.phase) + 0.35f) * 2.2f).coerceIn(0f, 1f)
+            val flap = busy * sin(time * b.beat + i) + (1 - busy) * 0.3f
+            val far = 1f + 0.22f * sin(t * 0.33f + b.phase)
+            bat(size.width * px(t), size.height * py(t) - flap * 1.5f.dp.toPx(), b.size * far, flap, (vx * 14f).coerceIn(-0.3f, 0.3f), path)
+        }
+    }
+}
+
+private class Bat(val size: Float, val height: Float, val speed: Float, val phase: Float, val beat: Float)
+private val FLOCK = listOf(Bat(14f, 0.25f, 0.65f, 0.4f, 15f), Bat(10f, 0.18f, 0.52f, 2.6f, 18f), Bat(11f, 0.33f, 0.58f, 4.4f, 17f), Bat(7f, 0.29f, 0.45f, 5.6f, 20f))
 
 /** Плоская тыква с вырезанной рожицей. [c] — середина, [w] — ширина. [glow] меньше 1 — далеко в темноте. */
 internal fun DrawScope.pumpkin(c: Offset, w: Float, glow: Float = 1f, look: Look = Pal.look) {
@@ -205,9 +232,9 @@ fun ForestHeader(modifier: Modifier = Modifier, scroll: () -> Float, content: @C
             val w = size.width; val h = size.height
             fun cloud(x0: Float, x1: Float, y: Float, t: Float) = drawRect(Color(Pal.look.cloud), Offset(w * x0, h * y), Size(w * (x1 - x0), t.dp.toPx()))
             if (Pal.look == Look.NIGHT || Pal.look == Look.PUMPKIN) stars()
-            if (Pal.look == Look.PUMPKIN) { bat(w * 0.2f, h * 0.27f, 15f); bat(w * 0.36f, h * 0.2f, 10f); bat(w * 0.88f, h * 0.36f, 11f) }
             cloud(-0.1f, 0.33f, 0.34f, 7f); cloud(0.11f, 0.49f, 0.395f, 5f); cloud(0.7f, 1.1f, 0.45f, 6f); cloud(0.82f, 1.1f, 0.235f, 5f)
         })
+        if (Pal.look == Look.PUMPKIN) Bats(Modifier.fillMaxSize().graphicsLayer { translationX = -tilt.x * 5.dp.toPx(); translationY = scroll() * 0.3f })
         Box(Modifier.fillMaxSize().plane(0.5f).drawWithCache {
             val base = size.height / density - 74f
             val snow = if (Pal.look == Look.WINTER) Path() else null
@@ -270,7 +297,7 @@ internal fun Moon(modifier: Modifier) {
 }
 
 /** Освещённая часть диска: край-полукруг со стороны солнца и терминатор-эллипс. */
-private fun moonLitPath(c: Offset, r: Float, illum: Float, waxing: Boolean): Path {
+internal fun moonLitPath(c: Offset, r: Float, illum: Float, waxing: Boolean): Path {
     val disc = Path().apply { addOval(Rect(c, r)) }
     if (illum > 0.985f) return disc
     // половина диска со стороны света: растущая — справа, убывающая — слева

@@ -28,7 +28,7 @@ object MonthStats {
         return when {
             added == 0 -> tr("В этом месяце скринов не было. Ворон скучает", "No screenshots this month. The crow is bored")
             movies != null && movies.added >= 5 && movies.done * 3 < movies.added ->
-                tr("Наскринил ${movies.added} фильмов, посмотрел ${movies.done}. Не стыдно? 😄", "Saved ${movies.added} movies, watched ${movies.done}. Not ashamed? 😄")
+                tr("В планах было ${movies.added} ${com.vladislavvest.crowbox.scan.ruForm(movies.added.toLong(), "фильм", "фильма", "фильмов")}, посмотрено ${movies.done}. Не стыдно? 😄", "Saved ${movies.added} movies, watched ${movies.done}. Not ashamed? 😄")
             done == 0 -> tr("Всё отложено на потом. Ворон верит, что «потом» наступит 😏", "Everything is put off for later. The crow believes «later» will come 😏")
             done * 2 >= added -> tr("Больше половины уже сделано. Ворон гордится! 🏆", "More than half is done. The crow is proud! 🏆")
             else -> tr("Сделано $done из $added. Есть куда расти 💪", "Done $done of $added. Room to grow 💪")

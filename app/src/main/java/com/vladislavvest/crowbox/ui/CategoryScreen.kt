@@ -135,10 +135,14 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
                 Tab(tr("Готово (${cards.count { it.done }})", "Done (${cards.count { it.done }})"), showDone) { showDone = true }
             }
             Spacer(Modifier.height(8.dp))
+            // перепроверку запускают и отсюда, поэтому ход работы виден и здесь
+            val work by CrowApp.instance.refiner.state.collectAsState()
+            if (work.forCard == null && work.running) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { CrowWork(work) }
+            else if (work.forCard == null && work.checked > 0) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { CrowReport(work, openCard) }
             if (list.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        if (showDone) tr("Здесь появятся карточки, которые ты отметишь кружочком ✓ как сделанные", "Cards you mark as done with the ✓ circle will appear here")
+                        if (showDone) tr("Здесь появятся карточки, отмеченные кружочком ✓", "Cards you mark as done with the ✓ circle will appear here")
                         else tr("Здесь пока пусто. Нажми «Проверить новые скрины» на главном экране.", "Nothing here yet. Tap «Check new screenshots» on the home screen."),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -182,14 +186,7 @@ fun CategoryScreen(key: String, onBack: () -> Unit, openCard: (Long) -> Unit) {
             moveSelected = false
             val ids = selected
             selected = emptySet()
-            scope.launch {
-                cards.filter { it.id in ids }.forEach { c ->
-                    CrowApp.instance.prefs.rememberCorrection(c.title + ". " + c.summary, key)
-                    CrowApp.instance.addShinies(com.vladislavvest.crowbox.data.Nest.PER_LESSON)
-                    dao.update(c.copy(category = key, source = c.movedByHand()))
-                }
-            }
-            android.widget.Toast.makeText(ctx, tr("Перенёс: ${ids.size}. Спасибо, ворон запомнил!", "Moved: ${ids.size}. Thanks, the crow will remember!"), android.widget.Toast.LENGTH_SHORT).show()
+            CrowApp.instance.teacher.move(cards.filter { it.id in ids }, key)
         }
     }
     if (deleteSelected) {
