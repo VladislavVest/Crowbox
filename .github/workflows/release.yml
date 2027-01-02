@@ -6,7 +6,7 @@ name: Build & Release
 on:
   push:
     branches: [main]
-    tags: ['v*', 'V*']
+    tags: ["v*", "V*", "!vorontyor*"]
   pull_request:
   workflow_dispatch:
 

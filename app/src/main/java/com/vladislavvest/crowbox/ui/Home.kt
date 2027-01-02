@@ -101,7 +101,7 @@ import androidx.compose.runtime.LaunchedEffect
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit, openHelp: () -> Unit = {}, openShots: () -> Unit = openSettings) {
+fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSettings: () -> Unit, openHelp: () -> Unit = {}, openShots: () -> Unit = openSettings, openReview: () -> Unit = {}) {
     val ctx = LocalContext.current
     val app = CrowApp.instance
     val dao = app.db.cards()
@@ -418,7 +418,7 @@ fun HomeScreen(openCategory: (String) -> Unit, openCard: (Long) -> Unit, openSet
             }
         }
     }
-    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard, onTask = { errands++ })
+    if (crowMenu) CrowCommands(onDismiss = { crowMenu = false }, openHelp = openHelp, openCard = openCard, onTask = { errands++ }, openReview = openReview)
     pinFor?.let { key -> PinDialog("check", onDismiss = { pinFor = null }) { pinFor = null; openCategory(key) } }
     // секретную папку без пароля не убрать: иначе её карточки окажутся на виду
     pinDelete?.let { c -> PinDialog("check", onDismiss = { pinDelete = null }) { pinDelete = null; app.secretOpen.value = false; deleteCat = c } }
